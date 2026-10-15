@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { extractDump } from '../src/extract/dump/index.ts';
 import { extractLive } from '../src/extract/live/index.ts';
 import { dockerAvailable, withPostgres } from './helpers/docker-pg.ts';
-import type { Catalog } from '../src/index.ts';
+import { fingerprint, type Catalog } from '../src/index.ts';
 
 const pagilaPath = fileURLToPath(new URL('../fixtures/pagila-schema.sql', import.meta.url));
 
@@ -51,4 +51,8 @@ async function parity(files: string[]) {
 describe.skipIf(!dockerAvailable())('live/dump parity', () => {
   it('Pagila: produces the same catalog projection', async () => { await parity([pagilaPath]); }, 120_000);
   it('tiny + tiny-extra: produces the same catalog projection', async () => { await parity(tinyPaths); }, 120_000);
+  it('tiny: live and dump extractions share a fingerprint', async () => {
+    const fromDump = await extractDump(readFileSync(tinyPaths[0]!, 'utf8'), { databaseName: 'postgres' });
+    await withPostgres([tinyPaths[0]!], async (url) => { expect(fingerprint(await extractLive(url))).toBe(fingerprint(fromDump)); });
+  }, 120_000);
 });
