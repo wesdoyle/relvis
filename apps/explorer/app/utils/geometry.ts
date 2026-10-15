@@ -1,4 +1,4 @@
-import type { Column, Table } from '@flowerd/core';
+import type { Column, Table } from '@flowerd/core/browser';
 export const HEADER_H = 34, ROW_H = 22, CHAR_W = 7.4, PAD_X = 28, MIN_W = 190, MAX_W = 360, FOLD_AFTER = 20, STUB = 14, GLYPH_W = 18;
 
 export function tableSize(table: Table, columns: Column[], opts: { folded: boolean }) {

@@ -1,5 +1,5 @@
 import type { Analysis, Catalog, SchemaDocument } from '../model/types.ts';
-import { buildDocument } from '../model/document.ts';
+import { buildDocument } from '../model/build.ts';
 import { deriveRelationships } from './relationships.ts';
 import { findJunctions } from './junctions.ts';
 import { findHubs } from './hubs.ts';

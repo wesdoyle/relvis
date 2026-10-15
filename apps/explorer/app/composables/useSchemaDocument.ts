@@ -1,4 +1,4 @@
-import { parseDocument, type SchemaDocument } from '@flowerd/core';
+import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
 
 export interface LoadError { kind: 'network' | 'invalid' | 'server'; message: string; details?: string[]; hint?: string }
 
