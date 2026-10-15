@@ -54,6 +54,42 @@ describe('findClusters', () => {
   });
 });
 
+describe('findClusters attachment and resolution', () => {
+  it('hub-only and audit-only tables join the best cluster, not unlinked', () => {
+    const c = chainSchema(['a', 'b'], 13, 1);
+    c.tables.push(
+      { id: 's.users', schema: 's', name: 'users', kind: 'table', comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] },
+      { id: 's.hub_only', schema: 's', name: 'hub_only', kind: 'table', comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] },
+      { id: 's.audit_only', schema: 's', name: 'audit_only', kind: 'table', comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] },
+    );
+    const fk = (table: string, col: string, to: string, name: string) => ({ id: `${table}.${name}`, table, kind: 'foreign' as const, name, columns: [col], references: { table: to, columns: ['id'], onDelete: 'no action' as const, onUpdate: 'no action' as const, match: 'simple' as const, deferrable: false, initiallyDeferred: false }, definition: null });
+    c.constraints.push(fk('s.hub_only', 'hub_id', 's.hub0', 'ho_fk'), fk('s.audit_only', 'created_by', 's.users', 'ao_fk'), fk('s.users', 'prev_id', 's.a_0', 'u_fk'));
+    const rels = deriveRelationships(c, {});
+    const hubs = [{ table: 's.hub0', inbound: 27 }];
+    const { clusters, tableCluster } = findClusters(c, rels, hubs, {});
+    const nameOf = (id: string) => clusters.find((k) => k.id === tableCluster[id])?.name;
+    expect(nameOf('s.hub_only')).not.toBe('unlinked');
+    expect(tableCluster['s.hub_only']).toBe(tableCluster['s.hub0']);
+    expect(nameOf('s.audit_only')).not.toBe('unlinked');
+    expect(tableCluster['s.audit_only']).toBe(tableCluster['s.users']);
+  });
+  it('three near-cliques joined by single bridges give three clusters', () => {
+    const tables: Record<string, { columns: string[]; pk: string[] }> = {}; const fks: Array<[string, string, string?]> = [];
+    const groups = ['x', 'y', 'z'].map((p) => Array.from({ length: 6 }, (_, i) => `s.${p}${i}`));
+    for (const g of groups) {
+      for (const t of g) tables[t] = { columns: ['id', ...g.map((o) => `r_${o.slice(2)}?`)], pk: ['id'] };
+      for (const a of g) for (const b of g) if (a < b) fks.push([`${b}.r_${a.slice(2)}`, `${a}.id`, `${b.slice(2)}_${a.slice(2)}`]);
+    }
+    for (let i = 0; i < 3; i++) { const from = groups[i]![0]!; const to = groups[(i + 1) % 3]![1]!; tables[from]!.columns.push(`bridge?`); fks.push([`${from}.bridge`, `${to}.id`, `bridge${i}`]); }
+    for (let i = 0; i < 8; i++) tables[`s.pad${i}`] = { columns: ['id'], pk: ['id'] };
+    const c = makeCatalog({ tables, fks });
+    const { clusters, tableCluster } = findClusters(c, deriveRelationships(c, {}), [], {});
+    for (const g of groups) expect(new Set(g.map((t) => tableCluster[t])).size).toBe(1);
+    expect(new Set(groups.map((g) => tableCluster[g[0]!])).size).toBe(3);
+    expect(clusters.filter((k) => k.name !== 'unlinked')).toHaveLength(3);
+  });
+});
+
 describe('clusterEdges', () => {
   it('counts FKs between clusters, splitting audit', () => {
     const rels = [

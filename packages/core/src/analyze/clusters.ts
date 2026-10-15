@@ -31,12 +31,13 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
     const nonHub = ids.filter((id) => !hubSet.has(id));
     const excluded = nonHub.length > 0 ? hubSet : new Set<string>();
     const g = buildFkGraph(ids, rels, { excludeAudit: true, excludeTables: excluded });
-    const communities = g.order > 0 ? louvain(g, { rng: seeded(42), resolution: 0.5, getEdgeWeight: 'weight' }) : {};
+    const communities = g.order > 0 ? louvain(g, { rng: seeded(42), resolution: o.clusterResolution, getEdgeWeight: 'weight' }) : {};
     const groups = new Map<number, string[]>();
     for (const id of nonHub.length > 0 ? nonHub : ids) { const c = communities[id] ?? -1; groups.set(c, [...(groups.get(c) ?? []), id]); }
-    // isolated tables (no edges) share an "unlinked" group
+    // tables with no edge in the reduced graph (hub-only or audit-only tables) are attached later over the full graph
+    const pending: string[] = [...ids.filter((id) => excluded.has(id))];
     const unlinked: string[] = [];
-    let groupList = [...groups.values()].map((members) => members.filter((m) => { if (g.hasNode(m) && g.degree(m) === 0) { unlinked.push(m); return false; } return true; })).filter((m) => m.length > 0);
+    let groupList = [...groups.values()].map((members) => members.filter((m) => { if (g.hasNode(m) && g.degree(m) === 0) { pending.push(m); return false; } return true; })).filter((m) => m.length > 0);
     // merge tiny groups into the neighbouring group they share the most edges with
     const edgesBetween = (a: string[], b: string[]) => { const sb = new Set(b); let n = 0; for (const x of a) g.forEachNeighbor(x, (y) => { if (sb.has(y)) n++; }); return n; };
     let changed = true;
@@ -49,12 +50,20 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       const best = others.map((m) => [edgesBetween(small, m), m] as const).sort((a, b) => b[0] - a[0] || a[1].length - b[1].length)[0]!;
       best[1].push(...small); groupList = others; changed = true;
     }
-    // attach hubs to the group they have the most edges to (audit edges count here)
+    // attach hubs and reduced-graph-isolated tables to the group they have the most edges to (audit edges count here);
+    // repeat so tables whose only neighbour is a not-yet-attached hub follow it. Unlinked only when no edge reaches a group.
     const full = buildFkGraph(ids, rels);
-    for (const h of ids.filter((id) => excluded.has(id))) {
-      const best = groupList.map((m) => [edgesBetween2(full, h, m), m] as const).sort((a, b) => b[0] - a[0] || a[1].length - b[1].length)[0];
-      if (best && best[0] > 0) best[1].push(h); else unlinked.push(h);
+    let left = pending.sort();
+    for (let progress = true; progress && left.length > 0;) {
+      progress = false;
+      const next: string[] = [];
+      for (const h of left) {
+        const best = groupList.map((m) => [edgesBetween2(full, h, m), m] as const).sort((x, y) => y[0] - x[0] || x[1].length - y[1].length)[0];
+        if (best && best[0] > 0) { best[1].push(h); progress = true; } else next.push(h);
+      }
+      left = next;
     }
+    unlinked.push(...left);
     const used = new Set<string>();
     for (const members of groupList) {
       members.sort();
