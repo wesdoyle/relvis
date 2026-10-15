@@ -1,7 +1,10 @@
-import louvain from 'graphology-communities-louvain';
+import louvainModule from 'graphology-communities-louvain';
 import type { Analysis, Catalog, Cluster, Relationship } from '../model/types.ts';
-import { buildFkGraph } from './graph.ts';
+import { buildFkGraph, type FkGraph } from './graph.ts';
 import { resolveAnalyzeOptions, type AnalyzeOptions } from './options.ts';
+
+// The package ships CJS typings that NodeNext resolves as a namespace; the runtime default export is the function.
+const louvain = louvainModule as unknown as (g: FkGraph, o: { rng: () => number; resolution: number; getEdgeWeight: string }) => Record<string, number>;
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -57,7 +60,7 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       members.sort();
       const names = members.map((id) => id.slice(schema.length + 1));
       const top = [...members].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || a.localeCompare(b))[0]!;
-      let name = commonPrefix(names) ?? top.slice(schema.length + 1);
+      const name = commonPrefix(names) ?? top.slice(schema.length + 1);
       let id = `${schema}:${slug(name)}`; let n = 2;
       while (used.has(id)) { id = `${schema}:${slug(name)}-${n++}`; }
       used.add(id);
