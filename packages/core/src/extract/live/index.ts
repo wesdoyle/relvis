@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import { resolveOptions, type ExtractOptions } from '../options.ts';
 import type { Catalog, Constraint, TypeDef, Warning } from '../../model/types.ts';
-import { mapFkAction, mapMatch, relkindToKind } from './map.ts';
+import { mapColumn, mapFkAction, mapMatch, relkindToKind } from './map.ts';
 import * as q from './queries.ts';
 import { compareStrings } from '../../util/compare.ts';
 
@@ -56,12 +56,7 @@ export async function extractLive(connectionString: string, options: ExtractOpti
           rowEstimate: t.relkind === 'v' ? null : t.row_estimate, sizeBytes: t.relkind === 'v' ? null : t.size_bytes,
           partitionOf: partitionOf.get(id) ?? null, partitionBound: t.partition_bound, inherits: inheritsMap.get(id) ?? [] };
       }).sort(byId),
-      columns: columns.map((c) => {
-        const table = `${c.schema}.${c.table}`;
-        return { table, ordinal: c.ordinal, name: c.name, type: c.type, nullable: c.nullable,
-          default: c.generated ? null : c.default, identity: c.identity, generated: c.generated ? c.default : null,
-          comment: c.comment, sequence: seqByColumn.get(`${table}.${c.name}`) ?? null };
-      }).sort((a, b) => compareStrings(a.table, b.table) || a.ordinal - b.ordinal),
+      columns: columns.map((c) => mapColumn(c, seqByColumn)).sort((a, b) => compareStrings(a.table, b.table) || a.ordinal - b.ordinal),
       constraints: outConstraints.sort(byId),
       indexes: indexes.map((i) => ({ id: `${i.schema}.${i.table}.${i.name}`, table: `${i.schema}.${i.table}`, name: i.name, definition: i.definition, columns: i.columns ?? [], expressions: i.expressions, unique: i.unique, primary: i.primary, predicate: i.predicate, method: i.method })).sort(byId),
       types: types.map((t): TypeDef => ({ id: `${t.schema}.${t.name}`, schema: t.schema, name: t.name, kind: t.typtype === 'e' ? 'enum' : t.typtype === 'd' ? 'domain' : 'composite', comment: t.comment, labels: t.labels, baseType: t.base_type, constraints: t.constraints, fields: t.fields })).sort(byId),

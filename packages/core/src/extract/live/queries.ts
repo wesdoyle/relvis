@@ -38,13 +38,13 @@ export const qInherits = (sql: Sql, o: Opt) => sql<InheritRow[]>`
   join pg_class p on p.oid = i.inhparent join pg_namespace pn on pn.oid = p.relnamespace
   where ${nsFilter(sql, o, 'cn')} and c.relkind in ('r','p','f') and ${notExt(sql, 'pg_class', 'c.oid')} order by 1, 2`;
 
-export interface ColumnRow { schema: string; table: string; ordinal: number; name: string; type: string; nullable: boolean; default: string | null; identity: 'always' | 'by default' | null; generated: boolean; comment: string | null }
+export interface ColumnRow { schema: string; table: string; ordinal: number; name: string; type: string; nullable: boolean; default: string | null; identity: 'always' | 'by default' | null; attgenerated: string; comment: string | null }
 export const qColumns = (sql: Sql, o: Opt) => sql<ColumnRow[]>`
   select n.nspname as schema, c.relname as table, a.attnum as ordinal, a.attname as name,
     format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as nullable,
     pg_get_expr(d.adbin, d.adrelid) as default,
     case a.attidentity when 'a' then 'always' when 'd' then 'by default' else null end as identity,
-    a.attgenerated = 's' as generated, col_description(c.oid, a.attnum) as comment
+    a.attgenerated::text as attgenerated, col_description(c.oid, a.attnum) as comment
   from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
   left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
   where a.attnum > 0 and not a.attisdropped and c.relkind in ('r','p','v','m','f')
