@@ -110,20 +110,36 @@ describe('commonPrefix', () => {
 
 describe('findClusters on Pagila: partitions and views', () => {
   const pagila = readFileSync(new URL('../fixtures/pagila-schema.sql', import.meta.url), 'utf8');
-  it('folds partitions into their parent and attaches views to the cluster of the tables they read', async () => {
+  it('partitions do not count towards the 25-table threshold: Pagila public is one schema cluster', async () => {
     const catalog = await extractDump(pagila);
     const a = analyze(catalog);
-    const partitions = catalog.tables.filter((t) => t.kind === 'partition').map((t) => t.id);
-    expect(partitions.length).toBeGreaterThan(40);
-    for (const p of partitions) expect(a.tableCluster[p], p).toBe(a.tableCluster['public.payment']);
-    expect(a.clusters.filter((k) => k.name.startsWith('payment_p') || k.id.includes(':payment-p'))).toEqual([]);
-    const unlinked = a.clusters.find((k) => k.id === 'public:unlinked')?.tables ?? [];
-    const kinds = new Map(catalog.tables.map((t) => [t.id, t.kind]));
-    const readsTables = new Set(catalog.viewDependencies.map((d) => d.view));
-    expect(unlinked.filter((id) => kinds.get(id) === 'partition')).toEqual([]);
-    expect(unlinked.filter((id) => (kinds.get(id) === 'view' || kinds.get(id) === 'materialized_view') && readsTables.has(id))).toEqual([]);
-    expect(a.tableCluster['public.film_list']).toBe(a.tableCluster['public.film']);
-    expect(a.tableCluster['public.staff_list']).toBe(a.tableCluster['public.address']);
+    const publicIds = catalog.tables.filter((t) => t.schema === 'public').map((t) => t.id).sort(compareStrings);
+    expect(publicIds.length).toBeGreaterThan(25);
+    expect(catalog.tables.filter((t) => t.schema === 'public' && t.kind !== 'partition').length).toBeLessThanOrEqual(25);
+    expect(a.clusters.map((k) => k.id)).toEqual(['public']);
+    expect(a.clusters[0]!.tables).toEqual(publicIds);
+  });
+  it('large schema: partitions fold into their parent cluster and are not named or unlinked', () => {
+    const c = chainSchema(['order', 'invoice', 'ship'], 12, 1);
+    c.tables.find((t) => t.id === 's.order_3')!.kind = 'partitioned';
+    const parts = ['2024', '2025', '2026'].map((y) => `s.order_3_p${y}`);
+    for (const id of parts) c.tables.push({ id, schema: 's', name: id.slice(2), kind: 'partition', comment: null, rowEstimate: null, sizeBytes: null, partitionOf: 's.order_3', partitionBound: null, inherits: [] });
+    // only the first partition carries an FK (to its own chain); it must count as the parent's edge, not split the partition off
+    c.columns.push({ table: parts[0]!, ordinal: 1, name: 'inv_id', type: 'integer', nullable: true, default: null, identity: null, generated: null, comment: null, sequence: null });
+    c.constraints.push({ id: `${parts[0]}.p_inv_fk`, table: parts[0]!, kind: 'foreign', name: 'p_inv_fk', columns: ['inv_id'], definition: null, references: { table: 's.order_7', columns: ['id'], onDelete: 'no action', onUpdate: 'no action', match: 'simple', deferrable: false, initiallyDeferred: false } });
+    const rels = deriveRelationships(c, {});
+    const a = findClusters(c, rels, findHubs(rels, c.tables.map((t) => t.id).filter((id) => !parts.includes(id)), {}), {});
+    for (const p of parts) expect(a.tableCluster[p], p).toBe(a.tableCluster['s.order_3']);
+    expect(a.clusters.map((k) => k.name).sort()).toEqual(['invoice', 'order', 'ship']);
+    expect(a.clusters.find((k) => k.name === 'unlinked')).toBeUndefined();
+  });
+  it('attaches views to the cluster of the tables they read (large schema)', () => {
+    const c = chainSchema(['order', 'invoice', 'ship'], 12, 1);
+    c.tables.push({ id: 's.order_report', schema: 's', name: 'order_report', kind: 'view', comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] });
+    c.viewDependencies.push({ view: 's.order_report', references: 's.order_1' }, { view: 's.order_report', references: 's.order_2' }, { view: 's.order_report', references: 's.ship_1' });
+    const rels = deriveRelationships(c, {});
+    const a = findClusters(c, rels, findHubs(rels, c.tables.map((t) => t.id), {}), {});
+    expect(a.tableCluster['s.order_report']).toBe(a.tableCluster['s.order_1']);
   });
   it('views tie-break to the code-unit-smallest cluster id and fall back to unlinked when they read nothing clustered', () => {
     const c = chainSchema(['a', 'b'], 13, 0);

@@ -256,8 +256,8 @@ Runs in `packages/core` after extraction, in both modes, and writes the
 - Hubs. Tables whose inbound FK count is at least 8 or in the top 2%
   of inbound degree, whichever set is larger. Flagged with the count.
 - Clusters. Tier one is the Postgres schema. Within any schema with
-  more than 25 tables, run Louvain community detection
-  (`graphology-communities-louvain`, fixed seed, resolution 0.5 by
+  more than 25 tables, not counting partitions, run Louvain community
+  detection (`graphology-communities-louvain`, fixed seed, resolution 0.5 by
   default, configurable as `clusterResolution`; 1.0 splits simple
   chains of related tables into several clusters) on the undirected FK
   graph with audit edges removed and hub tables removed, then attach

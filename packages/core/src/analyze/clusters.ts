@@ -56,7 +56,8 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
   const add = (cluster: Cluster, id: string) => { cluster.tables.push(id); tableCluster[id] = cluster.id; };
 
   for (const [schema, ids] of [...bySchema].sort((a, b) => compareStrings(a[0], b[0]))) {
-    if (ids.length <= o.clusterMinSchemaSize) {
+    // partitions fold into their parent, so they do not count towards the schema size
+    if (ids.filter((id) => !roots.has(id)).length <= o.clusterMinSchemaSize) {
       const cluster: Cluster = { id: schema, schema, name: schema, tables: [] };
       for (const id of ids) if (!roots.has(id)) add(cluster, id);
       clusters.push(cluster); continue;

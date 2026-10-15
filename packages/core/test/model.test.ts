@@ -72,6 +72,10 @@ describe('document validation', () => {
     const d = doc(); d.catalog.indexes.push({ id: 'public.zzz.i', table: 'public.zzz', name: 'i', definition: 'CREATE INDEX i ON public.zzz USING btree (id)', columns: ['id'], expressions: false, unique: false, primary: false, predicate: null, method: 'btree' });
     expect(() => parseDocument(d)).toThrow(/index public.zzz.i refers to unknown table public.zzz/);
   });
+  it('parses an index written before the expressions flag existed as expressions: false', () => {
+    const d = doc(); d.catalog.indexes.push({ id: 'public.a.i', table: 'public.a', name: 'i', definition: 'CREATE INDEX i ON public.a USING btree (id)', columns: ['id'], unique: false, primary: false, predicate: null, method: 'btree' });
+    expect(parseDocument(d).catalog.indexes[0]!.expressions).toBe(false);
+  });
   it('accepts a foreign key whose referenced table is outside the document', () => {
     const d = doc(); d.catalog.constraints.push({ id: 'public.a.a_ext_fk', table: 'public.a', kind: 'foreign', name: 'a_ext_fk', columns: ['id'], definition: null,
       references: { table: 'other.ext', columns: ['id'], onDelete: 'no action', onUpdate: 'no action', match: 'simple', deferrable: false, initiallyDeferred: false } });
