@@ -1,0 +1,14 @@
+:root {
+  color-scheme: light dark;
+  --font-ui: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --bg: #f6f7f9; --surface: #ffffff; --border: #d9dde3; --text: #1c2026; --text-muted: #5d6673;
+  --accent: #2f6fed; --accent-soft: #dbe6ff; --edge: #8a93a0; --edge-faded: #c9ced6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #14171b; --surface: #1c2026; --border: #2c323a; --text: #e6e9ee; --text-muted: #9aa3ad; --accent: #7fa6ff; --accent-soft: #233559; --edge: #7b8591; --edge-faded: #3a414a; }
+}
+:root[data-theme="dark"] { --bg: #14171b; --surface: #1c2026; --border: #2c323a; --text: #e6e9ee; --text-muted: #9aa3ad; --accent: #7fa6ff; --accent-soft: #233559; --edge: #7b8591; --edge-faded: #3a414a; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-ui); font-size: 14px; }
+.app { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: auto 1fr auto; }
+code, .mono { font-family: var(--font-mono); }
