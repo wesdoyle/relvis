@@ -6,8 +6,9 @@ export function useViewState() {
   const known = computed(() => ({ tables: new Set(doc.value?.catalog.tables.map((t) => t.id) ?? []), clusters: new Set(doc.value?.analysis.clusters.map((c) => c.id) ?? []) }));
   const parsed = computed(() => parseViewState(route.query as Record<string, unknown>, known.value));
   const state = computed(() => parsed.value.state);
-  const notices = computed(() => parsed.value.notices);
+  const notices = computed(() => (doc.value ? parsed.value.notices : []));
   function update(patch: Partial<ViewState>, opts: { replace?: boolean } = {}) {
+    if (!doc.value) return;
     const next = { ...state.value, ...patch };
     const query = serializeViewState(next);
     void (opts.replace ? router.replace({ query }) : router.push({ query }));

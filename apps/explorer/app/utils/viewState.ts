@@ -1,7 +1,7 @@
 export interface ViewState { view: 'map' | 'focus'; t: string | null; d: 1 | 2 | 3; sel: string | null; c: string | null; path: [string, string] | null; pi: number; audit: boolean; junction: boolean; views: boolean; q: string | null }
 export const DEFAULT_VIEW: ViewState = { view: 'map', t: null, d: 1, sel: null, c: null, path: null, pi: 0, audit: true, junction: false, views: true, q: null };
 
-const str = (v: unknown): string | null => (typeof v === 'string' && v.length ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : null);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length ? v : Array.isArray(v) && typeof v[0] === 'string' && v[0].length ? v[0] : null);
 const bool = (v: unknown, dflt: boolean): boolean => { const s = str(v); return s === null ? dflt : s !== '0'; };
 
 export function parseViewState(query: Record<string, unknown>, known: { tables: Set<string>; clusters: Set<string> }): { state: ViewState; notices: string[] } {

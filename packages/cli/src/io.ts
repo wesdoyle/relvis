@@ -24,10 +24,7 @@ export function writeDocument(path: string, doc: SchemaDocument): void {
   writeFileSync(path, JSON.stringify(doc) + '\n');
 }
 
-/** Masks userinfo in connection strings, up to the last @ before the first /. */
-export function maskCredentials(message: string): string {
-  return message.replace(/:\/\/[^/]*@/g, '://***@');
-}
+export { maskCredentials } from '@flowerd/core';
 
 export function fail(e: unknown): never {
   const err = e as Error;

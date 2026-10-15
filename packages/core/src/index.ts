@@ -11,3 +11,4 @@ export { DEFAULT_AUDIT_PATTERNS } from './analyze/options.ts';
 export { buildFkGraph } from './analyze/graph.ts';
 export * from './query/index.ts';
 export { syntheticCatalog } from './fixtures/synthetic.ts';
+export { maskCredentials } from './util/mask.ts';

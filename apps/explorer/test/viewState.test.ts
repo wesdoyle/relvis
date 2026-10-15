@@ -31,4 +31,7 @@ describe('viewState', () => {
     expect(q).toEqual({ view: 'focus', t: 'app.users', d: '2', audit: '0' });
     expect(parseViewState(q, known).state).toEqual(s);
   });
+  it('treats an empty array element as absent', () => {
+    expect(parseViewState({ t: ['', 'app.users'] }, known).state.t).toBeNull();
+  });
 });
