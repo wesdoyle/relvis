@@ -18,10 +18,21 @@ describe('loadDocument', () => {
     await loadDocument(f, 'live'); expect(url).toBe('/api/schema');
   });
   it('reports validation errors with details', async () => {
-    await expect(loadDocument(fetchWith(200, { version: 2 }), 'static')).rejects.toMatchObject({ kind: 'invalid' });
+    const err = await loadDocument(fetchWith(200, { version: 2 }), 'static').catch((e) => e);
+    expect(err).toMatchObject({ kind: 'invalid' });
+    expect(Array.isArray(err.details)).toBe(true); expect(err.details.length).toBeGreaterThan(0);
   });
   it('reports server errors with the sanitized message from the API', async () => {
     await expect(loadDocument(fetchWith(500, { message: 'password authentication failed', hint: 'check DATABASE_URL' }), 'live')).rejects.toMatchObject({ kind: 'server', message: 'password authentication failed', hint: 'check DATABASE_URL' });
+  });
+  it('reads the hint from the nested Nitro error shape', async () => {
+    await expect(loadDocument(fetchWith(500, { message: 'boom', data: { hint: 'nested hint' } }), 'live')).rejects.toMatchObject({ kind: 'server', message: 'boom', hint: 'nested hint' });
+  });
+  it('treats a null JSON error body as empty', async () => {
+    await expect(loadDocument(fetchWith(500, 'null'), 'live')).rejects.toMatchObject({ kind: 'server', message: '/api/schema returned 500' });
+  });
+  it('gives a hint when static schema.json is missing', async () => {
+    await expect(loadDocument(fetchWith(404, 'not found'), 'static')).rejects.toMatchObject({ kind: 'server', hint: 'schema.json was not found next to index.html. Generate it with `flowerd extract` and rebuild.' });
   });
   it('reports network failures', async () => {
     const f = (async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
