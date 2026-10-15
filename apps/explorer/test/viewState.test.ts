@@ -1,0 +1,34 @@
+import { describe, it, expect } from 'vitest';
+import { parseViewState, serializeViewState, DEFAULT_VIEW } from '../app/utils/viewState';
+
+const known = { tables: new Set(['app.users', 'app.teams']), clusters: new Set(['app']) };
+
+describe('viewState', () => {
+  it('defaults to the map', () => {
+    expect(parseViewState({}, known).state).toEqual(DEFAULT_VIEW);
+  });
+  it('parses a focus URL', () => {
+    const { state, notices } = parseViewState({ view: 'focus', t: 'app.users', d: '2', audit: '0', junction: '1', sel: 'app.users.email' }, known);
+    expect(state).toMatchObject({ view: 'focus', t: 'app.users', d: 2, audit: false, junction: true, sel: 'app.users.email' });
+    expect(notices).toEqual([]);
+  });
+  it('falls back to the map with a notice on an unknown table (Review Focus 4)', () => {
+    const { state, notices } = parseViewState({ view: 'focus', t: 'app.nope' }, known);
+    expect(state.view).toBe('map'); expect(state.t).toBeNull();
+    expect(notices[0]).toMatch(/app\.nope/);
+  });
+  it('clamps depth and ignores junk', () => {
+    expect(parseViewState({ view: 'focus', t: 'app.users', d: '9' }, known).state.d).toBe(3);
+    expect(parseViewState({ view: 'banana' }, known).state.view).toBe('map');
+  });
+  it('parses and validates path', () => {
+    expect(parseViewState({ path: 'app.users,app.teams', pi: '1' }, known).state).toMatchObject({ path: ['app.users', 'app.teams'], pi: 1 });
+    expect(parseViewState({ path: 'app.users,app.zzz' }, known).state.path).toBeNull();
+  });
+  it('serializes only non-default fields and round-trips', () => {
+    const s = { ...DEFAULT_VIEW, view: 'focus' as const, t: 'app.users', d: 2 as const, audit: false };
+    const q = serializeViewState(s);
+    expect(q).toEqual({ view: 'focus', t: 'app.users', d: '2', audit: '0' });
+    expect(parseViewState(q, known).state).toEqual(s);
+  });
+});
