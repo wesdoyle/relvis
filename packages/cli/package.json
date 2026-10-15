@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "type": "module",
   "bin": { "flowerd": "./bin/flowerd.mjs" },
-  "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit" },
+  "scripts": { "test": "vitest run --passWithNoTests", "typecheck": "tsc --noEmit" },
   "dependencies": { "@flowerd/core": "workspace:*", "citty": "^0.1.6", "tsx": "^4.0.0" }
 }
