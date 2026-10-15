@@ -133,7 +133,8 @@ catalog block and lets inference change without touching extraction.
 
 - `database`: name, server version string, extracted-at timestamp,
   extraction source (`live` or `dump`), and a fingerprint (SHA-256 of
-  the canonical catalog JSON) used as the localStorage key.
+  the canonical catalog structure, defined in section 9.4) used as the
+  localStorage key.
 - `schemas`: name, owner, comment.
 - `tables`: id (`schema.name`), kind (`table`, `partitioned`,
   `partition`, `view`, `materialized_view`, `foreign`), comment,
@@ -149,8 +150,10 @@ catalog block and lets inference change without touching extraction.
   foreign keys the referenced table id, referenced column names in
   order, `onDelete`, `onUpdate`, match type, deferrable and initially
   deferred flags. Check and exclusion carry the definition text.
-- `indexes`: id, table id, name, definition text, column names,
-  unique, primary, partial predicate text, index method.
+- `indexes`: id, table id, name, definition text, key column names
+  (INCLUDE columns are not keys and are not listed), an `expressions`
+  flag set when any key element is an expression, unique, primary,
+  partial predicate text, index method.
 - `types`: enums with ordered labels, domains with base type and
   constraints, composites with fields. Each with schema and comment.
 - `sequences`: id, schema, name, owning column reference.
@@ -191,7 +194,9 @@ schema list:
 - Types: `pg_type` with `typtype` in `e, d, c`, `pg_enum` labels in
   `enumsortorder`, composite fields from `pg_attribute`.
 - Sequences: `pg_sequence` joined through `pg_depend` with
-  `deptype in ('a', 'i')` to the owning column.
+  `deptype = 'a'` to the owning column. Identity-backing sequences
+  (`deptype = 'i'`) are excluded: they are an implementation detail of
+  identity columns, which carry the `identity` flag instead.
 - View dependencies: `pg_rewrite` joined to `pg_depend` where
   `deptype = 'n'`, excluding self-references.
 - Extension-owned objects: `pg_depend` with `deptype = 'e'`, used as
@@ -213,12 +218,15 @@ Parser: `libpg-query`, run in Node only, never in the browser. Steps:
 4. Resolve unqualified names using the `search_path` set in the dump
    (pg_dump emits qualified names, so this is a fallback).
 5. Emit the same model as the live extractor, with row estimates and
-   sizes null, view dependencies derived by scanning view queries for
-   referenced relation names, and a warning for every statement kind
-   that was skipped.
+   sizes null and view dependencies derived by scanning view queries
+   for referenced relation names. Statements outside the model
+   (functions, triggers, grants, policies, casts, extensions, ownership
+   and session settings) are skipped without a warning; a statement
+   kind the walker does not recognize is skipped with a warning.
 
-A parse failure reports the statement text and line and aborts;
-flowerd does not guess around syntax errors.
+A parse failure, or a statement the walker fails to interpret,
+reports the statement text and line and aborts; flowerd does not
+guess around syntax errors.
 
 ## 7. Inference
 
@@ -227,14 +235,20 @@ Runs in `packages/core` after extraction, in both modes, and writes the
 
 - Cardinality. Each foreign key yields a relationship. The referencing
   side is "many" unless a unique constraint or unique index covers
-  exactly the FK columns, in which case it is "one". The referencing
-  side is optional if any FK column is nullable, else mandatory. The
+  exactly the FK columns, in which case it is "one". Partial unique
+  indexes and unique indexes with an expression key do not count. The
+  referencing side is optional if any FK column is nullable, else mandatory. The
   referenced side is always "one" and is drawn mandatory (a referenced
   row exists for every non-null reference).
-- Junction tables. A table whose primary key columns are exactly the
-  union of the columns of two foreign keys, with at most two further
-  columns. Recorded with the two endpoint tables so the explorer can
-  draw a single many-to-many edge when the table is collapsed.
+- Junction tables. A table with exactly two non-audit foreign keys
+  whose column union is exactly its primary key (so each lies within
+  the primary key). Further foreign keys are allowed only if they are
+  audit relationships, and at most two further columns may exist
+  besides foreign-key columns and columns whose names match the audit
+  patterns. Recorded with the two endpoint tables so the explorer can
+  draw a single many-to-many edge when the table is collapsed. The
+  focus table of a focus view is never collapsed, and neither is a
+  junction that is itself the target of a foreign key.
 - Audit relationships. Foreign keys whose local column name matches a
   configurable pattern list, default
   `^(created|updated|modified|deleted|approved|assigned)_by(_id)?$`
@@ -243,10 +257,19 @@ Runs in `packages/core` after extraction, in both modes, and writes the
   of inbound degree, whichever set is larger. Flagged with the count.
 - Clusters. Tier one is the Postgres schema. Within any schema with
   more than 25 tables, run Louvain community detection
-  (`graphology-communities-louvain`, fixed seed, resolution 1.0) on
-  the undirected FK graph with audit edges removed and hub tables
-  removed, then attach each hub and each isolated table to the cluster
-  it has most edges to, or to a per-schema "unlinked" cluster. Each
+  (`graphology-communities-louvain`, fixed seed, resolution 0.5 by
+  default, configurable as `clusterResolution`; 1.0 splits simple
+  chains of related tables into several clusters) on the undirected FK
+  graph with audit edges removed and hub tables removed, then attach
+  each hub and each isolated table to the cluster it has most edges
+  to, or to a per-schema "unlinked" cluster. Partitions are folded
+  into their root partitioned table: they take no part in Louvain,
+  naming or the hub percentile denominator, their foreign keys count
+  as the parent's edges, and they join the parent's cluster. Views and
+  materialized views attach to the cluster in their schema that most
+  of their view-dependency targets belong to (ties go to the smallest
+  cluster id in code-unit order), and go to "unlinked" only when they
+  reference nothing clustered. Each
   cluster is named by the longest common table-name prefix shared by
   at least 60% of its members, else by its highest-degree member.
   Clusters smaller than 3 tables merge into their best-connected
@@ -383,7 +406,14 @@ walk the exploration trail. Copying the URL reproduces the view.
 
 Keyed by the catalog fingerprint, so a regenerated database with the
 same structure keeps the reader's state and a changed one starts
-clean (with an offer to import the previous key's notes):
+clean (with an offer to import the previous key's notes). The
+fingerprint covers structure only: it excludes the server version,
+extraction source and time, warnings, statistics (row estimates and
+sizes), schema owners, and view column types (a dump cannot know
+them), and it is independent of key and array order. A live
+extraction and a dump of the same database share it when both carry
+the same database name and the dump's expression texts match what the
+server prints. State:
 
 - hidden table ids
 - pinned table ids (always included in focus views when within depth)
