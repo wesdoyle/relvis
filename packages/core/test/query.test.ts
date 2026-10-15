@@ -37,6 +37,26 @@ describe('neighborhood', () => {
     const n = neighborhood(await docP, 'app.users', { ...base, depth: 2, hidden: new Set(['app.teams', 'app.tasks']) });
     expect(n.tables).not.toContain('app.projects');
   });
+  it('a junction focus is drawn as a normal table when junctions are collapsed', async () => {
+    const n = neighborhood(await docP, 'app.memberships', { ...base, depth: 1, collapseJunctions: true });
+    expect([...n.tables].sort()).toEqual(['app.memberships', 'app.teams', 'app.users']);
+    expect(n.relationships.map((r) => r.id)).toEqual(expect.arrayContaining(['app.memberships.memberships_team_fk', 'app.memberships.memberships_user_fk']));
+    expect(n.junctionEdges).toEqual([]);
+  });
+  it('a hidden focus is still returned with its neighbours', async () => {
+    const n = neighborhood(await docP, 'app.profiles', { ...base, depth: 1, hidden: new Set(['app.profiles']) });
+    expect([...n.tables].sort()).toEqual(['app.profiles', 'app.users']);
+    expect(n.relationships.map((r) => r.id)).toEqual(['app.profiles.profiles_user_fk']);
+  });
+  it('a junction that is the target of an FK is not collapsed', async () => {
+    const sql = readFileSync(new URL('../fixtures/tiny-schema.sql', import.meta.url), 'utf8')
+      + 'CREATE TABLE app.membership_notes (id integer PRIMARY KEY, user_id integer, team_id integer, CONSTRAINT notes_membership_fk FOREIGN KEY (user_id, team_id) REFERENCES app.memberships(user_id, team_id));\n';
+    const doc = buildDocumentFromCatalog(await extractDump(sql));
+    expect(doc.analysis.junctions.map((j) => j.table)).toEqual(['app.memberships']);
+    const n = neighborhood(doc, 'app.users', { ...base, depth: 1, collapseJunctions: true });
+    expect(n.tables).toContain('app.memberships');
+    expect(n.junctionEdges).toEqual([]);
+  });
 });
 
 describe('shortestPaths', () => {

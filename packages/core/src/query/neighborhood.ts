@@ -4,17 +4,24 @@ import { compareStrings } from '../util/compare.ts';
 export interface NeighborhoodOptions { depth: 1 | 2 | 3; cap: number; hidden: Set<string>; includeAudit: boolean; collapseJunctions: boolean }
 export interface Neighborhood { tables: string[]; relationships: Relationship[]; truncated: Record<string, number>; junctionEdges: Array<{ junction: string; left: string; right: string }> }
 
+/**
+ * Tables within `depth` FK hops of `focus`. The focus is never hidden and never collapsed: a junction focus is drawn as
+ * a normal table with its own FKs. A junction that is itself the target of an FK is an entity and is never collapsed.
+ */
 export function neighborhood(doc: SchemaDocument, focus: string, o: NeighborhoodOptions): Neighborhood {
-  const junctionByTable = new Map(doc.analysis.junctions.map((j) => [j.table, j]));
-  const rels = doc.analysis.relationships.filter((r) => (o.includeAudit || !r.audit) && !o.hidden.has(r.from) && !o.hidden.has(r.to));
+  const hidden = new Set(o.hidden); hidden.delete(focus);
+  const fkTargets = new Set(doc.analysis.relationships.filter((r) => r.from !== r.to).map((r) => r.to));
+  const collapsed = o.collapseJunctions ? doc.analysis.junctions.filter((j) => j.table !== focus && !fkTargets.has(j.table)) : [];
+  const junctionByTable = new Map(collapsed.map((j) => [j.table, j]));
+  const rels = doc.analysis.relationships.filter((r) => (o.includeAudit || !r.audit) && !hidden.has(r.from) && !hidden.has(r.to));
   const adj = new Map<string, Set<string>>();
   const link = (a: string, b: string) => { adj.set(a, (adj.get(a) ?? new Set()).add(b)); adj.set(b, (adj.get(b) ?? new Set()).add(a)); };
   const junctionEdges: Array<{ junction: string; left: string; right: string }> = [];
   for (const r of rels) {
-    if (o.collapseJunctions && junctionByTable.has(r.from)) continue;
+    if (junctionByTable.has(r.from)) continue;
     link(r.from, r.to);
   }
-  if (o.collapseJunctions) for (const j of doc.analysis.junctions) if (!o.hidden.has(j.table) && !o.hidden.has(j.left) && !o.hidden.has(j.right)) { link(j.left, j.right); junctionEdges.push({ junction: j.table, left: j.left, right: j.right }); }
+  for (const j of collapsed) if (!hidden.has(j.table) && !hidden.has(j.left) && !hidden.has(j.right)) { link(j.left, j.right); junctionEdges.push({ junction: j.table, left: j.left, right: j.right }); }
   const imp = doc.analysis.importance;
   const visited = new Set([focus]); let frontier = [focus]; const truncated: Record<string, number> = {};
   for (let d = 0; d < o.depth; d++) {
@@ -30,5 +37,5 @@ export function neighborhood(doc: SchemaDocument, focus: string, o: Neighborhood
   }
   const tables = [...visited];
   const set = new Set(tables);
-  return { tables, relationships: rels.filter((r) => set.has(r.from) && set.has(r.to) && !(o.collapseJunctions && junctionByTable.has(r.from))), truncated, junctionEdges: junctionEdges.filter((j) => set.has(j.left) && set.has(j.right)) };
+  return { tables, relationships: rels.filter((r) => set.has(r.from) && set.has(r.to) && !junctionByTable.has(r.from)), truncated, junctionEdges: junctionEdges.filter((j) => set.has(j.left) && set.has(j.right)) };
 }
