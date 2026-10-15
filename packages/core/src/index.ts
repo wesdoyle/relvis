@@ -10,3 +10,4 @@ export type { AnalyzeOptions } from './analyze/options.ts';
 export { DEFAULT_AUDIT_PATTERNS } from './analyze/options.ts';
 export { buildFkGraph } from './analyze/graph.ts';
 export * from './query/index.ts';
+export { syntheticCatalog } from './fixtures/synthetic.ts';
