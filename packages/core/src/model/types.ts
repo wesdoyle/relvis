@@ -1,0 +1,17 @@
+import type { z } from 'zod';
+import type * as S from './schema.ts';
+export type TableKind = z.infer<typeof S.TableKindSchema>;
+export type FkAction = z.infer<typeof S.FkActionSchema>;
+export type Table = z.infer<typeof S.TableSchema>;
+export type Column = z.infer<typeof S.ColumnSchema>;
+export type Constraint = z.infer<typeof S.ConstraintSchema>;
+export type Reference = z.infer<typeof S.ReferenceSchema>;
+export type Index = z.infer<typeof S.IndexSchema>;
+export type TypeDef = z.infer<typeof S.TypeDefSchema>;
+export type Sequence = z.infer<typeof S.SequenceSchema>;
+export type Warning = z.infer<typeof S.WarningSchema>;
+export type Catalog = z.infer<typeof S.CatalogSchema>;
+export type Relationship = z.infer<typeof S.RelationshipSchema>;
+export type Cluster = z.infer<typeof S.ClusterSchema>;
+export type Analysis = z.infer<typeof S.AnalysisSchema>;
+export type SchemaDocument = z.infer<typeof S.SchemaDocumentSchema>;
