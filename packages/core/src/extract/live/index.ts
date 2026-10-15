@@ -1,8 +1,12 @@
 import postgres from 'postgres';
 import { resolveOptions, type ExtractOptions } from '../options.ts';
-import type { Catalog, Constraint, Warning } from '../../model/types.ts';
+import type { Catalog, Constraint, TypeDef, Warning } from '../../model/types.ts';
 import { mapFkAction, mapMatch, relkindToKind } from './map.ts';
 import * as q from './queries.ts';
+import { compareStrings } from '../../util/compare.ts';
+
+// Queries order by the database collation; results are re-sorted in code-unit order so output matches the dump extractor.
+const byId = (a: { id: string }, b: { id: string }) => compareStrings(a.id, b.id);
 
 export async function extractLive(connectionString: string, options: ExtractOptions = {}): Promise<Catalog> {
   const o = resolveOptions(options);
@@ -41,24 +45,24 @@ export async function extractLive(connectionString: string, options: ExtractOpti
 
     return {
       database: { name: db, serverVersion: version, extractedAt: new Date().toISOString(), source: 'live' },
-      schemas: schemas.filter((s) => used.has(s.name)).map((s) => ({ name: s.name, owner: s.owner, comment: s.comment })),
+      schemas: schemas.filter((s) => used.has(s.name)).map((s) => ({ name: s.name, owner: s.owner, comment: s.comment })).sort((a, b) => compareStrings(a.name, b.name)),
       tables: tables.map((t) => {
         const id = `${t.schema}.${t.name}`;
         return { id, schema: t.schema, name: t.name, kind: relkindToKind(t.relkind, t.is_partition), comment: t.comment,
           rowEstimate: t.relkind === 'v' ? null : t.row_estimate, sizeBytes: t.relkind === 'v' ? null : t.size_bytes,
           partitionOf: partitionOf.get(id) ?? null, partitionBound: t.partition_bound, inherits: inheritsMap.get(id) ?? [] };
-      }),
+      }).sort(byId),
       columns: columns.map((c) => {
         const table = `${c.schema}.${c.table}`;
         return { table, ordinal: c.ordinal, name: c.name, type: c.type, nullable: c.nullable,
           default: c.generated ? null : c.default, identity: c.identity, generated: c.generated ? c.default : null,
           comment: c.comment, sequence: seqByColumn.get(`${table}.${c.name}`) ?? null };
-      }),
-      constraints: outConstraints,
-      indexes: indexes.map((i) => ({ id: `${i.schema}.${i.table}.${i.name}`, table: `${i.schema}.${i.table}`, name: i.name, definition: i.definition, columns: i.columns ?? [], unique: i.unique, primary: i.primary, predicate: i.predicate, method: i.method })),
-      types: types.map((t) => ({ id: `${t.schema}.${t.name}`, schema: t.schema, name: t.name, kind: t.typtype === 'e' ? 'enum' : t.typtype === 'd' ? 'domain' : 'composite', comment: t.comment, labels: t.labels, baseType: t.base_type, constraints: t.constraints, fields: t.fields })),
-      sequences: sequences.map((s) => ({ id: `${s.schema}.${s.name}`, schema: s.schema, name: s.name, ownedBy: s.owner_table && s.owner_column ? { table: s.owner_table, column: s.owner_column } : null })),
-      viewDependencies: viewDeps.map((v) => ({ view: v.view, references: v.references })),
+      }).sort((a, b) => compareStrings(a.table, b.table) || a.ordinal - b.ordinal),
+      constraints: outConstraints.sort(byId),
+      indexes: indexes.map((i) => ({ id: `${i.schema}.${i.table}.${i.name}`, table: `${i.schema}.${i.table}`, name: i.name, definition: i.definition, columns: i.columns ?? [], unique: i.unique, primary: i.primary, predicate: i.predicate, method: i.method })).sort(byId),
+      types: types.map((t): TypeDef => ({ id: `${t.schema}.${t.name}`, schema: t.schema, name: t.name, kind: t.typtype === 'e' ? 'enum' : t.typtype === 'd' ? 'domain' : 'composite', comment: t.comment, labels: t.labels, baseType: t.base_type, constraints: t.constraints, fields: t.fields })).sort(byId),
+      sequences: sequences.map((s) => ({ id: `${s.schema}.${s.name}`, schema: s.schema, name: s.name, ownedBy: s.owner_table && s.owner_column ? { table: s.owner_table, column: s.owner_column } : null })).sort(byId),
+      viewDependencies: viewDeps.map((v) => ({ view: v.view, references: v.references })).sort((a, b) => compareStrings(a.view, b.view) || compareStrings(a.references, b.references)),
       extraction: { warnings },
     };
   } finally {

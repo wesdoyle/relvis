@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Catalog } from './types.ts';
+import { compareStrings } from '../util/compare.ts';
 
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object') {
-    const keys = Object.keys(value as Record<string, unknown>).sort();
+    const keys = Object.keys(value as Record<string, unknown>).sort(compareStrings);
     return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`).join(',')}}`;
   }
   return JSON.stringify(value);

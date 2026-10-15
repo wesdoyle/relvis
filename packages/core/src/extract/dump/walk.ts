@@ -3,6 +3,7 @@ import { schemaAllowed, type ExtractOptions } from '../options.ts';
 import { mapFkAction, mapMatch } from '../live/map.ts';
 import { formatTypeName, type TypeName } from './typename.ts';
 import { exprText, predicateText, qualify, svals, type RangeVar } from './expr.ts';
+import { compareStrings } from '../../util/compare.ts';
 
 // The parser output is untyped JSON; the walker indexes it dynamically.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -189,7 +190,7 @@ function collectViewDeps(w: Walker, view: string, query: Node) {
   visit(query);
   // Unqualified names declared in a WITH clause are CTE references, not tables.
   const found = new Set(vars.filter((r) => r.schemaname || !ctes.has(r.relname)).map(qualify));
-  for (const ref of [...found].sort()) if (ref !== view) w.viewDeps.push({ view, references: ref });
+  for (const ref of [...found].sort(compareStrings)) if (ref !== view) w.viewDeps.push({ view, references: ref });
 }
 
 /** View columns from aliases or the target list (first branch of a set operation); types are unknown in a dump, recorded as 'unknown'. */
@@ -217,17 +218,17 @@ export function finish(w: Walker, databaseName: string): Catalog {
   for (const k of w.constraints) if (k.references && !tableIds.has(k.references.table)) w.warnings.push({ code: 'fk_target_excluded', message: `${k.id} references ${k.references.table}, which is outside the extracted schemas`, object: k.id });
   // dedupe view deps for tables that are referenced but excluded by schema filters (keep them: explorer tolerates dangling refs)
   const warnings = [...w.warnings, { code: 'dump_no_stats', message: 'Row estimates and sizes are unavailable when extracting from a dump' }];
-  const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+  const byId = (a: { id: string }, b: { id: string }) => compareStrings(a.id, b.id);
   return {
     database: { name: databaseName, serverVersion: null, extractedAt: new Date().toISOString(), source: 'dump' },
-    schemas: [...w.schemas.values()].filter((s) => used.has(s.name)).sort((a, b) => a.name.localeCompare(b.name)),
+    schemas: [...w.schemas.values()].filter((s) => used.has(s.name)).sort((a, b) => compareStrings(a.name, b.name)),
     tables: [...w.tables.values()].sort(byId),
-    columns: w.columns.filter((c) => tableIds.has(c.table)).sort((a, b) => a.table.localeCompare(b.table) || a.ordinal - b.ordinal),
+    columns: w.columns.filter((c) => tableIds.has(c.table)).sort((a, b) => compareStrings(a.table, b.table) || a.ordinal - b.ordinal),
     constraints: w.constraints.filter((k) => tableIds.has(k.table)).sort(byId),
     indexes: w.indexes.filter((i) => tableIds.has(i.table)).sort(byId),
     types: [...w.types.values()].sort(byId),
     sequences: [...w.sequences.values()].sort(byId),
-    viewDependencies: w.viewDeps.filter((v) => tableIds.has(v.view)).sort((a, b) => a.view.localeCompare(b.view) || a.references.localeCompare(b.references)),
+    viewDependencies: w.viewDeps.filter((v) => tableIds.has(v.view)).sort((a, b) => compareStrings(a.view, b.view) || compareStrings(a.references, b.references)),
     extraction: { warnings },
   };
 }

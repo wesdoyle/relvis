@@ -1,4 +1,5 @@
 import type { Relationship, SchemaDocument } from '../model/types.ts';
+import { compareStrings } from '../util/compare.ts';
 
 export interface NeighborhoodOptions { depth: 1 | 2 | 3; cap: number; hidden: Set<string>; includeAudit: boolean; collapseJunctions: boolean }
 export interface Neighborhood { tables: string[]; relationships: Relationship[]; truncated: Record<string, number>; junctionEdges: Array<{ junction: string; left: string; right: string }> }
@@ -19,7 +20,7 @@ export function neighborhood(doc: SchemaDocument, focus: string, o: Neighborhood
   for (let d = 0; d < o.depth; d++) {
     const next: string[] = [];
     for (const t of frontier) {
-      const nbrs = [...(adj.get(t) ?? [])].filter((n) => !visited.has(n)).sort((a, b) => (imp[b] ?? 0) - (imp[a] ?? 0) || a.localeCompare(b));
+      const nbrs = [...(adj.get(t) ?? [])].filter((n) => !visited.has(n)).sort((a, b) => (imp[b] ?? 0) - (imp[a] ?? 0) || compareStrings(a, b));
       const room = Math.max(0, o.cap - visited.size);
       const take = nbrs.slice(0, room);
       if (nbrs.length > take.length) truncated[t] = nbrs.length - take.length;

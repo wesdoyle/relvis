@@ -1,4 +1,5 @@
 import type { Relationship, SchemaDocument } from '../model/types.ts';
+import { compareStrings } from '../util/compare.ts';
 
 export function shortestPaths(doc: SchemaDocument, from: string, to: string, o: { includeAudit: boolean; max: number }): Relationship[][] {
   if (from === to) return [];
@@ -15,7 +16,7 @@ export function shortestPaths(doc: SchemaDocument, from: string, to: string, o: 
     if (out.length >= o.max) return;
     if (node === to) { out.push([...path]); return; }
     const d = dist.get(node)!;
-    const next = (adj.get(node) ?? []).filter((e) => dist.get(e.node) === d - 1).sort((a, b) => a.rel.id.localeCompare(b.rel.id));
+    const next = (adj.get(node) ?? []).filter((e) => dist.get(e.node) === d - 1).sort((a, b) => compareStrings(a.rel.id, b.rel.id));
     for (const e of next) { path.push(e.rel); walk(e.node, path); path.pop(); }
   };
   walk(from, []);

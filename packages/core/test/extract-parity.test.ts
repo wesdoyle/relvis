@@ -8,7 +8,7 @@ import type { Catalog } from '../src/index.ts';
 
 const pagilaPath = fileURLToPath(new URL('../fixtures/pagila-schema.sql', import.meta.url));
 
-// Row order follows the database collation on the live side and code-point order on the dump side, so both are sorted here.
+// Both extractors emit code-unit order (util/compare.ts); the projection sorts again so a mismatch reports as a content diff, not an order diff.
 const byKey = <T>(key: (x: T) => string) => (a: T, b: T) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
 
 /** The comparable projection: everything except fields documented as null or textually different in dump mode. */

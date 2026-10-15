@@ -1,4 +1,5 @@
 import type { Analysis, Catalog, Relationship } from '../model/types.ts';
+import { compareStrings } from '../util/compare.ts';
 
 export function findJunctions(catalog: Catalog, rels: Relationship[]): Analysis['junctions'] {
   const out: Analysis['junctions'] = [];
@@ -18,5 +19,5 @@ export function findJunctions(catalog: Catalog, rels: Relationship[]): Analysis[
     if ((colCount.get(table) ?? 0) - fkCols.size > 2) continue;
     out.push({ table, left: a.to, right: b.to, leftConstraint: a.id, rightConstraint: b.id });
   }
-  return out.sort((x, y) => x.table.localeCompare(y.table));
+  return out.sort((x, y) => compareStrings(x.table, y.table));
 }

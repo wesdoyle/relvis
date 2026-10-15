@@ -1,4 +1,5 @@
 import type { Catalog, Column, Constraint, Table } from '../model/types.ts';
+import { compareStrings } from '../util/compare.ts';
 
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -60,7 +61,7 @@ export function syntheticCatalog(opts: { tables: number; schemas: number; seed: 
   return {
     database: { name: 'synthetic', serverVersion: null, extractedAt: '2026-01-01T00:00:00Z', source: 'dump' },
     schemas: schemas.map((name) => ({ name, owner: null, comment: null })),
-    tables: tables.sort((a, b) => a.id.localeCompare(b.id)), columns, constraints: constraints.sort((a, b) => a.id.localeCompare(b.id)),
+    tables: tables.sort((a, b) => compareStrings(a.id, b.id)), columns, constraints: constraints.sort((a, b) => compareStrings(a.id, b.id)),
     indexes: [], types: [], sequences: [], viewDependencies: [], extraction: { warnings: [] },
   };
 }
