@@ -9,6 +9,9 @@ CREATE TABLE app.users (
 );
 COMMENT ON TABLE app.users IS 'People who can log in';
 COMMENT ON COLUMN app.users.email IS 'Unique login email';
+CREATE SEQUENCE app.users_id_seq AS integer START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1;
+ALTER SEQUENCE app.users_id_seq OWNED BY app.users.id;
+ALTER TABLE ONLY app.users ALTER COLUMN id SET DEFAULT nextval('app.users_id_seq'::regclass);
 CREATE TABLE app.teams (id integer NOT NULL, name text NOT NULL, owner_id integer NOT NULL, created_by integer);
 CREATE TABLE app.memberships (user_id integer NOT NULL, team_id integer NOT NULL, joined_at timestamp with time zone DEFAULT now() NOT NULL);
 CREATE TABLE app.projects (id integer NOT NULL, team_id integer NOT NULL, name text NOT NULL, parent_id integer, budget numeric(12,2));
