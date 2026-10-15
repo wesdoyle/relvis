@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { extractDump, analyze, compareStrings } from '../src/index.ts';
 import { describe, it, expect } from 'vitest';
 import { makeCatalog } from './helpers/catalog.ts';
 import { deriveRelationships } from '../src/analyze/relationships.ts';
@@ -104,4 +106,34 @@ describe('clusterEdges', () => {
 describe('commonPrefix', () => {
   it('finds a prefix shared by 60%', () => { expect(commonPrefix(['order_item', 'order_line', 'order_note', 'invoice', 'ship'])).toBe('order'); });
   it('returns null when no prefix dominates', () => { expect(commonPrefix(['a_b', 'c_d', 'e_f'])).toBeNull(); });
+});
+
+describe('findClusters on Pagila: partitions and views', () => {
+  const pagila = readFileSync(new URL('../fixtures/pagila-schema.sql', import.meta.url), 'utf8');
+  it('folds partitions into their parent and attaches views to the cluster of the tables they read', async () => {
+    const catalog = await extractDump(pagila);
+    const a = analyze(catalog);
+    const partitions = catalog.tables.filter((t) => t.kind === 'partition').map((t) => t.id);
+    expect(partitions.length).toBeGreaterThan(40);
+    for (const p of partitions) expect(a.tableCluster[p], p).toBe(a.tableCluster['public.payment']);
+    expect(a.clusters.filter((k) => k.name.startsWith('payment_p') || k.id.includes(':payment-p'))).toEqual([]);
+    const unlinked = a.clusters.find((k) => k.id === 'public:unlinked')?.tables ?? [];
+    const kinds = new Map(catalog.tables.map((t) => [t.id, t.kind]));
+    const readsTables = new Set(catalog.viewDependencies.map((d) => d.view));
+    expect(unlinked.filter((id) => kinds.get(id) === 'partition')).toEqual([]);
+    expect(unlinked.filter((id) => (kinds.get(id) === 'view' || kinds.get(id) === 'materialized_view') && readsTables.has(id))).toEqual([]);
+    expect(a.tableCluster['public.film_list']).toBe(a.tableCluster['public.film']);
+    expect(a.tableCluster['public.staff_list']).toBe(a.tableCluster['public.address']);
+  });
+  it('views tie-break to the code-unit-smallest cluster id and fall back to unlinked when they read nothing clustered', () => {
+    const c = chainSchema(['a', 'b'], 13, 0);
+    const view = (name: string) => ({ id: `s.${name}`, schema: 's', name, kind: 'view' as const, comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] });
+    c.tables.push(view('v_tie'), view('v_none'), view('v_view'));
+    c.viewDependencies.push({ view: 's.v_tie', references: 's.b_1' }, { view: 's.v_tie', references: 's.a_1' }, { view: 's.v_none', references: 'x.elsewhere' }, { view: 's.v_view', references: 's.v_tie' });
+    const { clusters, tableCluster } = findClusters(c, deriveRelationships(c, {}), [], {});
+    const ids = [tableCluster['s.a_1']!, tableCluster['s.b_1']!].sort(compareStrings);
+    expect(tableCluster['s.v_tie']).toBe(ids[0]);
+    expect(tableCluster['s.v_view']).toBe(ids[0]);
+    expect(clusters.find((k) => k.id === tableCluster['s.v_none'])?.name).toBe('unlinked');
+  });
 });

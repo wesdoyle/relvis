@@ -18,26 +18,59 @@ export function commonPrefix(names: string[]): string | null {
   return ok[0]?.[0] ?? null;
 }
 
+/** Root partitioned table for every partition whose parent chain is in the catalog (partitions of partitions fold to the top). */
+export function partitionRoots(catalog: Catalog): Map<string, string> {
+  const ids = new Set(catalog.tables.map((t) => t.id));
+  const parent = new Map(catalog.tables.filter((t) => t.kind === 'partition' && t.partitionOf && ids.has(t.partitionOf)).map((t) => [t.id, t.partitionOf!]));
+  const out = new Map<string, string>();
+  for (const id of parent.keys()) {
+    let root = id; const seen = new Set([id]);
+    for (let p = parent.get(root); p !== undefined && !seen.has(p); p = parent.get(root)) { root = p; seen.add(p); }
+    out.set(id, root);
+  }
+  return out;
+}
+
+const isViewKind = (k: string) => k === 'view' || k === 'materialized_view';
+
+/**
+ * Spec §7 clusters. Partitions are folded into their root parent (their FKs count as the parent's, they take no part
+ * in Louvain or naming, and they join the parent's cluster at the end). Views and materialized views attach to the
+ * same-schema cluster most of their view-dependency targets belong to (ties: smallest cluster id in code-unit order);
+ * they are unlinked only when they reference nothing clustered.
+ */
 export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analysis['hubs'], options: AnalyzeOptions): { clusters: Cluster[]; tableCluster: Record<string, string> } {
   const o = resolveAnalyzeOptions(options);
   const clusters: Cluster[] = []; const tableCluster: Record<string, string> = {};
-  const hubSet = new Set(hubs.map((h) => h.table));
+  const roots = partitionRoots(catalog);
+  const fold = (id: string) => roots.get(id) ?? id;
+  const folded = rels.map((r) => (roots.has(r.from) || roots.has(r.to) ? { ...r, from: fold(r.from), to: fold(r.to) } : r));
+  const views = catalog.tables.filter((t) => isViewKind(t.kind));
+  const viewIds = new Set(views.map((t) => t.id));
+  const hubSet = new Set(hubs.map((h) => fold(h.table)));
   const degree = new Map<string, number>();
-  for (const r of rels) { degree.set(r.from, (degree.get(r.from) ?? 0) + 1); degree.set(r.to, (degree.get(r.to) ?? 0) + 1); }
+  for (const r of folded) { degree.set(r.from, (degree.get(r.from) ?? 0) + 1); degree.set(r.to, (degree.get(r.to) ?? 0) + 1); }
   const bySchema = new Map<string, string[]>();
   for (const t of [...catalog.tables].sort((a, b) => compareStrings(a.id, b.id))) bySchema.set(t.schema, [...(bySchema.get(t.schema) ?? []), t.id]);
+  const unlinkedBySchema = new Map<string, string[]>();
+  const add = (cluster: Cluster, id: string) => { cluster.tables.push(id); tableCluster[id] = cluster.id; };
 
   for (const [schema, ids] of [...bySchema].sort((a, b) => compareStrings(a[0], b[0]))) {
-    if (ids.length <= o.clusterMinSchemaSize) { clusters.push({ id: schema, schema, name: schema, tables: ids }); for (const id of ids) tableCluster[id] = schema; continue; }
-    const nonHub = ids.filter((id) => !hubSet.has(id));
+    if (ids.length <= o.clusterMinSchemaSize) {
+      const cluster: Cluster = { id: schema, schema, name: schema, tables: [] };
+      for (const id of ids) if (!roots.has(id)) add(cluster, id);
+      clusters.push(cluster); continue;
+    }
+    // Louvain runs over base tables only: partitions are folded into their parent, views attach afterwards.
+    const core = ids.filter((id) => !roots.has(id) && !viewIds.has(id));
+    const nonHub = core.filter((id) => !hubSet.has(id));
     const excluded = nonHub.length > 0 ? hubSet : new Set<string>();
-    const g = buildFkGraph(ids, rels, { excludeAudit: true, excludeTables: excluded });
+    const g = buildFkGraph(core, folded, { excludeAudit: true, excludeTables: excluded });
     const communities = g.order > 0 ? louvain(g, { rng: seeded(42), resolution: o.clusterResolution, getEdgeWeight: 'weight' }) : {};
     const groups = new Map<number, string[]>();
-    for (const id of nonHub.length > 0 ? nonHub : ids) { const c = communities[id] ?? -1; groups.set(c, [...(groups.get(c) ?? []), id]); }
+    for (const id of nonHub.length > 0 ? nonHub : core) { const c = communities[id] ?? -1; groups.set(c, [...(groups.get(c) ?? []), id]); }
     // tables with no edge in the reduced graph (hub-only or audit-only tables) are attached later over the full graph
-    const pending: string[] = [...ids.filter((id) => excluded.has(id))];
-    const unlinked: string[] = [];
+    const pending: string[] = [...core.filter((id) => excluded.has(id))];
     let groupList = [...groups.values()].map((members) => members.filter((m) => { if (g.hasNode(m) && g.degree(m) === 0) { pending.push(m); return false; } return true; })).filter((m) => m.length > 0);
     // merge tiny groups into the neighbouring group they share the most edges with
     const edgesBetween = (a: string[], b: string[]) => { const sb = new Set(b); let n = 0; for (const x of a) g.forEachNeighbor(x, (y) => { if (sb.has(y)) n++; }); return n; };
@@ -53,7 +86,7 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
     }
     // attach hubs and reduced-graph-isolated tables to the group they have the most edges to (audit edges count here);
     // repeat so tables whose only neighbour is a not-yet-attached hub follow it. Unlinked only when no edge reaches a group.
-    const full = buildFkGraph(ids, rels);
+    const full = buildFkGraph(core, folded);
     let left = pending.sort(compareStrings);
     for (let progress = true; progress && left.length > 0;) {
       progress = false;
@@ -64,7 +97,7 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       }
       left = next;
     }
-    unlinked.push(...left);
+    unlinkedBySchema.set(schema, left);
     const used = new Set<string>();
     for (const members of groupList) {
       members.sort(compareStrings);
@@ -74,10 +107,38 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       let id = `${schema}:${slug(name)}`; let n = 2;
       while (used.has(id)) { id = `${schema}:${slug(name)}-${n++}`; }
       used.add(id);
-      clusters.push({ id, schema, name, tables: members }); for (const m of members) tableCluster[m] = id;
+      const cluster: Cluster = { id, schema, name, tables: [] };
+      for (const m of members) add(cluster, m);
+      clusters.push(cluster);
     }
-    if (unlinked.length) { const id = `${schema}:unlinked`; clusters.push({ id, schema, name: 'unlinked', tables: unlinked.sort(compareStrings) }); for (const m of unlinked) tableCluster[m] = id; }
   }
+
+  // Views in Louvain-clustered schemas: attach by their dependencies; repeat so views over views follow their targets.
+  const byId = new Map(clusters.map((k) => [k.id, k]));
+  const depsOf = new Map<string, string[]>();
+  for (const d of catalog.viewDependencies) depsOf.set(d.view, [...(depsOf.get(d.view) ?? []), fold(d.references)]);
+  let waiting = views.filter((v) => tableCluster[v.id] === undefined);
+  for (let progress = true; progress && waiting.length > 0;) {
+    progress = false;
+    const next: typeof waiting = [];
+    for (const v of waiting) {
+      const counts = new Map<string, number>();
+      for (const t of depsOf.get(v.id) ?? []) { const k = tableCluster[t]; if (k !== undefined && byId.get(k)!.schema === v.schema) counts.set(k, (counts.get(k) ?? 0) + 1); }
+      const best = [...counts].sort((a, b) => b[1] - a[1] || compareStrings(a[0], b[0]))[0];
+      if (best) { add(byId.get(best[0])!, v.id); progress = true; } else next.push(v);
+    }
+    waiting = next;
+  }
+  for (const v of waiting) unlinkedBySchema.set(v.schema, [...(unlinkedBySchema.get(v.schema) ?? []), v.id]);
+  for (const [schema, unlinked] of unlinkedBySchema) {
+    if (!unlinked.length) continue;
+    const cluster: Cluster = { id: `${schema}:unlinked`, schema, name: 'unlinked', tables: [] };
+    for (const m of unlinked) add(cluster, m);
+    clusters.push(cluster); byId.set(cluster.id, cluster);
+  }
+  // Partitions join their root parent's cluster.
+  for (const [p, root] of roots) add(byId.get(tableCluster[root]!)!, p);
+  for (const k of clusters) k.tables.sort(compareStrings);
   return { clusters: clusters.sort((a, b) => compareStrings(a.id, b.id)), tableCluster };
 }
 
