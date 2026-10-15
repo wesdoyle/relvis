@@ -1,0 +1,56 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { extractDump, DumpParseError } from '../src/extract/dump/index.ts';
+
+const tiny = readFileSync(new URL('../fixtures/tiny-schema.sql', import.meta.url), 'utf8');
+const tinyExtra = readFileSync(new URL('../fixtures/tiny-extra-schema.sql', import.meta.url), 'utf8');
+const pagila = readFileSync(new URL('../fixtures/pagila-schema.sql', import.meta.url), 'utf8');
+
+describe('extractDump', () => {
+  it('extracts the tiny fixture', async () => {
+    const c = await extractDump(tiny);
+    expect(c.database.source).toBe('dump');
+    expect(c.tables.map((t) => t.id)).toEqual(['app.memberships', 'app.open_tasks', 'app.profiles', 'app.projects', 'app.tasks', 'app.teams', 'app.users']);
+    expect(c.tables.find((t) => t.id === 'app.open_tasks')?.kind).toBe('view');
+    expect(c.tables.every((t) => t.rowEstimate === null && t.sizeBytes === null)).toBe(true);
+    const status = c.columns.find((x) => x.table === 'app.users' && x.name === 'status')!;
+    expect(status).toMatchObject({ type: 'app.status', nullable: false, default: "'active'::app.status" });
+    const fk = c.constraints.find((k) => k.id === 'app.teams.teams_created_by_fk')!;
+    expect(fk.references).toMatchObject({ table: 'app.users', columns: ['id'], onDelete: 'set null', onUpdate: 'no action' });
+    const idx = c.indexes.find((i) => i.id === 'app.projects.projects_team_name_idx')!;
+    expect(idx).toMatchObject({ unique: true, columns: ['team_id', 'name'], predicate: '(parent_id IS NULL)', method: 'btree' });
+    expect(c.types.find((t) => t.id === 'app.status')).toMatchObject({ kind: 'enum', labels: ['active', 'disabled'], comment: 'Account status' });
+    expect(c.viewDependencies).toEqual([{ view: 'app.open_tasks', references: 'app.projects' }, { view: 'app.open_tasks', references: 'app.tasks' }]);
+    expect(c.extraction.warnings.some((w) => w.code === 'dump_no_stats')).toBe(true);
+    expect(c.sequences).toEqual([{ id: 'app.users_id_seq', schema: 'app', name: 'users_id_seq', ownedBy: { table: 'app.users', column: 'id' } }]);
+    const id = c.columns.find((x) => x.table === 'app.users' && x.name === 'id')!;
+    expect(id.sequence).toBe('app.users_id_seq');
+    expect(id.default).toBe("nextval('app.users_id_seq'::regclass)");
+  });
+  it('extracts Pagila partitions and sequences', async () => {
+    const c = await extractDump(pagila);
+    expect(c.tables.find((t) => t.id === 'public.payment')?.kind).toBe('partitioned');
+    const p1 = c.tables.find((t) => t.id === 'public.payment_p2022_01')!;
+    expect(p1.kind).toBe('partition');
+    expect(p1.partitionOf).toBe('public.payment');
+    expect(p1.partitionBound).toMatch(/^FOR VALUES FROM/);
+    expect(c.sequences.find((s) => s.id === 'public.actor_actor_id_seq')).toMatchObject({ ownedBy: null });
+  });
+  it('honours schema filters and warns on external FK targets (Review Focus 2)', async () => {
+    const sql = tiny + '\n' + tinyExtra;
+    const c = await extractDump(sql, { includeSchemas: ['other'] });
+    expect(c.tables.every((t) => t.schema === 'other')).toBe(true);
+    expect(c.tables.map((t) => t.id)).toContain('other.audit');
+    expect(c.constraints.find((k) => k.kind === 'foreign')?.references?.table).toBe('app.users');
+    expect(c.extraction.warnings.some((w) => w.code === 'fk_target_excluded')).toBe(true);
+  });
+  it('reports statement and line on a syntax error', async () => {
+    const bad = 'CREATE TABLE ok (a int);\n\nCREATE TABLE broken (a int,;\n';
+    await expect(extractDump(bad)).rejects.toBeInstanceOf(DumpParseError);
+    await expect(extractDump(bad)).rejects.toMatchObject({ line: 3 });
+  });
+  it('strips \\restrict lines from modern pg_dump output', async () => {
+    const c = await extractDump('\\restrict abc\n' + tiny + '\\unrestrict abc\n');
+    expect(c.tables.length).toBe(7);
+  });
+});
