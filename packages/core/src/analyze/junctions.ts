@@ -1,22 +1,33 @@
 import type { Analysis, Catalog, Relationship } from '../model/types.ts';
 import { compareStrings } from '../util/compare.ts';
+import { isAuditColumn } from './audit.ts';
+import { resolveAnalyzeOptions, type AnalyzeOptions } from './options.ts';
 
-export function findJunctions(catalog: Catalog, rels: Relationship[]): Analysis['junctions'] {
+/**
+ * A junction has exactly two non-audit FKs whose column union equals its primary key (so each lies within the PK).
+ * Further FKs are allowed only when they are audit FKs, and at most two other columns may exist besides FK and
+ * audit-named columns.
+ */
+export function findJunctions(catalog: Catalog, rels: Relationship[], options: AnalyzeOptions = {}): Analysis['junctions'] {
+  const o = resolveAnalyzeOptions(options);
   const out: Analysis['junctions'] = [];
   const pk = new Map(catalog.constraints.filter((k) => k.kind === 'primary').map((k) => [k.table, k.columns]));
-  const colCount = new Map<string, number>();
-  for (const c of catalog.columns) colCount.set(c.table, (colCount.get(c.table) ?? 0) + 1);
+  const columnsOf = new Map<string, string[]>();
+  for (const c of catalog.columns) columnsOf.set(c.table, [...(columnsOf.get(c.table) ?? []), c.name]);
   const byTable = new Map<string, Relationship[]>();
   for (const r of rels) byTable.set(r.from, [...(byTable.get(r.from) ?? []), r]);
   for (const [table, fks] of byTable) {
-    if (fks.length !== 2) continue;
+    const keyFks = fks.filter((r) => !r.audit);
+    if (keyFks.length !== 2) continue;
     const pkCols = pk.get(table); if (!pkCols) continue;
-    // left/right follow primary-key column order, not constraint-name order
-    const pkPos = (r: Relationship) => Math.min(...r.fromColumns.map((c) => pkCols.indexOf(c)));
-    const [a, b] = [...fks].sort((x, y) => pkPos(x) - pkPos(y)) as [Relationship, Relationship];
-    const fkCols = new Set([...a.fromColumns, ...b.fromColumns]);
+    const fkCols = new Set(keyFks.flatMap((r) => r.fromColumns));
     if (pkCols.length !== fkCols.size || !pkCols.every((c) => fkCols.has(c))) continue;
-    if ((colCount.get(table) ?? 0) - fkCols.size > 2) continue;
+    const anyFkCols = new Set(fks.flatMap((r) => r.fromColumns));
+    const others = (columnsOf.get(table) ?? []).filter((c) => !anyFkCols.has(c) && !isAuditColumn(c, o.auditPatterns));
+    if (others.length > 2) continue;
+    // left/right follow primary-key column order, not constraint-name order (every FK column is in the PK here)
+    const pkPos = (r: Relationship) => Math.min(...r.fromColumns.map((c) => pkCols.indexOf(c)));
+    const [a, b] = [...keyFks].sort((x, y) => pkPos(x) - pkPos(y)) as [Relationship, Relationship];
     out.push({ table, left: a.to, right: b.to, leftConstraint: a.id, rightConstraint: b.id });
   }
   return out.sort((x, y) => compareStrings(x.table, y.table));

@@ -49,19 +49,25 @@ describe('findJunctions', () => {
   it('detects a classic junction with a timestamp column', () => {
     const c = makeCatalog({ tables: { ...base, 'p.ab': { columns: ['a_id', 'b_id', 'joined_at'], pk: ['a_id', 'b_id'] } }, fks: [['p.ab.a_id', 'p.a.id', 'fa'], ['p.ab.b_id', 'p.b.id', 'fb']] });
     const rels = deriveRelationships(c, opts);
-    expect(findJunctions(c, rels)).toEqual([{ table: 'p.ab', left: 'p.a', right: 'p.b', leftConstraint: 'p.ab.fa', rightConstraint: 'p.ab.fb' }]);
+    expect(findJunctions(c, rels, opts)).toEqual([{ table: 'p.ab', left: 'p.a', right: 'p.b', leftConstraint: 'p.ab.fa', rightConstraint: 'p.ab.fb' }]);
   });
   it('rejects a table with three FKs even when the PK is two of them (Review Focus 3)', () => {
     const c = makeCatalog({ tables: { ...base, 'p.c': { columns: ['id'], pk: ['id'] }, 'p.ab': { columns: ['a_id', 'b_id', 'c_id'], pk: ['a_id', 'b_id'] } }, fks: [['p.ab.a_id', 'p.a.id'], ['p.ab.b_id', 'p.b.id'], ['p.ab.c_id', 'p.c.id']] });
-    expect(findJunctions(c, deriveRelationships(c, opts))).toEqual([]);
+    expect(findJunctions(c, deriveRelationships(c, opts), opts)).toEqual([]);
+  });
+  it('accepts extra audit FKs and audit columns alongside the two key FKs', () => {
+    const c = makeCatalog({ tables: { 'p.users': { columns: ['id'], pk: ['id'] }, 'p.roles': { columns: ['id'], pk: ['id'] },
+      'p.user_roles': { columns: ['user_id', 'role_id', 'created_by?', 'updated_by?', 'granted_at', 'note?'], pk: ['user_id', 'role_id'] } },
+    fks: [['p.user_roles.user_id', 'p.users.id', 'fu'], ['p.user_roles.role_id', 'p.roles.id', 'fr'], ['p.user_roles.created_by', 'p.users.id', 'fc']] });
+    expect(findJunctions(c, deriveRelationships(c, opts), opts)).toEqual([{ table: 'p.user_roles', left: 'p.users', right: 'p.roles', leftConstraint: 'p.user_roles.fu', rightConstraint: 'p.user_roles.fr' }]);
   });
   it('rejects when the PK is not exactly the FK columns', () => {
     const c = makeCatalog({ tables: { ...base, 'p.ab': { columns: ['id', 'a_id', 'b_id'], pk: ['id'] } }, fks: [['p.ab.a_id', 'p.a.id'], ['p.ab.b_id', 'p.b.id']] });
-    expect(findJunctions(c, deriveRelationships(c, opts))).toEqual([]);
+    expect(findJunctions(c, deriveRelationships(c, opts), opts)).toEqual([]);
   });
   it('rejects when more than two extra columns exist', () => {
     const c = makeCatalog({ tables: { ...base, 'p.ab': { columns: ['a_id', 'b_id', 'x', 'y', 'z'], pk: ['a_id', 'b_id'] } }, fks: [['p.ab.a_id', 'p.a.id'], ['p.ab.b_id', 'p.b.id']] });
-    expect(findJunctions(c, deriveRelationships(c, opts))).toEqual([]);
+    expect(findJunctions(c, deriveRelationships(c, opts), opts)).toEqual([]);
   });
 });
 
