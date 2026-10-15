@@ -6,3 +6,5 @@ dist/
 fixtures/local/
 *.tfplan
 .DS_Store
+.worktrees/
+.superpowers/
