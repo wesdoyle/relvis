@@ -5,3 +5,7 @@ export { buildDocument, parseDocument, emptyAnalysis } from './model/document.ts
 export { extractLive } from './extract/live/index.ts';
 export { extractDump, DumpParseError } from './extract/dump/index.ts';
 export type { ExtractOptions } from './extract/options.ts';
+export { analyze, buildDocumentFromCatalog } from './analyze/index.ts';
+export type { AnalyzeOptions } from './analyze/options.ts';
+export { DEFAULT_AUDIT_PATTERNS } from './analyze/options.ts';
+export { buildFkGraph } from './analyze/graph.ts';

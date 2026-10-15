@@ -9,9 +9,11 @@ export function findJunctions(catalog: Catalog, rels: Relationship[]): Analysis[
   for (const r of rels) byTable.set(r.from, [...(byTable.get(r.from) ?? []), r]);
   for (const [table, fks] of byTable) {
     if (fks.length !== 2) continue;
-    const [a, b] = fks as [Relationship, Relationship];
-    const fkCols = new Set([...a.fromColumns, ...b.fromColumns]);
     const pkCols = pk.get(table); if (!pkCols) continue;
+    // left/right follow primary-key column order, not constraint-name order
+    const pkPos = (r: Relationship) => Math.min(...r.fromColumns.map((c) => pkCols.indexOf(c)));
+    const [a, b] = [...fks].sort((x, y) => pkPos(x) - pkPos(y)) as [Relationship, Relationship];
+    const fkCols = new Set([...a.fromColumns, ...b.fromColumns]);
     if (pkCols.length !== fkCols.size || !pkCols.every((c) => fkCols.has(c))) continue;
     if ((colCount.get(table) ?? 0) - fkCols.size > 2) continue;
     out.push({ table, left: a.to, right: b.to, leftConstraint: a.id, rightConstraint: b.id });
