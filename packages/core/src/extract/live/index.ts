@@ -13,13 +13,17 @@ export async function extractLive(connectionString: string, options: ExtractOpti
   const sql = postgres(connectionString, { max: 1, prepare: false, connection: { default_transaction_read_only: true } });
   const warnings: Warning[] = [];
   try {
-    // postgres.js drops empty-string startup parameters, so the search_path is set on the session instead.
-    await sql`select set_config('search_path', '', false)`;
-    const [{ version, db }] = await sql<[{ version: string; db: string }]>`select current_setting('server_version') as version, current_database() as db`;
-    const [schemas, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps] = await Promise.all([
-      q.qSchemas(sql, o), q.qTables(sql, o), q.qInherits(sql, o), q.qColumns(sql, o), q.qConstraints(sql, o),
-      q.qIndexes(sql, o), q.qTypes(sql, o), q.qSequences(sql, o), q.qViewDeps(sql, o),
-    ]);
+    // One repeatable-read, read-only transaction: every query sees the same snapshot of the catalog.
+    const { version, db, schemas, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps } = await sql.begin('isolation level repeatable read read only', async (tx) => {
+      // postgres.js drops empty-string startup parameters, so the search_path is set here instead.
+      await tx`select set_config('search_path', '', false)`;
+      const [{ version, db }] = await tx<[{ version: string; db: string }]>`select current_setting('server_version') as version, current_database() as db`;
+      const [schemas, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps] = await Promise.all([
+        q.qSchemas(tx, o), q.qTables(tx, o), q.qInherits(tx, o), q.qColumns(tx, o), q.qConstraints(tx, o),
+        q.qIndexes(tx, o), q.qTypes(tx, o), q.qSequences(tx, o), q.qViewDeps(tx, o),
+      ]);
+      return { version, db, schemas, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps };
+    });
     const tableIds = new Set(tables.map((t) => `${t.schema}.${t.name}`));
     const partitionOf = new Map<string, string>(); const inheritsMap = new Map<string, string[]>();
     for (const r of inherits) {

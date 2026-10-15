@@ -1,4 +1,5 @@
-import type { Sql } from 'postgres';
+// Queries run inside the extractor's snapshot transaction (see live/index.ts).
+import type { TransactionSql as Sql } from 'postgres';
 
 type Opt = { includeSchemas: string[]; excludeSchemas: string[] };
 
