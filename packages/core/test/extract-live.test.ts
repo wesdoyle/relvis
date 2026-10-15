@@ -39,7 +39,7 @@ describe.skipIf(!dockerAvailable())('extractLive', () => {
   it('keeps FKs that point outside the included schemas and warns', async () => {
     await withPostgres([tiny, extra], async (url) => {
       const c = await extractLive(url, { includeSchemas: ['other'] });
-      expect(c.tables.map((t) => t.id)).toEqual(['other.audit', 'other.audit_counts', 'other.base', 'other.child', 'other.ids', 'other.items', 'other.pair', 'other.pair_ref', 'other.tenants']);
+      expect(c.tables.map((t) => t.id)).toEqual(['other.audit', 'other.audit_counts', 'other.base', 'other.child', 'other.ids', 'other.items', 'other.pair', 'other.pair_ref', 'other.period_view', 'other.periods', 'other.tenants']);
       const fk = c.constraints.find((k) => k.id === 'other.audit.audit_user_fk')!;
       expect(fk.references?.table).toBe('app.users');
       expect(fk.references?.onDelete).toBe('cascade');
@@ -70,6 +70,8 @@ describe.skipIf(!dockerAvailable())('extractLive', () => {
       expect(c.tables.find((t) => t.id === 'other.audit_counts')?.kind).toBe('materialized_view');
       expect(c.viewDependencies).toContainEqual({ view: 'other.audit_counts', references: 'other.audit' });
       expect(c.indexes.find((i) => i.name === 'items_tenant_lower_name_idx')).toMatchObject({ columns: ['tenant_id'], expressions: true, unique: true });
+      expect(c.constraints.find((k) => k.name === 'periods_order_check')).toMatchObject({ columns: ['starts', 'ends'], definition: 'CHECK ((ends > starts))' });
+      expect(c.constraints.find((k) => k.name === 'periods_during_excl')).toMatchObject({ columns: ['during'], definition: 'EXCLUDE USING gist (during WITH &&)' });
       expect(c.indexes.find((i) => i.name === 'items_code_idx')).toMatchObject({ columns: ['code'], expressions: false, unique: true });
     });
   });

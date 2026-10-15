@@ -54,7 +54,8 @@ export const qColumns = (sql: Sql, o: Opt) => sql<ColumnRow[]>`
 export interface ConstraintRow { schema: string; table: string; name: string; contype: string; columns: string[] | null; ref_schema: string | null; ref_table: string | null; ref_columns: string[] | null; on_delete: string; on_update: string; match: string; deferrable: boolean; initially_deferred: boolean; definition: string }
 export const qConstraints = (sql: Sql, o: Opt) => sql<ConstraintRow[]>`
   select n.nspname as schema, c.relname as table, con.conname as name, con.contype,
-    (select array_agg(a.attname order by k.ord) from unnest(con.conkey) with ordinality k(attnum, ord)
+    -- check constraints list their columns in table order (conkey follows expression order, which a dump cannot reproduce)
+    (select array_agg(a.attname order by case when con.contype = 'c' then k.attnum else k.ord end) from unnest(con.conkey) with ordinality k(attnum, ord)
        join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.attnum) as columns,
     fn.nspname as ref_schema, fc.relname as ref_table,
     (select array_agg(a.attname order by k.ord) from unnest(con.confkey) with ordinality k(attnum, ord)

@@ -12,3 +12,7 @@ CREATE TABLE other.tenants (id integer NOT NULL, CONSTRAINT tenants_pkey PRIMARY
 CREATE TABLE other.items (id integer NOT NULL, tenant_id integer NOT NULL, name text NOT NULL, code text, CONSTRAINT items_pkey PRIMARY KEY (id), CONSTRAINT items_tenant_fk FOREIGN KEY (tenant_id) REFERENCES other.tenants(id));
 CREATE UNIQUE INDEX items_tenant_lower_name_idx ON other.items USING btree (tenant_id, lower(name));
 CREATE UNIQUE INDEX items_code_idx ON other.items USING btree (code) INCLUDE (name);
+CREATE TABLE other.periods (id integer NOT NULL, starts integer NOT NULL, ends integer NOT NULL, during tstzrange, CONSTRAINT periods_pkey PRIMARY KEY (id), CONSTRAINT periods_order_check CHECK (ends > starts));
+ALTER TABLE ONLY other.periods ADD CONSTRAINT periods_during_excl EXCLUDE USING gist (during WITH &&);
+CREATE VIEW other.period_view AS SELECT NULL::integer AS id, NULL::integer AS starts;
+CREATE OR REPLACE VIEW other.period_view AS SELECT p.id, p.starts FROM other.periods p;

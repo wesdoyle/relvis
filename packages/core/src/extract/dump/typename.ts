@@ -1,26 +1,14 @@
+import { sliceClause } from './source.ts';
+
 interface StringNode { String: { sval: string } }
 interface AConst { ival?: { ival?: number }; sval?: { sval?: string }; fval?: { fval?: string }; boolval?: { boolval?: boolean }; location?: number }
 type TypmodNode = { A_Const?: AConst; ColumnRef?: { fields: Array<Partial<StringNode>>; location?: number } } & Record<string, { location?: number } | undefined>;
 export interface TypeName { names: StringNode[]; typmods?: TypmodNode[]; arrayBounds?: unknown[]; typemod?: number }
 
 /**
- * Modifier text from the statement source, starting at a byte offset and ending before the next top-level `,` or `)`.
- * Used for identifier modifiers (PostGIS `Point` keeps its spelling; the parser lowercases it) and unknown node kinds.
+ * One type modifier rendered by node kind. With `source` (the UTF-8 dump text), identifiers keep their source spelling
+ * (PostGIS `Point`; the parser lowercases it) and unknown node kinds are sliced from the source.
  */
-function sliceModifier(source: Buffer, location: number): string {
-  let depth = 0; let quote: string | null = null; let end = location;
-  for (; end < source.length; end++) {
-    const ch = String.fromCharCode(source[end]!);
-    if (quote) { if (ch === quote) quote = null; continue; }
-    if (ch === "'" || ch === '"') quote = ch;
-    else if (ch === '(') depth++;
-    else if (ch === ')') { if (depth === 0) break; depth--; }
-    else if (ch === ',' && depth === 0) break;
-  }
-  return source.subarray(location, end).toString('utf8').trim();
-}
-
-/** One type modifier rendered by node kind; `source` (the UTF-8 dump text) lets identifiers and unknown kinds keep their source spelling. */
 function formatModifier(m: TypmodNode, source?: Buffer): string {
   const k = m.A_Const;
   if (k) {
@@ -31,11 +19,11 @@ function formatModifier(m: TypmodNode, source?: Buffer): string {
   }
   if (m.ColumnRef) {
     const loc = m.ColumnRef.location;
-    if (source && loc !== undefined && loc >= 0) return sliceModifier(source, loc);
+    if (source && loc !== undefined && loc >= 0) return sliceClause(source, loc);
     return m.ColumnRef.fields.map((f) => f.String?.sval ?? '*').join('.');
   }
   const node = Object.values(m)[0];
-  if (source && node?.location !== undefined && node.location >= 0) return sliceModifier(source, node.location);
+  if (source && node?.location !== undefined && node.location >= 0) return sliceClause(source, node.location);
   throw new Error(`unsupported type modifier ${Object.keys(m)[0] ?? '(empty)'}`);
 }
 

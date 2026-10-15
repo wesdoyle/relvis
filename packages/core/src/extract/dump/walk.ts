@@ -3,6 +3,7 @@ import { schemaAllowed, type ExtractOptions } from '../options.ts';
 import { mapFkAction, mapMatch } from '../live/map.ts';
 import { formatTypeName, type TypeName } from './typename.ts';
 import { exprText, predicateText, qualify, svals, type RangeVar } from './expr.ts';
+import { sliceClause } from './source.ts';
 import { compareStrings } from '../../util/compare.ts';
 
 // The parser output is untyped JSON; the walker indexes it dynamically.
@@ -13,10 +14,12 @@ export interface Walker {
   tables: Map<string, Table>; columns: Column[]; constraints: Constraint[]; indexes: Index[]; types: Map<string, TypeDef>;
   sequences: Map<string, Sequence>; viewDeps: Array<{ view: string; references: string }>; schemas: Map<string, { name: string; owner: string | null; comment: string | null }>;
   warnings: Warning[]; options: ExtractOptions; source: Buffer;
+  /** column names referenced by each check constraint's expression, resolved against the table's columns in finish() */
+  checkRefs: Map<string, string[]>;
 }
 
 export function newWalker(options: ExtractOptions, source: string): Walker {
-  return { tables: new Map(), columns: [], constraints: [], indexes: [], types: new Map(), sequences: new Map(), viewDeps: [], schemas: new Map(), warnings: [], options, source: Buffer.from(source, 'utf8') };
+  return { tables: new Map(), columns: [], constraints: [], indexes: [], types: new Map(), sequences: new Map(), viewDeps: [], schemas: new Map(), warnings: [], options, source: Buffer.from(source, 'utf8'), checkRefs: new Map() };
 }
 
 function allowed(w: Walker, r: RangeVar): boolean { return schemaAllowed(r.schemaname ?? 'public', w.options); }
@@ -75,8 +78,22 @@ function addTableConstraint(w: Walker, table: string, k: Node) {
       w.indexes.push({ id: `${table}.${name}`, table, name, definition: `CREATE UNIQUE INDEX ${name} ON ${table} USING btree (${columns.join(', ')})`, columns, expressions: false, unique: true, primary, predicate: null, method: 'btree' });
       break;
     }
-    case 'CONSTR_CHECK': w.constraints.push({ ...base, kind: 'check', columns: [], definition: `CHECK ${predicateText(k.raw_expr)}` }); break;
-    case 'CONSTR_EXCLUSION': w.constraints.push({ ...base, kind: 'exclusion', columns: [], definition: `EXCLUDE (${w.source.subarray(k.location, k.location + 200).toString('utf8').split('\n')[0]})` }); break;
+    case 'CONSTR_CHECK':
+      w.constraints.push({ ...base, kind: 'check', columns: [], definition: `CHECK ${predicateText(k.raw_expr)}` });
+      w.checkRefs.set(base.id, columnRefs(k.raw_expr));
+      break;
+    case 'CONSTR_EXCLUSION': {
+      // Each exclusion element is [IndexElem, operator]; expression elements carry no column name (as conkey has 0).
+      const elems: Node[] = (k.exclusions ?? []).map((x: Node) => x.List.items[0].IndexElem);
+      const columns = elems.map((e) => e?.name).filter((x: unknown): x is string => typeof x === 'string');
+      w.constraints.push({ ...base, kind: 'exclusion', columns, definition: exclusionText(w.source, k.location) });
+      // Backing index, as for primary/unique: pg_dump does not emit it, the live extractor lists it.
+      const method: string = k.access_method ?? 'btree';
+      const keys = elems.map((e) => e?.name ?? `(${exprText(e?.expr)})`).join(', ');
+      const predicate = k.where_clause ? predicateText(k.where_clause) : null;
+      w.indexes.push({ id: base.id, table, name, definition: `CREATE INDEX ${name} ON ${table} USING ${method} (${keys})${predicate ? ` WHERE ${predicate}` : ''}`, columns, expressions: elems.some((e) => !!e?.expr), unique: false, primary: false, predicate, method });
+      break;
+    }
     case 'CONSTR_FOREIGN': {
       const refTable = qualify(k.pktable as RangeVar);
       w.constraints.push({ ...base, kind: 'foreign', columns: svals(k.fk_attrs), references: { table: refTable, columns: svals(k.pk_attrs), onDelete: mapFkAction(k.fk_del_action ?? 'a'), onUpdate: mapFkAction(k.fk_upd_action ?? 'a'), match: mapMatch(k.fk_matchtype ?? 's'), deferrable: !!k.deferrable, initiallyDeferred: !!k.initdeferred } });
@@ -84,6 +101,28 @@ function addTableConstraint(w: Walker, table: string, k: Node) {
     }
     default: w.warnings.push({ code: 'dump_skipped_constraint', message: `skipped ${k.contype} on ${table}`, object: table });
   }
+}
+
+/** Distinct column names referenced by ColumnRef nodes in an expression, in tree order. */
+function columnRefs(expr: unknown): string[] {
+  const out = new Set<string>();
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    for (const [k, v] of Object.entries(node as Node)) {
+      if (k === 'ColumnRef') { const name = (v as Node).fields?.at(-1)?.String?.sval; if (typeof name === 'string') out.add(name); }
+      else visit(v);
+    }
+  };
+  visit(expr);
+  return [...out];
+}
+
+/** `EXCLUDE USING ...` sliced from the source, starting at the EXCLUDE keyword at or after the constraint's location. */
+function exclusionText(source: Buffer, location: number): string {
+  const head = source.subarray(location, location + 512).toString('latin1');
+  const at = /\bEXCLUDE\b/i.exec(head);
+  return sliceClause(source, location + (at?.index ?? 0));
 }
 
 export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
@@ -152,7 +191,7 @@ export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
       w.types.set(id, { id, schema, name, kind: 'domain', comment: null, labels: null, baseType: formatTypeName(n.typeName, w.source), constraints, fields: null }); return; }
     case 'CompositeTypeStmt': { const r = n.typevar as RangeVar; if (!allowed(w, r)) return; const id = qualify(r); noteSchema(w, r.schemaname ?? 'public');
       w.types.set(id, { id, schema: r.schemaname ?? 'public', name: r.relname, kind: 'composite', comment: null, labels: null, baseType: null, constraints: null, fields: (n.coldeflist ?? []).map((c: Node) => ({ name: c.ColumnDef.colname, type: formatTypeName(c.ColumnDef.typeName, w.source) })) }); return; }
-    case 'ViewStmt': { const r = n.view as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query, n.aliases); return; }
+    case 'ViewStmt': { const r = n.view as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'view'); const id = qualify(r); dropViewContents(w, id); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query, n.aliases); return; }
     case 'CreateTableAsStmt': { if (n.objtype !== 'OBJECT_MATVIEW') return; const r = n.into.rel as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'materialized_view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query, n.into.colNames); return; }
     case 'CreateSeqStmt': { const r = n.sequence as RangeVar; if (!allowed(w, r)) return; const id = qualify(r); noteSchema(w, r.schemaname ?? 'public'); w.sequences.set(id, { id, schema: r.schemaname ?? 'public', name: r.relname, ownedBy: null }); return; }
     case 'AlterSeqStmt': { const r = n.sequence as RangeVar; const seq = w.sequences.get(qualify(r)); if (!seq) return;
@@ -163,6 +202,12 @@ export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
       return;
     default: w.warnings.push({ code: 'dump_skipped_statement', message: `skipped ${key}` });
   }
+}
+
+/** CREATE OR REPLACE VIEW (pg_dump's stub-then-replace for circular dependencies) supersedes earlier columns and dependencies. */
+function dropViewContents(w: Walker, view: string) {
+  w.columns = w.columns.filter((c) => c.table !== view);
+  w.viewDeps = w.viewDeps.filter((d) => d.view !== view);
 }
 
 /** "FOR VALUES ..." text sliced from the statement source; the parser does not deparse partition bounds. */
@@ -220,6 +265,11 @@ export function finish(w: Walker, databaseName: string): Catalog {
   const used = new Set([...w.tables.values(), ...w.types.values(), ...w.sequences.values()].map((x) => x.schema));
   for (const k of w.constraints) if (k.references && !tableIds.has(k.references.table)) w.warnings.push({ code: 'fk_target_excluded', message: `${k.id} references ${k.references.table}, which is outside the extracted schemas`, object: k.id });
   // dedupe view deps for tables that are referenced but excluded by schema filters (keep them: explorer tolerates dangling refs)
+  // Check-constraint columns: referenced names that are columns of the table, in column order (the live side orders conkey the same way).
+  for (const k of w.constraints) {
+    const refs = w.checkRefs.get(k.id); if (!refs) continue;
+    k.columns = w.columns.filter((c) => c.table === k.table && refs.includes(c.name)).sort((a, b) => a.ordinal - b.ordinal).map((c) => c.name);
+  }
   const warnings = [...w.warnings, { code: 'dump_no_stats', message: 'Row estimates and sizes are unavailable when extracting from a dump' }];
   const byId = (a: { id: string }, b: { id: string }) => compareStrings(a.id, b.id);
   return {

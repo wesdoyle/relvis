@@ -101,3 +101,20 @@ describe('extractDump: index key columns', () => {
     expect(doc.analysis.relationships.find((r) => r.id === 'other.items.items_tenant_fk')?.fromCardinality).toBe('many');
   });
 });
+
+describe('extractDump: check, exclusion and replaced views', () => {
+  it('derives check-constraint columns from the expression, in table column order', async () => {
+    const c = await extractDump(tinyExtra);
+    expect(c.constraints.find((k) => k.name === 'periods_order_check')).toMatchObject({ kind: 'check', columns: ['starts', 'ends'] });
+  });
+  it('renders exclusion constraints as pg_get_constraintdef does, with their columns', async () => {
+    const c = await extractDump(tinyExtra + `CREATE TABLE other.slots (id integer, during tstzrange, CONSTRAINT slots_excl EXCLUDE USING gist (during WITH &&, (id + 1) WITH =) WHERE (id > 0), note text);\n`);
+    expect(c.constraints.find((k) => k.name === 'periods_during_excl')).toMatchObject({ kind: 'exclusion', columns: ['during'], definition: 'EXCLUDE USING gist (during WITH &&)' });
+    expect(c.constraints.find((k) => k.name === 'slots_excl')).toMatchObject({ columns: ['during'], definition: 'EXCLUDE USING gist (during WITH &&, (id + 1) WITH =) WHERE (id > 0)' });
+  });
+  it('CREATE OR REPLACE VIEW replaces the stub view columns and dependencies', async () => {
+    const c = await extractDump(tinyExtra);
+    expect(c.columns.filter((x) => x.table === 'other.period_view').map((x) => [x.ordinal, x.name])).toEqual([[1, 'id'], [2, 'starts']]);
+    expect(c.viewDependencies.filter((d) => d.view === 'other.period_view')).toEqual([{ view: 'other.period_view', references: 'other.periods' }]);
+  });
+});
