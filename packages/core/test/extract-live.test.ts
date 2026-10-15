@@ -4,6 +4,7 @@ import { extractLive } from '../src/extract/live/index.ts';
 import { dockerAvailable, withPostgres } from './helpers/docker-pg.ts';
 
 const tiny = fileURLToPath(new URL('../fixtures/tiny-schema.sql', import.meta.url));
+const extra = fileURLToPath(new URL('../fixtures/tiny-extra-schema.sql', import.meta.url));
 const pagila = fileURLToPath(new URL('../fixtures/pagila-schema.sql', import.meta.url));
 
 describe.skipIf(!dockerAvailable())('extractLive', () => {
@@ -15,7 +16,7 @@ describe.skipIf(!dockerAvailable())('extractLive', () => {
       expect(c.tables.map((t) => t.id)).toEqual(['app.memberships', 'app.open_tasks', 'app.profiles', 'app.projects', 'app.tasks', 'app.teams', 'app.users']);
       expect(c.tables.find((t) => t.id === 'app.open_tasks')?.kind).toBe('view');
       expect(c.tables.find((t) => t.id === 'app.users')?.comment).toBe('People who can log in');
-      // never analyzed → null, not -1 (Review Focus 5)
+      // never analyzed -> null, not -1
       expect(c.tables.find((t) => t.id === 'app.users')?.rowEstimate).toBeNull();
       const email = c.columns.find((x) => x.table === 'app.users' && x.name === 'email')!;
       expect(email).toMatchObject({ type: 'text', nullable: false, comment: 'Unique login email' });
@@ -35,10 +36,39 @@ describe.skipIf(!dockerAvailable())('extractLive', () => {
     });
   });
 
-  it('keeps FKs that point outside the included schemas (Review Focus 2)', async () => {
-    await withPostgres([tiny], async (url) => {
-      const c = await extractLive(url, { includeSchemas: ['app'], excludeSchemas: [] });
+  it('keeps FKs that point outside the included schemas and warns', async () => {
+    await withPostgres([tiny, extra], async (url) => {
+      const c = await extractLive(url, { includeSchemas: ['other'] });
+      expect(c.tables.map((t) => t.id)).toEqual(['other.audit', 'other.audit_counts', 'other.base', 'other.child', 'other.ids', 'other.pair', 'other.pair_ref']);
+      const fk = c.constraints.find((k) => k.id === 'other.audit.audit_user_fk')!;
+      expect(fk.references?.table).toBe('app.users');
+      expect(fk.references?.onDelete).toBe('cascade');
+      expect(c.extraction.warnings.some((w) => w.code === 'fk_target_excluded')).toBe(true);
+    });
+  });
+
+  it('excludeSchemas drops a schema without warnings', async () => {
+    await withPostgres([tiny, extra], async (url) => {
+      const c = await extractLive(url, { excludeSchemas: ['other'] });
+      expect(c.tables.every((t) => t.id.startsWith('app.'))).toBe(true);
       expect(c.tables.length).toBe(7);
+      expect(c.extraction.warnings).toEqual([]);
+    });
+  });
+
+  it('maps identity, generated, inheritance, composite FKs and materialized views', async () => {
+    await withPostgres([tiny, extra], async (url) => {
+      const c = await extractLive(url);
+      expect(c.schemas.map((x) => x.name)).toEqual(['app', 'other']);
+      const col = (t: string, n: string) => c.columns.find((x) => x.table === t && x.name === n)!;
+      expect(col('other.ids', 'id')).toMatchObject({ identity: 'always', default: null });
+      expect(col('other.ids', 'doubled')).toMatchObject({ generated: '(id * 2)', default: null });
+      expect(c.tables.find((t) => t.id === 'other.child')).toMatchObject({ inherits: ['other.base'], kind: 'table', partitionOf: null });
+      const pf = c.constraints.find((k) => k.id === 'other.pair_ref.pair_ref_fk')!;
+      expect(pf.columns).toEqual(['pb', 'pa']);
+      expect(pf.references?.columns).toEqual(['b', 'a']);
+      expect(c.tables.find((t) => t.id === 'other.audit_counts')?.kind).toBe('materialized_view');
+      expect(c.viewDependencies).toContainEqual({ view: 'other.audit_counts', references: 'other.audit' });
     });
   });
 

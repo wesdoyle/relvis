@@ -1,0 +1,10 @@
+CREATE SCHEMA other;
+CREATE TABLE other.audit (id integer NOT NULL, user_id integer, payload jsonb);
+ALTER TABLE ONLY other.audit ADD CONSTRAINT audit_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY other.audit ADD CONSTRAINT audit_user_fk FOREIGN KEY (user_id) REFERENCES app.users(id) ON DELETE CASCADE;
+CREATE TABLE other.ids (id integer GENERATED ALWAYS AS IDENTITY, doubled integer GENERATED ALWAYS AS (id * 2) STORED, note text);
+CREATE TABLE other.base (id integer NOT NULL, kind text);
+CREATE TABLE other.child (extra text) INHERITS (other.base);
+CREATE TABLE other.pair (a integer NOT NULL, b integer NOT NULL, CONSTRAINT pair_pkey PRIMARY KEY (a, b));
+CREATE TABLE other.pair_ref (id integer NOT NULL, pb integer, pa integer, CONSTRAINT pair_ref_fk FOREIGN KEY (pb, pa) REFERENCES other.pair(b, a));
+CREATE MATERIALIZED VIEW other.audit_counts AS SELECT user_id, count(*) AS n FROM other.audit GROUP BY user_id WITH NO DATA;

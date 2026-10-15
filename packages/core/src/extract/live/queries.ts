@@ -35,7 +35,7 @@ export const qInherits = (sql: Sql, o: Opt) => sql<InheritRow[]>`
   select cn.nspname || '.' || c.relname as child, pn.nspname || '.' || p.relname as parent, c.relispartition as child_is_partition
   from pg_inherits i join pg_class c on c.oid = i.inhrelid join pg_namespace cn on cn.oid = c.relnamespace
   join pg_class p on p.oid = i.inhparent join pg_namespace pn on pn.oid = p.relnamespace
-  where ${nsFilter(sql, o, 'cn')} and c.relkind in ('r','p','f') order by 1, 2`;
+  where ${nsFilter(sql, o, 'cn')} and c.relkind in ('r','p','f') and ${notExt(sql, 'pg_class', 'c.oid')} order by 1, 2`;
 
 export interface ColumnRow { schema: string; table: string; ordinal: number; name: string; type: string; nullable: boolean; default: string | null; identity: 'always' | 'by default' | null; generated: boolean; comment: string | null }
 export const qColumns = (sql: Sql, o: Opt) => sql<ColumnRow[]>`
@@ -62,7 +62,7 @@ export const qConstraints = (sql: Sql, o: Opt) => sql<ConstraintRow[]>`
     con.condeferrable as deferrable, con.condeferred as initially_deferred, pg_get_constraintdef(con.oid) as definition
   from pg_constraint con join pg_class c on c.oid = con.conrelid join pg_namespace n on n.oid = c.relnamespace
   left join pg_class fc on fc.oid = con.confrelid left join pg_namespace fn on fn.oid = fc.relnamespace
-  where con.contype in ('p','f','u','c','x') and con.conparentid = 0 and ${nsFilter(sql, o)}
+  where con.contype in ('p','f','u','c','x') and con.conparentid = 0 and ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')}
   order by 1, 2, 3`;
 
 export interface IndexRow { schema: string; table: string; name: string; definition: string; columns: string[] | null; unique: boolean; primary: boolean; predicate: string | null; method: string }
@@ -73,7 +73,7 @@ export const qIndexes = (sql: Sql, o: Opt) => sql<IndexRow[]>`
     i.indisunique as unique, i.indisprimary as primary, pg_get_expr(i.indpred, i.indrelid) as predicate, am.amname as method
   from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace n on n.oid = c.relnamespace
   join pg_class ic on ic.oid = i.indexrelid join pg_am am on am.oid = ic.relam
-  where ${nsFilter(sql, o)} and not exists (select 1 from pg_inherits h where h.inhrelid = i.indexrelid)
+  where ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')} and not exists (select 1 from pg_inherits h where h.inhrelid = i.indexrelid)
   order by 1, 2, 3`;
 
 export interface TypeRow { schema: string; name: string; typtype: string; comment: string | null; labels: string[] | null; base_type: string | null; constraints: string[] | null; fields: Array<{ name: string; type: string }> | null }
