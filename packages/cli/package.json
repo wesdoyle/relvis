@@ -4,5 +4,6 @@
   "type": "module",
   "bin": { "flowerd": "./bin/flowerd.mjs" },
   "scripts": { "test": "vitest run --passWithNoTests", "typecheck": "tsc --noEmit" },
+  "devDependencies": { "@types/node": "^22.20.5" },
   "dependencies": { "@flowerd/core": "workspace:*", "citty": "^0.1.6", "tsx": "^4.0.0" }
 }
