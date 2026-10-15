@@ -8,3 +8,7 @@ CREATE TABLE other.child (extra text) INHERITS (other.base);
 CREATE TABLE other.pair (a integer NOT NULL, b integer NOT NULL, CONSTRAINT pair_pkey PRIMARY KEY (a, b));
 CREATE TABLE other.pair_ref (id integer NOT NULL, pb integer, pa integer, CONSTRAINT pair_ref_fk FOREIGN KEY (pb, pa) REFERENCES other.pair(b, a));
 CREATE MATERIALIZED VIEW other.audit_counts AS SELECT user_id, count(*) AS n FROM other.audit GROUP BY user_id WITH NO DATA;
+CREATE TABLE other.tenants (id integer NOT NULL, CONSTRAINT tenants_pkey PRIMARY KEY (id));
+CREATE TABLE other.items (id integer NOT NULL, tenant_id integer NOT NULL, name text NOT NULL, code text, CONSTRAINT items_pkey PRIMARY KEY (id), CONSTRAINT items_tenant_fk FOREIGN KEY (tenant_id) REFERENCES other.tenants(id));
+CREATE UNIQUE INDEX items_tenant_lower_name_idx ON other.items USING btree (tenant_id, lower(name));
+CREATE UNIQUE INDEX items_code_idx ON other.items USING btree (code) INCLUDE (name);

@@ -38,7 +38,9 @@ export const ConstraintSchema = z.object({
 });
 
 export const IndexSchema = z.object({
-  id: z.string(), table: z.string(), name: z.string(), definition: z.string(), columns: z.array(z.string()),
+  id: z.string(), table: z.string(), name: z.string(), definition: z.string(),
+  // key columns only (never INCLUDE columns); expressions is true when any key element is an expression
+  columns: z.array(z.string()), expressions: z.boolean(),
   unique: z.boolean(), primary: z.boolean(), predicate: z.string().nullable(), method: z.string(),
 });
 

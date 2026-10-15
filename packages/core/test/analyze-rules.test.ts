@@ -30,6 +30,14 @@ describe('deriveRelationships', () => {
       fks: [['p.t.created_by', 'p.users.id'], ['p.t.owner_id', 'p.users.id'], ['p.t.approver', 'p.users.id']] });
     expect(deriveRelationships(c, opts).map((r) => r.audit)).toEqual([true, true, false]);
   });
+  it('unique indexes with expression keys do not count as covering the FK columns', () => {
+    const c = makeCatalog({ tables: { 'p.t': { columns: ['id'], pk: ['id'] }, 'p.items': { columns: ['id', 'tenant_id', 'name'], pk: ['id'] } }, fks: [['p.items.tenant_id', 'p.t.id']] });
+    const idx = { table: 'p.items', definition: '', unique: true, primary: false, predicate: null, method: 'btree' };
+    c.indexes.push({ ...idx, id: 'p.items.expr', name: 'expr', columns: ['tenant_id'], expressions: true });
+    expect(deriveRelationships(c, opts)[0]?.fromCardinality).toBe('many');
+    c.indexes.push({ ...idx, id: 'p.items.plain', name: 'plain', columns: ['tenant_id'], expressions: false });
+    expect(deriveRelationships(c, opts)[0]?.fromCardinality).toBe('one');
+  });
   it('composite FK keeps column order', () => {
     const c = makeCatalog({ tables: { 'p.a': { columns: ['x', 'y'], pk: ['x', 'y'] }, 'p.b': { columns: ['id', 'ax', 'ay'], pk: ['id'] } }, fks: [['p.b.ax+ay', 'p.a.x+y']] });
     expect(deriveRelationships(c, opts)[0]).toMatchObject({ fromColumns: ['ax', 'ay'], toColumns: ['x', 'y'] });

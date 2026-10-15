@@ -11,7 +11,8 @@ export function deriveRelationships(catalog: Catalog, options: AnalyzeOptions): 
   const nullable = new Map(catalog.columns.map((c) => [`${c.table}.${c.name}`, c.nullable]));
   const uniqueSets = new Map<string, string[][]>();
   for (const k of catalog.constraints) if (k.kind === 'primary' || k.kind === 'unique') uniqueSets.set(k.table, [...(uniqueSets.get(k.table) ?? []), k.columns]);
-  for (const i of catalog.indexes) if (i.unique && !i.predicate && i.columns.length) uniqueSets.set(i.table, [...(uniqueSets.get(i.table) ?? []), i.columns]);
+  // an index with expression keys is unique over the expression, not over its plain columns
+  for (const i of catalog.indexes) if (i.unique && !i.predicate && !i.expressions && i.columns.length) uniqueSets.set(i.table, [...(uniqueSets.get(i.table) ?? []), i.columns]);
   const rels: Relationship[] = [];
   for (const k of catalog.constraints) {
     if (k.kind !== 'foreign' || !k.references) continue;

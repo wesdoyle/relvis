@@ -65,11 +65,12 @@ export const qConstraints = (sql: Sql, o: Opt) => sql<ConstraintRow[]>`
   where con.contype in ('p','f','u','c','x') and con.conparentid = 0 and ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')}
   order by 1, 2, 3`;
 
-export interface IndexRow { schema: string; table: string; name: string; definition: string; columns: string[] | null; unique: boolean; primary: boolean; predicate: string | null; method: string }
+export interface IndexRow { schema: string; table: string; name: string; definition: string; columns: string[] | null; expressions: boolean; unique: boolean; primary: boolean; predicate: string | null; method: string }
 export const qIndexes = (sql: Sql, o: Opt) => sql<IndexRow[]>`
   select n.nspname as schema, c.relname as table, ic.relname as name, pg_get_indexdef(i.indexrelid) as definition,
     (select array_agg(a.attname order by k.ord) from unnest(i.indkey::int2[]) with ordinality k(attnum, ord)
-       join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum where k.attnum > 0) as columns,
+       join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum where k.attnum > 0 and k.ord <= i.indnkeyatts) as columns,
+    exists (select 1 from unnest(i.indkey::int2[]) with ordinality k(attnum, ord) where k.attnum = 0 and k.ord <= i.indnkeyatts) as expressions,
     i.indisunique as unique, i.indisprimary as primary, pg_get_expr(i.indpred, i.indrelid) as predicate, am.amname as method
   from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace n on n.oid = c.relnamespace
   join pg_class ic on ic.oid = i.indexrelid join pg_am am on am.oid = ic.relam

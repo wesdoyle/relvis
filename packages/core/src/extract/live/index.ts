@@ -59,7 +59,7 @@ export async function extractLive(connectionString: string, options: ExtractOpti
           comment: c.comment, sequence: seqByColumn.get(`${table}.${c.name}`) ?? null };
       }).sort((a, b) => compareStrings(a.table, b.table) || a.ordinal - b.ordinal),
       constraints: outConstraints.sort(byId),
-      indexes: indexes.map((i) => ({ id: `${i.schema}.${i.table}.${i.name}`, table: `${i.schema}.${i.table}`, name: i.name, definition: i.definition, columns: i.columns ?? [], unique: i.unique, primary: i.primary, predicate: i.predicate, method: i.method })).sort(byId),
+      indexes: indexes.map((i) => ({ id: `${i.schema}.${i.table}.${i.name}`, table: `${i.schema}.${i.table}`, name: i.name, definition: i.definition, columns: i.columns ?? [], expressions: i.expressions, unique: i.unique, primary: i.primary, predicate: i.predicate, method: i.method })).sort(byId),
       types: types.map((t): TypeDef => ({ id: `${t.schema}.${t.name}`, schema: t.schema, name: t.name, kind: t.typtype === 'e' ? 'enum' : t.typtype === 'd' ? 'domain' : 'composite', comment: t.comment, labels: t.labels, baseType: t.base_type, constraints: t.constraints, fields: t.fields })).sort(byId),
       sequences: sequences.map((s) => ({ id: `${s.schema}.${s.name}`, schema: s.schema, name: s.name, ownedBy: s.owner_table && s.owner_column ? { table: s.owner_table, column: s.owner_column } : null })).sort(byId),
       viewDependencies: viewDeps.map((v) => ({ view: v.view, references: v.references })).sort((a, b) => compareStrings(a.view, b.view) || compareStrings(a.references, b.references)),

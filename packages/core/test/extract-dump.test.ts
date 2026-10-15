@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { extractDump, DumpParseError } from '../src/extract/dump/index.ts';
+import { buildDocumentFromCatalog } from '../src/index.ts';
 
 const tiny = readFileSync(new URL('../fixtures/tiny-schema.sql', import.meta.url), 'utf8');
 const tinyExtra = readFileSync(new URL('../fixtures/tiny-extra-schema.sql', import.meta.url), 'utf8');
@@ -85,5 +86,18 @@ describe('extractDump: non-integer type modifiers and walker failures', () => {
     expect(type('a')).toBe('public.geometry(Point,4326)');
     expect(type('b')).toBe('public.geography(Polygon)');
     expect(type('c')).toBe('s.t(abc,1.5)');
+  });
+});
+
+describe('extractDump: index key columns', () => {
+  it('flags expression keys and leaves INCLUDE columns out of columns', async () => {
+    const c = await extractDump(tinyExtra);
+    expect(c.indexes.find((i) => i.name === 'items_tenant_lower_name_idx')).toMatchObject({ columns: ['tenant_id'], expressions: true, unique: true });
+    expect(c.indexes.find((i) => i.name === 'items_code_idx')).toMatchObject({ columns: ['code'], expressions: false, unique: true });
+    expect(c.indexes.find((i) => i.name === 'items_pkey')).toMatchObject({ columns: ['id'], expressions: false });
+  });
+  it('an expression unique index does not make an FK one-to-one', async () => {
+    const doc = buildDocumentFromCatalog(await extractDump(tinyExtra));
+    expect(doc.analysis.relationships.find((r) => r.id === 'other.items.items_tenant_fk')?.fromCardinality).toBe('many');
   });
 });

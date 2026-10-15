@@ -72,7 +72,7 @@ function addTableConstraint(w: Walker, table: string, k: Node) {
       const columns = svals(k.keys);
       w.constraints.push({ ...base, kind: primary ? 'primary' : 'unique', columns });
       // PostgreSQL creates a backing index that pg_dump does not emit as CREATE INDEX; the live extractor lists it.
-      w.indexes.push({ id: `${table}.${name}`, table, name, definition: `CREATE UNIQUE INDEX ${name} ON ${table} USING btree (${columns.join(', ')})`, columns, unique: true, primary, predicate: null, method: 'btree' });
+      w.indexes.push({ id: `${table}.${name}`, table, name, definition: `CREATE UNIQUE INDEX ${name} ON ${table} USING btree (${columns.join(', ')})`, columns, expressions: false, unique: true, primary, predicate: null, method: 'btree' });
       break;
     }
     case 'CONSTR_CHECK': w.constraints.push({ ...base, kind: 'check', columns: [], definition: `CHECK ${predicateText(k.raw_expr)}` }); break;
@@ -129,8 +129,11 @@ export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
     case 'IndexStmt': {
       const r = n.relation as RangeVar; if (!allowed(w, r)) return;
       const table = qualify(r);
-      const columns = (n.indexParams ?? []).map((p: Node) => p.IndexElem.name).filter((x: unknown): x is string => typeof x === 'string');
-      w.indexes.push({ id: `${table}.${n.idxname}`, table, name: n.idxname, definition: stmtText.trim().replace(/;$/, ''), columns, unique: !!n.unique, primary: !!n.primary, predicate: n.whereClause ? predicateText(n.whereClause) : null, method: n.accessMethod ?? 'btree' });
+      // indexParams are the key elements; INCLUDE columns arrive separately in indexIncludingParams and are not keys.
+      const keys: Node[] = (n.indexParams ?? []).map((p: Node) => p.IndexElem);
+      const columns = keys.map((e) => e.name).filter((x: unknown): x is string => typeof x === 'string');
+      const expressions = keys.some((e) => !!e.expr);
+      w.indexes.push({ id: `${table}.${n.idxname}`, table, name: n.idxname, definition: stmtText.trim().replace(/;$/, ''), columns, expressions, unique: !!n.unique, primary: !!n.primary, predicate: n.whereClause ? predicateText(n.whereClause) : null, method: n.accessMethod ?? 'btree' });
       return;
     }
     case 'CommentStmt': {
