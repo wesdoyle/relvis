@@ -9,21 +9,27 @@ export function gridLayout(graph: ElkNode): ElkNode {
 }
 
 export function createLayoutClient(makeWorker: () => Worker, fallback: (g: ElkNode) => ElkNode, timeoutMs = 20_000) {
-  let worker: Worker | null = null; let broken = false;
-  const pending = new Map<string, { req: LayoutRequest; resolve: (r: LayoutResult) => void; timer: ReturnType<typeof setTimeout> }>();
+  let worker: Worker | null = null; let broken = false; let seq = 0;
+  // Keyed by an internal sequence number so concurrent requests with the same caller id stay independent.
+  const pending = new Map<number, { req: LayoutRequest; resolve: (r: LayoutResult) => void; timer: ReturnType<typeof setTimeout> }>();
+  const fallbackResult = (req: LayoutRequest): LayoutResult => ({ id: req.id, graph: fallback(req.graph), ms: 0, fallback: true });
+  function resolveAllWithFallback() {
+    for (const p of pending.values()) { clearTimeout(p.timer); p.resolve(fallbackResult(p.req)); }
+    pending.clear();
+  }
   function failAll(reason: string) {
     broken = true; worker?.terminate(); worker = null;
-    for (const [id, p] of pending) { clearTimeout(p.timer); p.resolve({ id, graph: fallback(p.req.graph), ms: 0, fallback: true }); console.warn(`layout worker unavailable (${reason}); using grid fallback`); }
-    pending.clear();
+    console.warn(`layout worker unavailable (${reason}); using grid fallback`);
+    resolveAllWithFallback();
   }
   function ensure(): Worker | null {
     if (broken) return null;
     if (!worker) {
       try { worker = makeWorker(); } catch (e) { failAll((e as Error).message); return null; }
-      worker.onmessage = (e: MessageEvent<{ id: string; graph?: ElkNode; ms?: number; error?: string }>) => {
+      worker.onmessage = (e: MessageEvent<{ id: number; graph?: ElkNode; ms?: number; error?: string }>) => {
         const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); clearTimeout(p.timer);
-        if (e.data.error || !e.data.graph) p.resolve({ id: e.data.id, graph: fallback(p.req.graph), ms: 0, fallback: true });
-        else p.resolve({ id: e.data.id, graph: e.data.graph, ms: e.data.ms ?? 0, fallback: false });
+        if (e.data.error || !e.data.graph) p.resolve(fallbackResult(p.req));
+        else p.resolve({ id: p.req.id, graph: e.data.graph, ms: e.data.ms ?? 0, fallback: false });
       };
       worker.onerror = () => failAll('worker error');
     }
@@ -33,13 +39,14 @@ export function createLayoutClient(makeWorker: () => Worker, fallback: (g: ElkNo
     layout(req: LayoutRequest): Promise<LayoutResult> {
       return new Promise((resolve) => {
         const w = ensure();
-        if (!w) return resolve({ id: req.id, graph: fallback(req.graph), ms: 0, fallback: true });
-        const timer = setTimeout(() => { pending.delete(req.id); resolve({ id: req.id, graph: fallback(req.graph), ms: 0, fallback: true }); }, timeoutMs);
-        pending.set(req.id, { req, resolve, timer });
-        w.postMessage(req);
+        if (!w) return resolve(fallbackResult(req));
+        const key = ++seq;
+        const timer = setTimeout(() => { if (pending.delete(key)) resolve(fallbackResult(req)); }, timeoutMs);
+        pending.set(key, { req, resolve, timer });
+        w.postMessage({ id: key, graph: req.graph });
       });
     },
-    dispose() { worker?.terminate(); worker = null; pending.clear(); },
+    dispose() { resolveAllWithFallback(); worker?.terminate(); worker = null; },
   };
 }
 
