@@ -10,6 +10,13 @@ export class DumpParseError extends Error {
 
 function lineOf(text: string, offset: number): number { return text.slice(0, offset).split('\n').length; }
 
+/** Statement text without the whitespace and `--` comment lines pg_dump puts before it. */
+function stripLeadingComments(text: string): string {
+  let s = text;
+  for (let prev = ''; prev !== s;) { prev = s; s = s.replace(/^\s+/, '').replace(/^--[^\n]*(\n|$)/, ''); }
+  return s.trim();
+}
+
 export async function extractDump(sql: string, options: ExtractOptions & { databaseName?: string } = {}): Promise<Catalog> {
   const clean = stripPsql(sql);
   let result: { stmts: Array<{ stmt: Record<string, unknown>; stmt_location?: number; stmt_len?: number }> };
@@ -27,7 +34,14 @@ export async function extractDump(sql: string, options: ExtractOptions & { datab
   const bytes = Buffer.from(clean, 'utf8');
   for (const s of result.stmts) {
     const start = s.stmt_location ?? 0; const len = s.stmt_len ?? bytes.length - start;
-    walkStatement(walker, s.stmt, bytes.subarray(start, start + len + 1).toString('utf8'));
+    const text = bytes.subarray(start, start + len + 1).toString('utf8');
+    try {
+      walkStatement(walker, s.stmt, text);
+    } catch (e) {
+      const statement = stripLeadingComments(text);
+      const line = lineOf(clean, bytes.subarray(0, start).toString('utf8').length + text.indexOf(statement));
+      throw new DumpParseError(`could not interpret statement: ${(e as Error).message ?? String(e)} (line ${line})`, line, statement);
+    }
   }
   const name = options.databaseName ?? (/-- Name: (\S+); Type: DATABASE/.exec(sql)?.[1] ?? 'dump');
   return finish(walker, name);

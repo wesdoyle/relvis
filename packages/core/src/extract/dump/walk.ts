@@ -31,7 +31,7 @@ function addColumns(w: Walker, table: string, elts: Node[] | undefined) {
   let ordinal = (w.columns.filter((c) => c.table === table).length) + 1;
   for (const e of elts ?? []) {
     const def = e.ColumnDef; if (!def) continue;
-    const col: Column = { table, ordinal: ordinal++, name: def.colname, type: formatTypeName(def.typeName as TypeName), nullable: true, default: null, identity: null, generated: null, comment: null, sequence: null };
+    const col: Column = { table, ordinal: ordinal++, name: def.colname, type: formatTypeName(def.typeName as TypeName, w.source), nullable: true, default: null, identity: null, generated: null, comment: null, sequence: null };
     for (const c of def.constraints ?? []) {
       const k = c.Constraint;
       switch (k.contype) {
@@ -146,9 +146,9 @@ export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
     case 'CreateEnumStmt': { const parts = svals(n.typeName); const schema = parts.length > 1 ? parts[0]! : 'public'; if (!schemaAllowed(schema, w.options)) return; const name = parts.at(-1)!; const id = `${schema}.${name}`; noteSchema(w, schema); w.types.set(id, { id, schema, name, kind: 'enum', comment: null, labels: svals(n.vals), baseType: null, constraints: null, fields: null }); return; }
     case 'CreateDomainStmt': { const parts = svals(n.domainname); const schema = parts.length > 1 ? parts[0]! : 'public'; if (!schemaAllowed(schema, w.options)) return; const name = parts.at(-1)!; const id = `${schema}.${name}`; noteSchema(w, schema);
       const constraints = (n.constraints ?? []).filter((c: Node) => c.Constraint.contype === 'CONSTR_CHECK').map((c: Node) => `CHECK ${predicateText(c.Constraint.raw_expr)}`);
-      w.types.set(id, { id, schema, name, kind: 'domain', comment: null, labels: null, baseType: formatTypeName(n.typeName), constraints, fields: null }); return; }
+      w.types.set(id, { id, schema, name, kind: 'domain', comment: null, labels: null, baseType: formatTypeName(n.typeName, w.source), constraints, fields: null }); return; }
     case 'CompositeTypeStmt': { const r = n.typevar as RangeVar; if (!allowed(w, r)) return; const id = qualify(r); noteSchema(w, r.schemaname ?? 'public');
-      w.types.set(id, { id, schema: r.schemaname ?? 'public', name: r.relname, kind: 'composite', comment: null, labels: null, baseType: null, constraints: null, fields: (n.coldeflist ?? []).map((c: Node) => ({ name: c.ColumnDef.colname, type: formatTypeName(c.ColumnDef.typeName) })) }); return; }
+      w.types.set(id, { id, schema: r.schemaname ?? 'public', name: r.relname, kind: 'composite', comment: null, labels: null, baseType: null, constraints: null, fields: (n.coldeflist ?? []).map((c: Node) => ({ name: c.ColumnDef.colname, type: formatTypeName(c.ColumnDef.typeName, w.source) })) }); return; }
     case 'ViewStmt': { const r = n.view as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query, n.aliases); return; }
     case 'CreateTableAsStmt': { if (n.objtype !== 'OBJECT_MATVIEW') return; const r = n.into.rel as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'materialized_view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query, n.into.colNames); return; }
     case 'CreateSeqStmt': { const r = n.sequence as RangeVar; if (!allowed(w, r)) return; const id = qualify(r); noteSchema(w, r.schemaname ?? 'public'); w.sequences.set(id, { id, schema: r.schemaname ?? 'public', name: r.relname, ownedBy: null }); return; }

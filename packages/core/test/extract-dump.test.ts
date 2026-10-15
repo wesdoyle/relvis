@@ -77,3 +77,13 @@ CREATE VIEW s.c AS WITH recent AS (SELECT x FROM s.a) SELECT x FROM recent;
     expect(c.viewDependencies.filter((d) => d.view === 's.c')).toEqual([{ view: 's.c', references: 's.a' }]);
   });
 });
+
+describe('extractDump: non-integer type modifiers and walker failures', () => {
+  it('formats string and identifier type modifiers (PostGIS)', async () => {
+    const c = await extractDump('CREATE TABLE s.g (a public.geometry(Point,4326), b public.geography(Polygon), c s.t(\'abc\', 1.5));\n');
+    const type = (n: string) => c.columns.find((x) => x.table === 's.g' && x.name === n)?.type;
+    expect(type('a')).toBe('public.geometry(Point,4326)');
+    expect(type('b')).toBe('public.geography(Polygon)');
+    expect(type('c')).toBe('s.t(abc,1.5)');
+  });
+});
