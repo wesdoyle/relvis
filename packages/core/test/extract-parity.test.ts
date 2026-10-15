@@ -11,9 +11,6 @@ const pagilaPath = fileURLToPath(new URL('../fixtures/pagila-schema.sql', import
 // Row order follows the database collation on the live side and code-point order on the dump side, so both are sorted here.
 const byKey = <T>(key: (x: T) => string) => (a: T, b: T) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
 
-// Live format_type()/pg_get_expr() omit the schema of types visible on the search_path (public); a dump always qualifies them.
-const unpublic = (s: string | null) => s?.replace(/\bpublic\./g, '') ?? null;
-
 /** The comparable projection: everything except fields documented as null or textually different in dump mode. */
 function comparable(c: Catalog) {
   const viewIds = new Set(c.tables.filter((t) => t.kind === 'view' || t.kind === 'materialized_view').map((t) => t.id));
@@ -24,11 +21,11 @@ function comparable(c: Catalog) {
     tables: c.tables.map(({ rowEstimate: _r, sizeBytes: _s, partitionBound: _b, ...t }) => t).sort(byId),
     // The dump cannot infer view column types, so they are projected to 'unknown' on both sides.
     columns: c.columns
-      .map(({ default: _d, generated: _g, ...x }) => ({ ...x, type: viewIds.has(x.table) ? 'unknown' : unpublic(x.type) }))
+      .map(({ default: _d, generated: _g, ...x }) => ({ ...x, type: viewIds.has(x.table) ? 'unknown' : x.type }))
       .sort(byKey((x) => `${x.table}\u0000${String(x.ordinal).padStart(6, '0')}`)),
     constraints: c.constraints.map(({ definition: _d, ...k }) => k).sort(byId),
-    indexes: c.indexes.map(({ definition: _d, ...i }) => ({ ...i, predicate: unpublic(i.predicate) })).sort(byId),
-    types: c.types.map(({ constraints: _k, ...t }) => ({ ...t, baseType: unpublic(t.baseType), fields: t.fields?.map((f) => ({ ...f, type: unpublic(f.type)! })) ?? null })).sort(byId),
+    indexes: c.indexes.map(({ definition: _d, ...i }) => i).sort(byId),
+    types: c.types.map(({ constraints: _k, ...t }) => t).sort(byId),
     sequences: [...c.sequences].sort(byId),
     viewDependencies: [...c.viewDependencies].sort(byKey((v) => `${v.view}\u0000${v.references}`)),
   };
@@ -37,7 +34,7 @@ function comparable(c: Catalog) {
 const tinyPaths = ['../fixtures/tiny-schema.sql', '../fixtures/tiny-extra-schema.sql'].map((p) => fileURLToPath(new URL(p, import.meta.url)));
 
 // defaults agree once CAST(x AS t) is normalized to x::t
-const norm = (s: string | null) => unpublic(s)?.replace(/CAST\((.+?) AS (.+?)\)/g, '$1::$2');
+const norm = (s: string | null) => s?.replace(/CAST\((.+?) AS (.+?)\)/g, '$1::$2');
 
 async function parity(files: string[]) {
   const fromDump = await extractDump(files.map((f) => readFileSync(f, 'utf8')).join('\n'));

@@ -81,6 +81,7 @@ describe.skipIf(!dockerAvailable())('extractLive', () => {
       expect(p1.kind).toBe('partition');
       expect(p1.partitionOf).toBe('public.payment');
       expect(p1.partitionBound).toMatch(/^FOR VALUES FROM/);
+      expect(c.columns.find((x) => x.table === 'public.film' && x.name === 'rating')?.type).toBe('public.mpaa_rating');
       expect(c.constraints.filter((k) => k.kind === 'foreign').length).toBeGreaterThan(10);
       expect(c.sequences.find((s) => s.id === 'public.actor_actor_id_seq')).toMatchObject({ ownedBy: null });
     });

@@ -48,9 +48,32 @@ describe('extractDump', () => {
     const bad = 'CREATE TABLE ok (a int);\n\nCREATE TABLE broken (a int,;\n';
     await expect(extractDump(bad)).rejects.toBeInstanceOf(DumpParseError);
     await expect(extractDump(bad)).rejects.toMatchObject({ line: 3 });
+    await expect(extractDump(bad)).rejects.toMatchObject({ statement: expect.stringContaining('CREATE TABLE broken') });
   });
   it('strips \\restrict lines from modern pg_dump output', async () => {
     const c = await extractDump('\\restrict abc\n' + tiny + '\\unrestrict abc\n');
     expect(c.tables.length).toBe(7);
+  });
+  it('slices statements by byte offset after non-ASCII text', async () => {
+    const sql = tiny.replace('CREATE INDEX tasks_project_idx', "COMMENT ON TABLE app.users IS 'café ☕';\nCREATE INDEX tasks_project_idx");
+    const c = await extractDump(sql);
+    expect(c.indexes.find((i) => i.id === 'app.tasks.tasks_project_idx')?.definition).toBe('CREATE INDEX tasks_project_idx ON app.tasks USING btree (project_id)');
+    expect(c.tables.find((t) => t.id === 'app.users')?.comment).toBe('café ☕');
+  });
+  it('records identity mode from ALTER COLUMN ADD GENERATED', async () => {
+    const c = await extractDump('CREATE TABLE app.t (id integer);\nALTER TABLE ONLY app.t ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME app.t_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1);\n');
+    expect(c.columns.find((x) => x.name === 'id')).toMatchObject({ identity: 'always', nullable: false });
+  });
+  it('derives view columns from aliases and set operations, and ignores CTE names as dependencies', async () => {
+    const c = await extractDump(`CREATE TABLE s.a (x int, y int);
+CREATE TABLE s.b (x int, y int);
+CREATE VIEW s.u AS SELECT x, y FROM s.a UNION ALL SELECT x, y FROM s.b;
+CREATE VIEW s.al (p, q) AS SELECT x, y FROM s.a;
+CREATE VIEW s.c AS WITH recent AS (SELECT x FROM s.a) SELECT x FROM recent;
+`);
+    const names = (t: string) => c.columns.filter((x) => x.table === t).map((x) => x.name);
+    expect(names('s.u')).toEqual(['x', 'y']);
+    expect(names('s.al')).toEqual(['p', 'q']);
+    expect(c.viewDependencies.filter((d) => d.view === 's.c')).toEqual([{ view: 's.c', references: 's.a' }]);
   });
 });

@@ -23,9 +23,11 @@ export async function extractDump(sql: string, options: ExtractOptions & { datab
     throw new DumpParseError(`${err.message ?? 'parse error'} (line ${line})`, line, statement);
   }
   const walker = newWalker(options, clean);
+  // stmt_location and stmt_len are byte offsets into the UTF-8 source.
+  const bytes = Buffer.from(clean, 'utf8');
   for (const s of result.stmts) {
-    const start = s.stmt_location ?? 0; const len = s.stmt_len ?? clean.length - start;
-    walkStatement(walker, s.stmt, clean.slice(start, start + len + 1));
+    const start = s.stmt_location ?? 0; const len = s.stmt_len ?? bytes.length - start;
+    walkStatement(walker, s.stmt, bytes.subarray(start, start + len + 1).toString('utf8'));
   }
   const name = options.databaseName ?? (/-- Name: (\S+); Type: DATABASE/.exec(sql)?.[1] ?? 'dump');
   return finish(walker, name);

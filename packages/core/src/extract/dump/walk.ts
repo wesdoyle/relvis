@@ -11,11 +11,11 @@ type Node = Record<string, any>;
 export interface Walker {
   tables: Map<string, Table>; columns: Column[]; constraints: Constraint[]; indexes: Index[]; types: Map<string, TypeDef>;
   sequences: Map<string, Sequence>; viewDeps: Array<{ view: string; references: string }>; schemas: Map<string, { name: string; owner: string | null; comment: string | null }>;
-  warnings: Warning[]; options: ExtractOptions; source: string;
+  warnings: Warning[]; options: ExtractOptions; source: Buffer;
 }
 
 export function newWalker(options: ExtractOptions, source: string): Walker {
-  return { tables: new Map(), columns: [], constraints: [], indexes: [], types: new Map(), sequences: new Map(), viewDeps: [], schemas: new Map(), warnings: [], options, source };
+  return { tables: new Map(), columns: [], constraints: [], indexes: [], types: new Map(), sequences: new Map(), viewDeps: [], schemas: new Map(), warnings: [], options, source: Buffer.from(source, 'utf8') };
 }
 
 function allowed(w: Walker, r: RangeVar): boolean { return schemaAllowed(r.schemaname ?? 'public', w.options); }
@@ -75,7 +75,7 @@ function addTableConstraint(w: Walker, table: string, k: Node) {
       break;
     }
     case 'CONSTR_CHECK': w.constraints.push({ ...base, kind: 'check', columns: [], definition: `CHECK ${predicateText(k.raw_expr)}` }); break;
-    case 'CONSTR_EXCLUSION': w.constraints.push({ ...base, kind: 'exclusion', columns: [], definition: `EXCLUDE (${w.source.slice(k.location, k.location + 200).split('\n')[0]})` }); break;
+    case 'CONSTR_EXCLUSION': w.constraints.push({ ...base, kind: 'exclusion', columns: [], definition: `EXCLUDE (${w.source.subarray(k.location, k.location + 200).toString('utf8').split('\n')[0]})` }); break;
     case 'CONSTR_FOREIGN': {
       const refTable = qualify(k.pktable as RangeVar);
       w.constraints.push({ ...base, kind: 'foreign', columns: svals(k.fk_attrs), references: { table: refTable, columns: svals(k.pk_attrs), onDelete: mapFkAction(k.fk_del_action ?? 'a'), onUpdate: mapFkAction(k.fk_upd_action ?? 'a'), match: mapMatch(k.fk_matchtype ?? 's'), deferrable: !!k.deferrable, initiallyDeferred: !!k.initdeferred } });
@@ -118,7 +118,7 @@ export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
           case 'AT_SetNotNull': { const col = w.columns.find((x) => x.table === id && x.name === cmd.name); if (col) col.nullable = false; break; }
           case 'AT_AttachPartition': { const child = w.tables.get(qualify(cmd.def.PartitionCmd.name)); if (child) { child.kind = 'partition'; child.partitionOf = id; child.partitionBound = boundText(stmtText); } break; }
           case 'AT_AddInherit': { const t = w.tables.get(id); if (t) t.inherits.push(qualify(cmd.def.RangeVar)); break; }
-          case 'AT_AddIdentity': { const col = w.columns.find((x) => x.table === id && x.name === cmd.name); if (col) { col.identity = 'by default'; col.nullable = false; } break; }
+          case 'AT_AddIdentity': { const col = w.columns.find((x) => x.table === id && x.name === cmd.name); if (col) { col.identity = cmd.def?.Constraint?.generated_when === 'a' ? 'always' : 'by default'; col.nullable = false; } break; }
           case 'AT_ChangeOwner': case 'AT_SetStatistics': case 'AT_SetStorage': case 'AT_ClusterOn': case 'AT_EnableRowSecurity': case 'AT_SetRelOptions': case 'AT_ReplicaIdentity': break;
           default: w.warnings.push({ code: 'dump_skipped_alter', message: `skipped ${cmd.subtype} on ${id}`, object: id });
         }
@@ -148,8 +148,8 @@ export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
       w.types.set(id, { id, schema, name, kind: 'domain', comment: null, labels: null, baseType: formatTypeName(n.typeName), constraints, fields: null }); return; }
     case 'CompositeTypeStmt': { const r = n.typevar as RangeVar; if (!allowed(w, r)) return; const id = qualify(r); noteSchema(w, r.schemaname ?? 'public');
       w.types.set(id, { id, schema: r.schemaname ?? 'public', name: r.relname, kind: 'composite', comment: null, labels: null, baseType: null, constraints: null, fields: (n.coldeflist ?? []).map((c: Node) => ({ name: c.ColumnDef.colname, type: formatTypeName(c.ColumnDef.typeName) })) }); return; }
-    case 'ViewStmt': { const r = n.view as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query); return; }
-    case 'CreateTableAsStmt': { if (n.objtype !== 'OBJECT_MATVIEW') return; const r = n.into.rel as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'materialized_view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query); return; }
+    case 'ViewStmt': { const r = n.view as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query, n.aliases); return; }
+    case 'CreateTableAsStmt': { if (n.objtype !== 'OBJECT_MATVIEW') return; const r = n.into.rel as RangeVar; if (!allowed(w, r)) return; addTable(w, r, 'materialized_view'); const id = qualify(r); collectViewDeps(w, id, n.query); addViewColumns(w, id, n.query, n.into.colNames); return; }
     case 'CreateSeqStmt': { const r = n.sequence as RangeVar; if (!allowed(w, r)) return; const id = qualify(r); noteSchema(w, r.schemaname ?? 'public'); w.sequences.set(id, { id, schema: r.schemaname ?? 'public', name: r.relname, ownedBy: null }); return; }
     case 'AlterSeqStmt': { const r = n.sequence as RangeVar; const seq = w.sequences.get(qualify(r)); if (!seq) return;
       for (const o of n.options ?? []) if (o.DefElem.defname === 'owned_by') { const parts = svals(o.DefElem.arg.List.items); if (parts.length >= 2) { const column = parts.at(-1)!; const table = parts.length === 3 ? `${parts[0]}.${parts[1]}` : `public.${parts[0]}`; seq.ownedBy = { table, column }; const col = w.columns.find((x) => x.table === table && x.name === column); if (col) col.sequence = seq.id; } }
@@ -177,22 +177,34 @@ function boundText(stmtText: string): string | null {
 
 /** Relation names referenced anywhere in a view query (FROM, JOIN, subqueries, CTE bodies). */
 function collectViewDeps(w: Walker, view: string, query: Node) {
-  const found = new Set<string>();
+  const vars: RangeVar[] = []; const ctes = new Set<string>();
   const visit = (node: unknown) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) { node.forEach(visit); return; }
-    for (const [k, v] of Object.entries(node as Node)) { if (k === 'RangeVar') found.add(qualify(v as RangeVar)); else visit(v); }
+    for (const [k, v] of Object.entries(node as Node)) {
+      if (k === 'RangeVar') vars.push(v as RangeVar);
+      else { if (k === 'CommonTableExpr') ctes.add((v as Node).ctename); visit(v); }
+    }
   };
   visit(query);
+  // Unqualified names declared in a WITH clause are CTE references, not tables.
+  const found = new Set(vars.filter((r) => r.schemaname || !ctes.has(r.relname)).map(qualify));
   for (const ref of [...found].sort()) if (ref !== view) w.viewDeps.push({ view, references: ref });
 }
 
-/** View columns from the target list; types are unknown in a dump, recorded as 'unknown'. */
-function addViewColumns(w: Walker, view: string, query: Node) {
-  const targets: Node[] = query.SelectStmt?.targetList ?? [];
+/** View columns from aliases or the target list (first branch of a set operation); types are unknown in a dump, recorded as 'unknown'. */
+function addViewColumns(w: Walker, view: string, query: Node, aliases?: Node[]) {
+  let names: Array<string | undefined>;
+  if (aliases?.length) names = svals(aliases as Array<{ String: { sval: string } }>);
+  else {
+    let sel: Node | undefined = query.SelectStmt;
+    while (sel && sel.op && sel.op !== 'SETOP_NONE') sel = sel.larg?.SelectStmt ?? sel.larg;
+    const targets: Node[] = sel?.targetList ?? [];
+    names = targets.map((t) => t.ResTarget.name ?? t.ResTarget.val?.ColumnRef?.fields?.at(-1)?.String?.sval);
+    if (!targets.length) { w.warnings.push({ code: 'dump_view_columns_unknown', message: `${view}: columns could not be derived from the query`, object: view }); return; }
+  }
   let ordinal = 1;
-  for (const t of targets) {
-    const rt = t.ResTarget; const name: string | undefined = rt.name ?? rt.val?.ColumnRef?.fields?.at(-1)?.String?.sval;
+  for (const name of names) {
     if (!name) { w.warnings.push({ code: 'dump_view_column_unnamed', message: `${view}: column ${ordinal} has no resolvable name`, object: view }); ordinal++; continue; }
     w.columns.push({ table: view, ordinal: ordinal++, name, type: 'unknown', nullable: true, default: null, identity: null, generated: null, comment: null, sequence: null });
   }

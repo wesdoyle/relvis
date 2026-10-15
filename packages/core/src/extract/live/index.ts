@@ -6,9 +6,11 @@ import * as q from './queries.ts';
 
 export async function extractLive(connectionString: string, options: ExtractOptions = {}): Promise<Catalog> {
   const o = resolveOptions(options);
-  const sql = postgres(connectionString, { max: 1, prepare: false, connection: { default_transaction_read_only: true, search_path: '' } });
+  const sql = postgres(connectionString, { max: 1, prepare: false, connection: { default_transaction_read_only: true } });
   const warnings: Warning[] = [];
   try {
+    // postgres.js drops empty-string startup parameters, so the search_path is set on the session instead.
+    await sql`select set_config('search_path', '', false)`;
     const [{ version, db }] = await sql<[{ version: string; db: string }]>`select current_setting('server_version') as version, current_database() as db`;
     const [schemas, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps] = await Promise.all([
       q.qSchemas(sql, o), q.qTables(sql, o), q.qInherits(sql, o), q.qColumns(sql, o), q.qConstraints(sql, o),
