@@ -107,6 +107,20 @@ describe('flowerd build output handling', { timeout: 60_000 }, () => {
       expect(existsSync(join(explorer, '.output'))).toBe(false); expect(existsSync(out)).toBe(false);
     }
   });
+  it('a running dev server\'s lock does not block a build, nor does a build lock with NUXT_IGNORE_LOCK=1 or NUXT_LOCK=0', () => {
+    const explorer = fakeExplorer('generate');
+    mkdirSync(join(explorer, '.nuxt'));
+    writeFileSync(join(explorer, '.nuxt', 'nuxt.lock'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), command: 'dev', cwd: explorer }));
+    const out = () => join(mkdtempSync(join(tmpdir(), 'flowerd-build-')), 'dist');
+    const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out()], { encoding: 'utf8', env: fakeEnv(explorer) });
+    expect(r.status, r.stderr).toBe(0);
+    const cache = join(explorer, 'node_modules', '.cache', 'nuxt'); mkdirSync(cache, { recursive: true });
+    writeFileSync(join(cache, 'output-1a2b3c4d.lock'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), command: 'build', cwd: explorer }));
+    for (const opt of [{ NUXT_IGNORE_LOCK: '1' }, { NUXT_LOCK: '0' }]) {
+      const r2 = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out()], { encoding: 'utf8', env: { ...fakeEnv(explorer), ...opt } });
+      expect(r2.status, r2.stderr).toBe(0);
+    }
+  });
   it('ignores a lock left by a process that has exited', () => {
     const explorer = fakeExplorer('generate');
     mkdirSync(join(explorer, '.nuxt'));
