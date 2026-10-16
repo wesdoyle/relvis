@@ -18,9 +18,9 @@ export async function loadDocument(fetchImpl: typeof fetch, mode: 'static' | 'li
     const hint = body.hint ?? body.data?.hint;
     const err: LoadError = { kind: 'server', message: body.message != null ? String(body.message) : `${url} returned ${res.status}` };
     if (hint != null) err.hint = String(hint);
+    else if (mode === 'static' && res.status === 404) err.hint = 'schema.json was not found next to index.html. Generate it with `flowerd extract` and rebuild.';
     if (body.data?.host != null) err.host = String(body.data.host);
     if (body.data?.database != null) err.database = String(body.data.database);
-    else if (mode === 'static' && res.status === 404) err.hint = 'schema.json was not found next to index.html. Generate it with `flowerd extract` and rebuild.';
     throw err;
   }
   let json: unknown;

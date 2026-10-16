@@ -1,4 +1,4 @@
-import type { SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, type SchemaDocument } from '@flowerd/core/browser';
 
 type Doc = SchemaDocument;
 export type Selection =
@@ -11,11 +11,18 @@ export type Selection =
 
 /**
  * Resolve a selection id. `rel:<relationship id>` is checked first because a relationship id has the same
- * `schema.table.name` shape as a column id. Plain relationship ids are still accepted as a last resort.
+ * `schema.table.name` shape as a column id. Relationships of folded partitions resolve with their endpoints mapped to the partition root. Plain relationship ids are still accepted as a last resort.
  */
 export function resolveSelection(doc: Doc, sel: string | null): Selection {
   if (!sel) return null;
-  const relById = (id: string) => doc.analysis.relationships.find((r) => r.id === id);
+  // A relationship of a folded partition is presented at root level (as drawn): both ends map to the partition root, the constraint id stays.
+  const relById = (id: string) => {
+    const r = doc.analysis.relationships.find((x) => x.id === id);
+    if (!r) return undefined;
+    const roots = partitionRoots(doc.catalog);
+    const from = roots.get(r.from) ?? r.from, to = roots.get(r.to) ?? r.to;
+    return from === r.from && to === r.to ? r : { ...r, from, to };
+  };
   if (sel.startsWith('rel:')) { const rel = relById(sel.slice(4)); return rel ? { kind: 'relationship', rel } : null; }
   const table = doc.catalog.tables.find((t) => t.id === sel); if (table) return { kind: 'table', table };
   const i = sel.lastIndexOf('.');

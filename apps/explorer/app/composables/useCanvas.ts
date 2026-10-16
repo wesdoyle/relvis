@@ -78,6 +78,8 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
   }
   function onPointerMove(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.id) return;
+    // The release happened outside the canvas (no pointerup reached us): end the drag instead of panning on hover.
+    if ((e.buttons & 1) === 0) { clearDrag(); return; }
     const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 3) {
       drag.moved = true;

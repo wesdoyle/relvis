@@ -122,6 +122,30 @@ describe('buildFocusGraph with folded partitions', () => {
   });
 });
 
+describe('buildFocusGraph view and sub-partition edges', () => {
+  const mk = (name: string, kind: string, partitionOf: string | null) => ({ id: `app.${name}`, schema: 'app', name, kind, comment: null, rowEstimate: null, sizeBytes: null, partitionOf: partitionOf ? `app.${partitionOf}` : null, partitionBound: null, inherits: [] as string[] });
+  const d = structuredClone(doc) as typeof doc;
+  d.catalog.tables = [mk('root', 'partitioned', null), mk('mid', 'partitioned', 'root'), mk('leaf', 'partition', 'mid'), mk('leaf2', 'partition', 'mid'), mk('v', 'view', null)] as typeof doc.catalog.tables;
+  d.catalog.columns = []; d.catalog.constraints = []; d.analysis.relationships = []; d.analysis.junctions = [];
+  d.catalog.viewDependencies = [{ view: 'app.v', references: 'app.leaf' }, { view: 'app.v', references: 'app.leaf2' }] as typeof doc.catalog.viewDependencies;
+  const o = { ...nbOpts, includeViews: true };
+  it('view edges to a folded partition are drawn to its top root, deduplicated', () => {
+    const nb = neighborhood(d, 'app.v', o);
+    const { meta } = buildFocusGraph(d, nb, { folded: new Set(), includeViews: true });
+    const views = [...meta.edges.values()].filter((e) => e.kind === 'view');
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({ from: 'app.v', to: 'app.root' });
+  });
+  it('a partition focus whose parent is folded draws its partition edge to the top root', () => {
+    const nb = neighborhood(d, 'app.leaf', o);
+    expect(nb.tables).toContain('app.root'); expect(nb.tables).not.toContain('app.mid');
+    const { meta } = buildFocusGraph(d, nb, { folded: new Set(), includeViews: true });
+    const parts = [...meta.edges.values()].filter((e) => e.kind === 'partition');
+    expect(parts).toHaveLength(1);
+    expect(parts[0]).toMatchObject({ from: 'app.leaf', to: 'app.root' });
+  });
+});
+
 describe('applyFocusLayout', () => {
   it('maps a laid-out graph to a scene with bounds and self-loop points', () => {
     const nb = neighborhood(doc, 'app.projects', nbOpts);

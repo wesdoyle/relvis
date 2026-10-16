@@ -18,4 +18,13 @@ describe('resolveSelection', () => {
     const d = { ...doc, catalog: { ...doc.catalog, columns: [...doc.catalog.columns, { ...doc.catalog.columns[0]!, table: rel.id.slice(0, rel.id.lastIndexOf('.')), name: rel.id.slice(rel.id.lastIndexOf('.') + 1) }] } };
     expect(resolveSelection(d, 'rel:' + rel.id)?.kind).toBe('relationship');
   });
+  it('a folded partition relationship resolves at root level, keeping the constraint id', () => {
+    const pagila = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/pagila.json'), 'utf8')));
+    const id = 'public.payment_p2022_01.payment_p2022_01_customer_id_fkey';
+    for (const sel of ['rel:' + id, id]) {
+      const s = resolveSelection(pagila, sel);
+      expect(s?.kind).toBe('relationship');
+      if (s?.kind === 'relationship') expect(s.rel).toMatchObject({ id, from: 'public.payment', to: 'public.customer', fromColumns: ['customer_id'] });
+    }
+  });
 });

@@ -25,7 +25,7 @@ function mount() {
   const transform = () => host.querySelector('svg > g')!.getAttribute('transform');
   return { events, transform, root: host.querySelector('.canvas') as HTMLElement, table: host.querySelector('[data-table]') as Element };
 }
-const ptr = (type: string, x = 0, y = 0) => new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y });
+const ptr = (type: string, x = 0, y = 0) => new PointerEvent(type, { bubbles: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, clientX: x, clientY: y });
 
 describe('Canvas', () => {
   it('pointerdown+up on a table emits no backgroundClick', () => {
@@ -87,5 +87,14 @@ describe('Canvas', () => {
       table.dispatchEvent(ptr('pointermove', 20, 0)); expect(captured).toBe(1);
       root.dispatchEvent(ptr('pointerup', 20, 0));
     } finally { HTMLElement.prototype.setPointerCapture = orig; }
+  });
+  it('a move with no button held clears a pending drag, so hovering back does not pan', async () => {
+    const { root, transform } = mount();
+    const before = transform();
+    root.dispatchEvent(ptr('pointerdown', 0, 0));
+    root.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 0, clientX: 50, clientY: 40 }));
+    root.dispatchEvent(ptr('pointermove', 80, 60));
+    await nextTick();
+    expect(transform()).toBe(before);
   });
 });

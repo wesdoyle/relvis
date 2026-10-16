@@ -1,4 +1,4 @@
-import type { Column, Neighborhood, Relationship, SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, type Column, Neighborhood, Relationship, SchemaDocument } from '@flowerd/core/browser';
 import type { ElkNode, ElkExtendedEdge, ElkPort } from './layoutTypes';
 import { tableSize, rowCenterY, STUB, HEADER_H, MIN_W } from './geometry';
 
@@ -60,15 +60,21 @@ export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { f
     meta.edges.set(id, { kind: 'junction', from: j.left, to: j.right, selfLoop: false, junction: j.junction });
     edges.push({ id, sources: [portFor(j.left, undefined, 'out')], targets: [portFor(j.right, undefined, 'in')] });
   }
+  // A folded partition is drawn as its top root; a table that is itself shown (a partition focus) keeps its own id.
+  const roots = partitionRoots(doc.catalog);
+  const shown = (id: string) => (present.has(id) ? id : roots.get(id) ?? id);
   if (opts.includeViews) for (const v of doc.catalog.viewDependencies) {
-    if (!present.has(v.view) || !present.has(v.references)) continue;
-    const id = `view:${v.view}->${v.references}`;
-    meta.edges.set(id, { kind: 'view', from: v.view, to: v.references, selfLoop: false });
-    edges.push({ id, sources: [portFor(v.references, undefined, 'out')], targets: [portFor(v.view, undefined, 'in')] });
+    const view = shown(v.view), ref = shown(v.references);
+    if (!present.has(view) || !present.has(ref) || view === ref) continue;
+    const id = `view:${view}->${ref}`;
+    if (meta.edges.has(id)) continue;
+    meta.edges.set(id, { kind: 'view', from: view, to: ref, selfLoop: false });
+    edges.push({ id, sources: [portFor(ref, undefined, 'out')], targets: [portFor(view, undefined, 'in')] });
   }
   for (const t of doc.catalog.tables) {
     if (!present.has(t.id)) continue;
-    const parents = [...(t.partitionOf ? [[t.partitionOf, 'partition'] as const] : []), ...t.inherits.map((p) => [p, 'inherit'] as const)];
+    const partitionParent = t.partitionOf ? shown(t.partitionOf) : null;
+    const parents = [...(partitionParent ? [[partitionParent, 'partition'] as const] : []), ...t.inherits.map((p) => [p, 'inherit'] as const)];
     for (const [parent, kind] of parents) {
       if (!present.has(parent)) continue;
       const id = `${kind}:${t.id}->${parent}`;

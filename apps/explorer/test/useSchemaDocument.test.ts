@@ -40,6 +40,9 @@ describe('loadDocument', () => {
   it('gives a hint when static schema.json is missing', async () => {
     await expect(loadDocument(fetchWith(404, 'not found'), 'static')).rejects.toMatchObject({ kind: 'server', hint: 'schema.json was not found next to index.html. Generate it with `flowerd extract` and rebuild.' });
   });
+  it('a static 404 whose body carries a hint keeps that hint', async () => {
+    await expect(loadDocument(fetchWith(404, { message: 'nope', hint: 'body hint' }), 'static')).rejects.toMatchObject({ kind: 'server', hint: 'body hint' });
+  });
   it('reports network failures', async () => {
     const f = (async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
     await expect(loadDocument(f, 'static')).rejects.toMatchObject({ kind: 'network' });
