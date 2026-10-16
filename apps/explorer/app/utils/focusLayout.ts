@@ -1,6 +1,6 @@
 import type { Column, Neighborhood, Relationship, SchemaDocument } from '@flowerd/core/browser';
 import type { ElkNode, ElkExtendedEdge, ElkPort } from './layoutTypes';
-import { tableSize, rowCenterY, STUB, HEADER_H } from './geometry';
+import { tableSize, rowCenterY, STUB, HEADER_H, MIN_W } from './geometry';
 
 export const BOUNDS_MARGIN = 24;
 
@@ -79,6 +79,13 @@ export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { f
   if (opts.previous?.size) seedNewNodes(children, edges);
   const layoutOptions = { ...BASE_OPTIONS, ...(opts.previous?.size ? INTERACTIVE : {}) };
   return { graph: { id: 'root', layoutOptions, children, edges }, meta };
+}
+
+/** Last-resort graph when buildFocusGraph fails: one header-only box per table and no edges, for the grid fallback. */
+export function bareFocusGraph(nb: Neighborhood): { graph: ElkNode; meta: FocusMeta } {
+  const meta: FocusMeta = { showSchema: false, tables: new Map(), edges: new Map() };
+  for (const id of nb.tables) meta.tables.set(id, { width: MIN_W, height: HEADER_H, shownColumns: [], foldedCount: 0, rowIndex: new Map() });
+  return { graph: { id: 'root', layoutOptions: { ...BASE_OPTIONS }, children: nb.tables.map((id) => ({ id, width: MIN_W, height: HEADER_H })), edges: [] }, meta };
 }
 
 /**

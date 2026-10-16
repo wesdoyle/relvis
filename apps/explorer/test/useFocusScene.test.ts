@@ -103,6 +103,38 @@ describe('useFocusScene', () => {
     f.st.value = { ...f.st.value, views: false }; await flush();
     expect(f.scene.value?.edges.some((e) => e.meta.kind === 'view')).toBe(false);
   });
+  it('a view focus traverses and draws view dependencies even when views are off, without changing the state', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.open_tasks', views: false }, c);
+    await flush();
+    expect(f.scene.value?.nodes.map((n) => n.id)).toContain('app.tasks');
+    expect(f.scene.value?.edges.some((e) => e.meta.kind === 'view')).toBe(true);
+    expect(f.st.value.views).toBe(false);
+  });
+  it('a rejected layout falls back to the grid scene with the fallback flag and clears busy', async () => {
+    const calls: LayoutRequest[] = [];
+    const rejecting = { calls, release: () => {}, layout: async (req: LayoutRequest): Promise<LayoutResult> => { calls.push(req); throw new Error('worker exploded'); } };
+    const warn = console.warn; console.warn = () => {};
+    try {
+      const f = setup({ t: 'app.users' }, rejecting);
+      await flush();
+      expect(f.fallback.value).toBe(true); expect(f.busy.value).toBe(false);
+      expect(f.scene.value?.nodes.map((n) => n.id)).toContain('app.users');
+      expect(f.scene.value?.edges.length).toBeGreaterThan(0); // straight edges between grid cells
+    } finally { console.warn = warn; }
+  });
+  it('a graph-building failure falls back to a bare grid of the neighbourhood and clears busy', async () => {
+    const broken = structuredClone(doc);
+    broken.catalog.columns = broken.catalog.columns.map((c) => (c.table === 'app.users' ? { ...c, name: null as unknown as string } : c));
+    const c = fakeClient();
+    const warn = console.warn; console.warn = () => {};
+    try {
+      const st = ref<ViewState>({ ...DEFAULT_VIEW, view: 'focus', t: 'app.users' });
+      const f = useFocusScene(ref(broken) as Ref<SchemaDocument | null>, computed(() => st.value), { hidden: ref(new Set<string>()), unfolded: ref(new Set<string>()) }, c);
+      await flush();
+      expect(f.fallback.value).toBe(true); expect(f.busy.value).toBe(false);
+      expect(f.scene.value?.nodes.map((n) => n.id).sort()).toEqual([...f.nb.value!.tables].sort());
+    } finally { console.warn = warn; }
+  });
   it('unfolding a table re-lays out; hiding a table drops it', async () => {
     const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
     await flush();

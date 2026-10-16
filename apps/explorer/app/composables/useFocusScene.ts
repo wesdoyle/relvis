@@ -2,7 +2,8 @@ import { computed, shallowRef, ref, watch, type ComputedRef, type Ref } from 'vu
 import { neighborhood, type Neighborhood, type SchemaDocument } from '@flowerd/core/browser';
 import type { ViewState } from '../utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../utils/layoutTypes';
-import { buildFocusGraph, applyFocusLayout, type FocusMeta, type FocusScene } from '../utils/focusLayout';
+import { buildFocusGraph, bareFocusGraph, applyFocusLayout, type FocusMeta, type FocusScene } from '../utils/focusLayout';
+import { gridLayout } from '../utils/layoutClient';
 import { useLayoutClient } from './useLayoutClient';
 
 export const FOCUS_CAP = 40;
@@ -18,6 +19,8 @@ export function focusViewKey(s: Pick<ViewState, 't' | 'd' | 'audit' | 'junction'
   return `${fingerprint}|${s.t}|${s.d}|${s.audit}|${s.junction}|${s.views}|${[...hidden].sort()}|${[...unfolded].sort()}`;
 }
 
+const gridResult = (id: string, graph: LayoutRequest['graph']): LayoutResult => ({ id, graph: gridLayout(graph), ms: 0, fallback: true });
+
 export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRef<ViewState>, personal: Personal, client?: LayoutFn) {
   const scene = shallowRef<FocusScene | null>(null); const meta = shallowRef<FocusMeta | null>(null);
   const busy = ref(false); const fallback = ref(false); const layoutMs = ref(0);
@@ -26,7 +29,13 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
 
   // String computeds only notify dependents when their value changes, so a selection change (a new state object)
   // neither recomputes the neighbourhood nor re-runs the layout watcher.
-  const params = computed(() => { const s = state.value; return s.view === 'focus' && s.t ? JSON.stringify({ t: s.t, d: s.d, audit: s.audit, junction: s.junction, views: s.views }) : ''; });
+  // A view or materialized view focus always shows what it reads from: views are implied for that neighbourhood
+  // only; the shared state (and its toggle) is left as it is.
+  const viewIds = computed(() => new Set((doc.value?.catalog.tables ?? []).filter((t) => t.kind === 'view' || t.kind === 'materialized_view').map((t) => t.id)));
+  const params = computed(() => {
+    const s = state.value; if (s.view !== 'focus' || !s.t) return '';
+    return JSON.stringify({ t: s.t, d: s.d, audit: s.audit, junction: s.junction, views: s.views || viewIds.value.has(s.t) });
+  });
   const key = computed(() => { if (!params.value) return ''; return focusViewKey(JSON.parse(params.value), personal.hidden.value, personal.unfolded.value, doc.value?.catalog.database.fingerprint ?? ''); });
   const nb = computed<Neighborhood | null>(() => {
     const d = doc.value; if (!d || !params.value) return null;
@@ -36,21 +45,32 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
 
   watch([nb, () => personal.unfolded.value], async ([n]) => {
     const d = doc.value; const k = key.value; const s = state.value;
+    const views = params.value ? (JSON.parse(params.value) as { views: boolean }).views : s.views;
     const my = ++seq;
     if (!d || !n) { scene.value = null; meta.value = null; busy.value = false; return; }
     const hit = cache.get(k);
     if (hit) { scene.value = hit.scene; meta.value = hit.meta; fallback.value = hit.fallback; layoutMs.value = hit.ms; busy.value = false; lastFocus = s.t; return; }
     const folded = new Set(n.tables.filter((t) => !personal.unfolded.value.has(t)));
     const previous = lastFocus === s.t && scene.value ? new Map(scene.value.nodes.map((x) => [x.id, { x: x.x, y: x.y }])) : undefined;
-    const { graph, meta: m } = buildFocusGraph(d, n, { folded, ...(previous ? { previous } : {}), includeViews: s.views });
+    // Any failure (graph building, a rejected layout, applying the result) falls back to the grid scene with the
+    // fallback notice, as the map does; busy is always cleared.
+    let built: ReturnType<typeof buildFocusGraph>; let failed = false;
+    try { built = buildFocusGraph(d, n, { folded, ...(previous ? { previous } : {}), includeViews: views }); }
+    catch (e) { console.warn('focus graph failed; using grid fallback', e); built = bareFocusGraph(n); failed = true; }
+    const { graph, meta: m } = built;
     busy.value = true;
-    const result = await (client ?? useLayoutClient()).layout({ id: k, graph });
+    let result: LayoutResult;
+    try { result = failed ? gridResult(k, graph) : await (client ?? useLayoutClient()).layout({ id: k, graph }); }
+    catch (e) { console.warn('focus layout failed; using grid fallback', e); result = gridResult(k, graph); }
     if (my !== seq) return; // superseded by a newer view
-    const sc = applyFocusLayout(result.graph, m);
+    let sc: FocusScene;
+    try { sc = applyFocusLayout(result.graph, m); }
+    catch (e) { console.warn('focus layout result unusable; using grid fallback', e); result = gridResult(k, graph); sc = applyFocusLayout(result.graph, m); }
+    finally { busy.value = false; }
     cache.set(k, { scene: sc, meta: m, fallback: result.fallback, ms: result.ms });
     // Map iteration order is insertion order, so the first key is the oldest entry.
     if (cache.size > FOCUS_CACHE_MAX) cache.delete(cache.keys().next().value!);
-    scene.value = sc; meta.value = m; fallback.value = result.fallback; layoutMs.value = result.ms; busy.value = false; lastFocus = s.t;
+    scene.value = sc; meta.value = m; fallback.value = result.fallback; layoutMs.value = result.ms; lastFocus = s.t;
     if (typeof window !== 'undefined') window.__flowerdLastLayoutMs = result.ms;
   }, { immediate: true });
 
