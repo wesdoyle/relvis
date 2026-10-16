@@ -206,7 +206,7 @@ const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden,
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
         <Notices :items="noticeItems" @dismiss="dismissNotice" />
         <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :cluster-names="clusterNames" :lens="state.lens" :dismissed="dismissedFindings" />
-        <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :pinned="pinned" :path-tables="pathTables" :path-edges="pathEdges" @toggle-fold="toggleFold" />
+        <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :pinned="pinned" :path-tables="pathTables" :path-edges="pathEdges" :lens="state.lens" :dismissed="dismissedFindings" @toggle-fold="toggleFold" />
       </section>
       <Panel :open="rightOpen" side="right" title="Inspector" @update:open="(v: boolean) => personal.setPanel('right', v)">
         <div class="right-stack">

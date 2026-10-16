@@ -9,9 +9,10 @@ import { edgeTooltip } from '~/utils/edgeTooltip';
 import { prefersReducedMotion } from '~/utils/motion';
 import { ANIMATION_MS } from '~/composables/useCanvas';
 import { FOCUS_CAP } from '~/composables/useFocusScene';
+import { cleanupView } from '~/utils/cleanupLens';
 import { focusCounts, hiddenNearby, type StatusCounts } from '~/utils/statusCounts';
 
-const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
+const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
 const emit = defineEmits<{ toggleFold: [id: string] }>();
 const noPins = new Set<string>();
 const { state, update, focus } = useViewState();
@@ -71,6 +72,23 @@ const hubs = computed(() => new Map(props.doc.analysis.hubs.map((h) => [h.table,
 const tables = computed(() => new Map(props.doc.catalog.tables.map((t) => [t.id, t])));
 const clusterIds = computed(() => props.doc.analysis.clusters.map((c) => c.id));
 const empty = new Set<string>();
+const noFindings = new Set<string>();
+// The cleanup lens is styling over the layout: nothing here feeds the focus layout or its cache key, so both lenses draw
+// every box at the same size and position.
+const cleanup = computed(() => {
+  if (props.lens !== 'cleanup') return null;
+  const cv = cleanupView(props.doc, props.dismissed ?? noFindings);
+  // The unused-index finding's subject is the index (its table may be a partition root); the leading column comes from
+  // the catalog, and expression indexes have no leading column to mark.
+  const indexes = new Map(props.doc.catalog.indexes.map((i) => [i.id, i]));
+  const unusedIndex = new Map<string, Set<string>>();
+  for (const [t, fs] of cv.byTable) for (const f of fs) {
+    if (f.rule !== 'unused-index') continue;
+    const i = indexes.get(f.subject.id); const c = i && !i.expressions ? i.columns[0] : undefined;
+    if (c) unusedIndex.set(t, (unusedIndex.get(t) ?? new Set<string>()).add(c));
+  }
+  return { cv, unusedIndex };
+});
 
 // Hover: a table highlights its edges; an edge highlights itself. Both ends' tables and columns are highlighted.
 const hover = ref<{ kind: 'table' | 'edge'; id: string } | null>(null);
@@ -183,6 +201,7 @@ const notices = computed(() => [
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
               :selected="state.sel === n.id" :tab-stop="tabStop === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)" :selected-column="selected.column?.table === n.id ? selected.column.name : null"
               :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
+              :ghost="cleanup?.cv.ghost.has(n.id)" :subtitle="cleanup?.cv.byTable.get(n.id)?.[0]?.evidence[0] ?? null" :unused-index-columns="cleanup?.unusedIndex.get(n.id)"
               :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]" :show-schema="meta.showSchema"
               @select="update({ sel: $event })" @focus="focus($event)" @select-column="(t: string, c: string) => update({ sel: `${t}.${c}` })"
               @toggle-fold="emit('toggleFold', $event)" @expand-hub="onExpandHub"

@@ -78,4 +78,30 @@ describe('TableBox', () => {
     const tb = w.findComponent(TableBox);
     expect(tb.emitted('select')).toHaveLength(1); expect(tb.emitted('focus')).toHaveLength(1);
   });
+  it('ghost adds the ghost class and a badge', () => {
+    const w = mountSvg({ ...base, lod: 'full', ghost: true });
+    expect(w.find('g.table').classes()).toContain('ghost');
+    expect(w.find('[data-badge="ghost"]').exists()).toBe(true);
+    expect(mountSvg({ ...base, lod: 'full' }).find('g.table').classes()).not.toContain('ghost');
+  });
+  it('a subtitle replaces the row estimate in the header', () => {
+    const w = mountSvg({ ...base, lod: 'full', subtitle: 'No reads since 2025-03-14' });
+    expect(w.find('[data-subtitle]').text()).toContain('No reads since 2025-03-14');
+    expect(w.find('.rows').exists()).toBe(false);
+    const plain = mountSvg({ ...base, lod: 'full' });
+    expect(plain.find('[data-subtitle]').exists()).toBe(false); expect(plain.find('.rows').exists()).toBe(true);
+  });
+  it('marks the rows of columns that lead an unused index', () => {
+    const w = mountSvg({ ...base, lod: 'full', unusedIndexColumns: new Set(['email']) });
+    const mark = w.find('[data-column="email"] [data-mark="unused-index"]');
+    expect(mark.exists()).toBe(true); expect(mark.find('title').text()).toBe('Unused index');
+    expect(w.findAll('[data-mark="unused-index"]')).toHaveLength(1);
+  });
+  it('a long subtitle is cut with an ellipsis inside the header and keeps the full text in its tooltip', () => {
+    const long = 'No reads in 212 days (counters since 2026-03-18) and more';
+    const t = mountSvg({ ...base, lod: 'full', subtitle: long }).find('[data-subtitle]');
+    expect(t.find('title').text()).toBe(long);
+    const shown = t.text().slice(long.length);
+    expect(shown.endsWith('\u2026')).toBe(true); expect(shown.length).toBeLessThan(long.length);
+  });
 });

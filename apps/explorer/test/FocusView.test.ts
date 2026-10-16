@@ -161,4 +161,54 @@ describe('FocusView', () => {
     expect(stops()).toEqual(['app.users']);
     view.value = { ...view.value, sel: 'app.users' };
   });
+  it('cleanup lens: ghost box, evidence subtitle and unused-index mark, with the same geometry as the structure lens', async () => {
+    const raw = JSON.parse(JSON.stringify(doc)) as typeof doc;
+    const ev = ['No reads in 212 days (counters since 2026-03-18).', 'Second line.'];
+    raw.analysis.findings = [
+      { id: 'unused-table:app.teams', rule: 'unused-table', category: 'cleanup', subject: { kind: 'table', id: 'app.teams', table: 'app.teams' }, severity: 'high', confidence: 'high', summary: 's', evidence: ev },
+      { id: 'unused-index:app.users.users_email_key', rule: 'unused-index', category: 'cleanup', subject: { kind: 'index', id: 'app.users.users_email_key', table: 'app.users' }, severity: 'high', confidence: 'medium', summary: 's', evidence: ['Index never scanned.'] },
+    ] as typeof doc.analysis.findings;
+    const cdoc = parseDocument(raw);
+    view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' };
+    const props = { doc: cdoc, hidden: new Set<string>(), unfolded: new Set<string>() };
+    const snap = (x: VueWrapper) => x.findAll('[data-table]').map((t) => [t.attributes('data-table'), t.attributes('style'), t.find('rect.body').attributes('width'), t.find('rect.body').attributes('height')]);
+    w = mount(FocusView, { props: { ...props, lens: 'structure' }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    const structure = snap(w);
+    expect(w.findAll('.ghost')).toHaveLength(0); expect(w.findAll('[data-subtitle]')).toHaveLength(0); expect(w.findAll('[data-mark]')).toHaveLength(0);
+    await w.setProps({ lens: 'cleanup' }); await flush();
+    const teams = w.find('[data-table="app.teams"]');
+    expect(teams.classes()).toContain('ghost');
+    expect(teams.find('[data-subtitle]').text()).toContain(ev[0]);
+    expect(w.find('[data-table="app.users"]').classes()).not.toContain('ghost');
+    expect(w.find('[data-table="app.users"] [data-column="email"] [data-mark="unused-index"]').exists()).toBe(true);
+    expect(snap(w)).toEqual(structure);
+    await w.setProps({ dismissed: new Set(['unused-table:app.teams', 'unused-index:app.users.users_email_key']) }); await flush();
+    expect(w.findAll('.ghost')).toHaveLength(0); expect(w.findAll('[data-subtitle]')).toHaveLength(0); expect(w.findAll('[data-mark]')).toHaveLength(0);
+  });
+  it('unused-index marks resolve the leading column from the catalog and skip expression indexes', async () => {
+    const raw = JSON.parse(JSON.stringify(doc)) as typeof doc;
+    raw.catalog.indexes.find((i) => i.id === 'app.users.users_email_key')!.expressions = true;
+    raw.analysis.findings = [{ id: 'ui', rule: 'unused-index', category: 'cleanup', subject: { kind: 'index', id: 'app.users.users_email_key', table: 'app.users' }, severity: 'high', confidence: 'medium', summary: 's', evidence: ['e'] }] as typeof doc.analysis.findings;
+    view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' };
+    w = mount(FocusView, { props: { doc: parseDocument(raw), hidden: new Set<string>(), unfolded: new Set<string>(), lens: 'cleanup' }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    expect(w.findAll('[data-mark]')).toHaveLength(0);
+  });
+  it('pagila: every unused-index finding marks its leading column, including indexes of partitions drawn as their root', async () => {
+    const pagila = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/pagila.json'), 'utf8')));
+    const unused = pagila.analysis.findings.filter((f) => f.rule === 'unused-index');
+    expect(unused).toHaveLength(5);
+    const lead = (id: string) => pagila.catalog.indexes.find((i) => i.id === id)!.columns[0]!;
+    for (const table of ['public.payment', 'public.film']) {
+      view.value = { ...DEFAULT_VIEW, view: 'focus', t: table, sel: table };
+      w = mount(FocusView, { props: { doc: pagila, hidden: new Set<string>(), unfolded: new Set<string>(), lens: 'cleanup' }, attachTo: document.body });
+      await flush(); await new Promise((r) => setTimeout(r, 400)); await flush();
+      const expected = new Set(unused.filter((f) => f.subject.table === table).map((f) => lead(f.subject.id)));
+      const marked = new Set(w.findAll(`[data-table="${table}"] [data-mark="unused-index"]`).map((m) => m.element.closest('[data-column]')!.getAttribute('data-column')));
+      expect(expected.size).toBeGreaterThan(0);
+      for (const c of expected) expect(marked.has(c), `${table}.${c}`).toBe(true);
+      w.unmount(); w = null;
+    }
+  });
 });
