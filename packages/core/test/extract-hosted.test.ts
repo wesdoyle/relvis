@@ -123,6 +123,7 @@ describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', (
     expect(r.tls).toMatchObject({ inUse: true, verified: 'certificate and host name' });
     expect(r.tls.protocol).toMatch(/^TLSv1\.[23]$/);
     expect(r.denied).toEqual(['view dependencies', 'table sizes']);
+    expect(r.statsDenied).toEqual([]);
     expect(r.publicCreateSchemas).toEqual([]);
     expect(r.session).toEqual({ applicationName: 'flowerd', statementTimeout: '1min', lockTimeout: '5s', idleInTransactionSessionTimeout: '1min' });
   });

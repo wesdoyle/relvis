@@ -1,4 +1,5 @@
 import { defineCommand } from 'citty';
+import { coverageLine } from '@flowerd/core';
 import { readDocument, guarded } from '../io.ts';
 
 export default defineCommand({
@@ -16,6 +17,10 @@ export default defineCommand({
     lines.push(`\nJunctions (${a.junctions.length})`);
     for (const j of a.junctions) lines.push(`  junction ${j.table}: ${j.left} <-> ${j.right}`);
     lines.push(`\nAudit relationships: ${a.relationships.filter((r) => r.audit).length}`);
+    const cf = a.findings.filter((f) => f.category === 'cleanup');
+    const n = (sev: string) => cf.filter((f) => f.severity === sev).length;
+    lines.push(`\nCleanup findings: ${cf.length} (high ${n('high')}, medium ${n('medium')}, low ${n('low')})`);
+    lines.push(`  ${coverageLine(doc)}`);
     lines.push(`\nWarnings (${c.extraction.warnings.length})`);
     for (const w of c.extraction.warnings) lines.push(`  [${w.code}] ${w.message}`);
     console.log(lines.join('\n'));

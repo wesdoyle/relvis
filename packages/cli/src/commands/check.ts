@@ -21,6 +21,7 @@ export function formatCheck(r: CheckReport): { lines: string[]; warnings: string
     ['TLS', tls],
     ['session limits', `statement_timeout ${r.session.statementTimeout}, lock_timeout ${r.session.lockTimeout}, idle_in_transaction_session_timeout ${r.session.idleInTransactionSessionTimeout}, application_name ${r.session.applicationName}`],
     ['catalog reads', r.denied.length ? `denied: ${r.denied.join(', ')}` : 'all readable'],
+    ['usage stats', r.statsDenied.length ? `denied: ${r.statsDenied.join(', ')}` : 'all readable'],
   ];
   const width = Math.max(...rows.map(([k]) => k.length)) + 2;
   const lines = [`connected to ${r.target.host}, database ${r.target.database}`, ...rows.map(([k, v]) => `  ${k.padEnd(width)}${v}`)];

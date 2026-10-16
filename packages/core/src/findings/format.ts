@@ -1,0 +1,61 @@
+import type { Finding, FindingRule, SchemaDocument, Severity } from '../model/types.ts';
+import { statsWindow, isoDate } from './window.ts';
+
+// Browser-safe: the explorer's Findings export uses the same Markdown as the CLI.
+export interface FindingsFormatOptions { minSeverity?: Severity; includeLowConfidence?: boolean; exclude?: Set<string> }
+
+const TITLES: Record<FindingRule, string> = {
+  'unused-table': 'Unused tables', 'write-only-table': 'Write-only tables', 'static-table': 'Static tables', 'empty-table': 'Empty tables',
+  'orphan-table': 'Orphan tables', 'backup-named-table': 'Backup-named tables', 'unused-index': 'Unused indexes', 'dead-view': 'Dead views',
+};
+const ORDER: FindingRule[] = ['unused-table', 'write-only-table', 'dead-view', 'unused-index', 'empty-table', 'backup-named-table', 'static-table', 'orphan-table'];
+const RANK = { high: 0, medium: 1, low: 2 } as const;
+
+/** One line saying what period the usage counters cover and where they were read, or that there are none. */
+export function coverageLine(doc: SchemaDocument): string {
+  const s = doc.stats;
+  if (!s) return 'No usage statistics in this document — structure-only findings shown';
+  const w = statsWindow(s.context);
+  const major = Math.floor(s.context.serverVersionNum / 10000);
+  const n = w.days === null ? 'since statistics began' : `${w.lowerBound ? 'at least ' : ''}${w.days} days`;
+  const since = w.days !== null && w.start ? ` (since ${isoDate(w.start)})` : '';
+  // The warning follows the day count directly so the short-window variant reads "cover 4 days — usage findings have low confidence".
+  const short = w.days !== null && w.days < 30 ? ` — usage findings have low confidence${since}` : since;
+  const source = s.context.inRecovery ? 'read from a replica — writes are not counted' : 'read from primary';
+  return `Usage counters cover ${n}${short} · ${source} · PostgreSQL ${major}`;
+}
+
+function visible(doc: SchemaDocument, o: FindingsFormatOptions): Finding[] {
+  return doc.analysis.findings.filter((f) => f.category === 'cleanup'
+    && RANK[f.severity] <= RANK[o.minSeverity ?? 'low']
+    && (o.includeLowConfidence !== false || f.confidence !== 'low')
+    && !o.exclude?.has(f.id));
+}
+const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
+export function formatFindingsMarkdown(doc: SchemaDocument, o: FindingsFormatOptions = {}): string {
+  const fs = visible(doc, o);
+  const out = [`# Cleanup findings — ${doc.catalog.database.name}`, '', `_${coverageLine(doc)}_`, ''];
+  if (!fs.length) return [...out, 'No findings.', ''].join('\n');
+  for (const rule of ORDER) {
+    const group = fs.filter((f) => f.rule === rule);
+    if (!group.length) continue;
+    out.push(`## ${TITLES[rule]} (${group.length})`, '', `| ${rule === 'unused-index' ? 'Index' : rule === 'dead-view' ? 'View' : 'Table'} | Severity | Confidence | Evidence |`, '|---|---|---|---|');
+    for (const f of group) out.push(`| ${cell(f.subject.id)} | ${f.severity} | ${f.confidence} | ${cell(f.evidence.join(' '))} |`);
+    out.push('');
+  }
+  return out.join('\n');
+}
+
+export function formatFindingsText(doc: SchemaDocument, o: FindingsFormatOptions = {}): string {
+  const fs = visible(doc, o);
+  const out = [`${doc.catalog.database.name}: ${fs.length} cleanup findings`, coverageLine(doc), ''];
+  for (const rule of ORDER) {
+    const group = fs.filter((f) => f.rule === rule);
+    if (!group.length) continue;
+    out.push(`${TITLES[rule]} (${group.length})`);
+    for (const f of group) out.push(`  ${f.subject.id.padEnd(48)} ${f.severity.padEnd(6)} ${f.confidence.padEnd(6)} ${f.evidence[0] ?? ''}`);
+    out.push('');
+  }
+  return out.join('\n');
+}

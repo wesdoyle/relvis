@@ -100,14 +100,15 @@ const STATS_PARTS = {
 /**
  * Runs the usage-statistics queries in the same snapshot transaction as the catalog. Each runs in its own savepoint;
  * one the role or server cannot run is rolled back, recorded as a `stats_query_denied` warning and treated as empty.
- * Returns null when even the context could not be read.
+ * Returns null when even the context could not be read. `denied`, when given, receives the name of each part that could not be read.
  */
-export async function readStatsRows(tx: TransactionSql, lockedOids: string[], r: ResolvedConnection, warnings: Warning[]): Promise<StatsRows | null> {
+export async function readStatsRows(tx: TransactionSql, lockedOids: string[], r: ResolvedConnection, warnings: Warning[], denied: string[] = []): Promise<StatsRows | null> {
   const guarded = async <T>(key: keyof typeof STATS_PARTS, run: (sp: TransactionSql) => Promise<T[]>): Promise<T[] | null> => {
     try { return await tx.savepoint((sp) => run(sp)) as T[]; }
     catch (e) {
       if (!isDegradable(e)) throw e;
       const [what, consequence] = STATS_PARTS[key];
+      denied.push(what);
       warnings.push({ code: 'stats_query_denied', message: `Could not read ${what}: ${sanitizeConnectionError(e, r)}. In the usage statistics, ${consequence}.` });
       return null;
     }

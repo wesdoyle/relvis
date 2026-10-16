@@ -2,7 +2,7 @@ import type { Warning } from '../../model/types.ts';
 import { resolveOptions, type ExtractOptions } from '../options.ts';
 import type { ConnectionOptions } from './connection.ts';
 import { connectionLabel } from './connection.ts';
-import { readCatalogRows } from './index.ts';
+import { readCatalogRows, readStatsRows } from './index.ts';
 import { withSession, type SessionOptions } from './session.ts';
 
 export interface CheckReport {
@@ -28,6 +28,8 @@ export interface CheckReport {
   session: { applicationName: string; statementTimeout: string; lockTimeout: string; idleInTransactionSessionTimeout: string };
   /** Catalog reads this role cannot run (the diagram would be missing what they provide). */
   denied: string[];
+  /** Usage-statistics reads this role cannot run (the cleanup findings would be missing what they provide). */
+  statsDenied: string[];
   warnings: Warning[];
 }
 
@@ -65,6 +67,9 @@ export async function checkConnection(conn: string | ConnectionOptions, options:
       select ssl, version, cipher from pg_stat_ssl where pid = pg_backend_pid()`;
     const warnings: Warning[] = [];
     const rows = await readCatalogRows(tx, o, r, warnings);
+    // The same savepointed queries extraction runs, so check reports exactly what extraction would be missing. Their warnings are not repeated here.
+    const statsDenied: string[] = [];
+    await readStatsRows(tx, rows.lockedOids, r, [], statsDenied);
 
     const writeAccess: string[] = [];
     if (info.superuser) writeAccess.push('superuser');
@@ -80,7 +85,7 @@ export async function checkConnection(conn: string | ConnectionOptions, options:
       sessionReadOnly: info.tx_read_only === 'on', roleReadOnly: ro?.role_read_only ?? false, inRecovery: info.in_recovery,
       tls: { inUse, protocol: inUse ? ssl?.version ?? null : null, cipher: inUse ? ssl?.cipher ?? null : null, verified, sslmode: r.sslmode },
       session: { applicationName: info.app, statementTimeout: info.stmt, lockTimeout: info.lock, idleInTransactionSessionTimeout: info.idle },
-      denied: rows.denied,
+      denied: rows.denied, statsDenied,
       warnings,
     };
   });

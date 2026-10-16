@@ -1,6 +1,6 @@
 import { defineCommand } from 'citty';
 import { readFileSync } from 'node:fs';
-import { buildDocumentFromCatalog, extractDump, extractLive, DumpParseError, type AnalyzeOptions, type ExtractOptions } from '@flowerd/core';
+import { buildDocumentFromCatalog, extractDump, extractLiveWithStats, DumpParseError, type AnalyzeOptions, type ExtractOptions, type Stats } from '@flowerd/core';
 import { writeDocument, CliError, guarded } from '../io.ts';
 import { connectionArgs, connectionFailure, connectionFromArgs, connectionRequested, hasConnectionFlags, printNotice } from '../connection.ts';
 
@@ -16,6 +16,9 @@ export default defineCommand({
     'exclude-schema': { type: 'string', description: 'Skip these schemas (repeatable)' },
     'audit-pattern': { type: 'string', description: 'Regex for audit FK columns (repeatable)' },
     'hub-threshold': { type: 'string', description: 'Inbound FK count that marks a hub (default 8)' },
+    'no-stats': { type: 'boolean', default: false, description: 'Do not read usage statistics (live mode); findings then use structure only' },
+    'unused-days': { type: 'string', description: 'Days without use before an object counts as unused (default 90)' },
+    'min-window-days': { type: 'string', description: 'Statistics window below which usage findings get low confidence (default 30)' },
     name: { type: 'string', description: 'Database name to record (dump mode)' },
   },
   run: guarded(async (args: Record<string, unknown>) => {
@@ -40,21 +43,27 @@ export default defineCommand({
       if (!Number.isInteger(n) || n < 1) throw new CliError(`invalid --hub-threshold "${String(hub)}": must be an integer >= 1`);
       analyzeOpts.hubThreshold = n;
     }
+    for (const [flag, key] of [['unused-days', 'unusedDays'], ['min-window-days', 'minWindowDays']] as const) {
+      const v = args[flag];
+      if (v === undefined) continue;
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1) throw new CliError(`invalid --${flag} "${String(v)}": must be an integer >= 1`);
+      analyzeOpts[key] = n;
+    }
     const name = args['name'] as string | undefined;
-    let catalog;
+    let catalog; let stats: Stats | null = null;
     try {
-      catalog = dump
-        ? await extractDump(readFileSync(dump, 'utf8'), { ...extract, ...(name ? { databaseName: name } : {}) })
-        : await extractLive(conn!, { ...extract, onNotice: printNotice });
+      if (dump) catalog = await extractDump(readFileSync(dump, 'utf8'), { ...extract, ...(name ? { databaseName: name } : {}) });
+      else ({ catalog, stats } = await extractLiveWithStats(conn!, { ...extract, stats: !args['no-stats'], onNotice: printNotice }));
     } catch (e) {
       if (e instanceof DumpParseError) throw new CliError(`${e.message}\nline ${e.line}: ${e.statement}`);
       throw connectionFailure(e);
     }
-    const doc = buildDocumentFromCatalog(catalog, analyzeOpts);
+    const doc = buildDocumentFromCatalog(catalog, analyzeOpts, stats);
     const output = args['output'] as string | undefined;
     if (output) {
       writeDocument(output, doc);
-      console.error(`wrote ${output}: ${doc.catalog.tables.length} tables, ${doc.analysis.relationships.length} relationships, ${doc.catalog.extraction.warnings.length} warnings`);
+      console.error(`wrote ${output}: ${doc.catalog.tables.length} tables, ${doc.analysis.relationships.length} relationships, ${doc.catalog.extraction.warnings.length} warnings, ${doc.analysis.findings.length} findings`);
     } else process.stdout.write(JSON.stringify(doc) + '\n');
   }),
 });

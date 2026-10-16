@@ -25,10 +25,12 @@ pnpm install
 flowerd extract (<connection> | --dump schema.sql) [-o schema.json]
                 [--include-schema s]... [--exclude-schema s]... [--audit-pattern regex]...
                 [--hub-threshold 8] [--name db]
+                [--no-stats] [--unused-days 90] [--min-window-days 30]
 flowerd check   <connection>
 flowerd build   --schema schema.json [-o dist]
 flowerd serve   <connection> [--port 3000] [--prod]
 flowerd analyze --schema schema.json
+flowerd findings --schema schema.json [--format text|md|json] [--category cleanup] [--min-severity low|medium|high]
 
 <connection>:   [--url postgres://... | jdbc:postgresql://... | "host=... dbname=..."]
                 [--host h] [--port 5432] [--dbname db] [--user u]
@@ -50,7 +52,7 @@ node packages/cli/bin/flowerd.mjs extract --url postgres://... -o schema.json
 node packages/cli/bin/flowerd.mjs extract --dump packages/core/fixtures/pagila-schema.sql -o schema.json
 ```
 
-Commands are run from the repository root. Options: `--include-schema`, `--exclude-schema`, `--audit-pattern`, `--hub-threshold`, `--name`, plus the connection flags above. Without `-o` the document is written to stdout. `DATABASE_URL` is used when `--url` is omitted, and the standard `PG*` variables fill in anything not given (see below). Errors exit with code 2.
+Commands are run from the repository root. Options: `--include-schema`, `--exclude-schema`, `--audit-pattern`, `--hub-threshold`, `--name`, `--no-stats`, `--unused-days`, `--min-window-days`, plus the connection flags above. Without `-o` the document is written to stdout. `DATABASE_URL` is used when `--url` is omitted, and the standard `PG*` variables fill in anything not given (see below). Errors exit with code 2.
 
 Extraction runs only `SELECT`s against `pg_catalog`, inside one repeatable-read, read-only transaction. The document records the database name and server version, never the host, user or connection string.
 
@@ -61,6 +63,22 @@ Print clusters, hubs, junction tables, audit relationships and extraction warnin
 ```
 node packages/cli/bin/flowerd.mjs analyze --schema schema.json
 ```
+
+## Finding cleanup candidates
+
+A live extraction also reads the server's cumulative usage counters (`pg_stat_user_tables`, `pg_stat_user_indexes` and `pg_stats`) in the same read-only transaction, and `flowerd` derives cleanup findings from them: unused, write-only, static, empty, orphan and backup-named tables, unused indexes and dead views. A dump extraction has no counters, so only the structure-based findings appear. Pass `--no-stats` to skip reading the counters.
+
+The statistics views need no `SELECT` on your tables, so a read-only role can read them; only the column statistics (`pg_stats`) are limited to columns the role may select. A query the role cannot run is skipped with a warning, and `flowerd check` lists it on the `usage stats` line.
+
+The counters cover the period since the last statistics reset (before PostgreSQL 15, also since the last server restart). On a read replica they do not include writes made on the primary, so findings based on writes are unreliable there. The first line of every report says what period the counters cover and where they were read.
+
+```
+node packages/cli/bin/flowerd.mjs extract --url postgres://... -o schema.json
+node packages/cli/bin/flowerd.mjs findings --schema schema.json
+node packages/cli/bin/flowerd.mjs findings --schema schema.json --format md > findings.md
+```
+
+`--unused-days` (default 90) is how long an object must be unused to be reported, and `--min-window-days` (default 30) is the shortest counter window that gets high confidence. Findings are heuristics: each has a severity and a confidence, and a table that is only used by a job that runs less often than the window will look unused.
 
 ## Static site
 

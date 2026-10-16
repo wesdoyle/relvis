@@ -182,6 +182,19 @@ describe.skipIf(!dockerAvailable())('hosted connections from the CLI (TLS-only c
     noSecrets(r.all);
   });
 
+  it('check: usage stats are readable for the limited role, and a denied stats read is listed', () => {
+    const ok = flowerd(['check', ...flags(), '--user', 'flowerd_ro'], { env: { PGPASSWORD: RO_PW } });
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toMatch(/usage stats\s+all readable/);
+    pg.sql(db, 'REVOKE SELECT ON pg_catalog.pg_stats FROM PUBLIC;');
+    try {
+      const r = flowerd(['check', ...flags(), '--user', 'flowerd_ro'], { env: { PGPASSWORD: RO_PW } });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toMatch(/usage stats\s+denied: column statistics/);
+      noSecrets(r.all);
+    } finally { pg.sql(db, 'GRANT SELECT ON pg_catalog.pg_stats TO PUBLIC;'); }
+  });
+
   it('check: CREATE for PUBLIC on schema public is named with the REVOKE that removes it', () => {
     pg.sql(db, 'GRANT CREATE ON SCHEMA public TO PUBLIC;');
     try {
