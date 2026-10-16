@@ -169,18 +169,71 @@ Objects owned by extensions and everything in `pg_catalog`,
 
 ### 6.1 Live extractor
 
-Uses the `postgres` driver (porsager). Connection string from
-`DATABASE_URL` or `--url`. Read-only: every query is a SELECT against
-pg_catalog, and the session sets `default_transaction_read_only = on`.
-Supports Postgres 12 and later; behaviour on older servers is
-unspecified.
+Uses the `postgres` driver (porsager). Read-only: every query is a
+SELECT against pg_catalog, inside one repeatable-read, read-only
+transaction, and the session starts with
+`default_transaction_read_only = on`. Supports Postgres 12 and later;
+behaviour on older servers is unspecified.
+
+Connection (`packages/core/src/extract/live/connection.ts`, Node only).
+`extractLive(conn: string | ConnectionOptions, options)`; a string is
+`{ url }`. Each field resolves as: explicit option, then the connection
+string, then the libpq variables (`PGHOST`, `PGPORT`, `PGDATABASE`,
+`PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT`,
+`PGCONNECT_TIMEOUT`, `PGAPPNAME`), then `~/.pgpass` or `PGPASSFILE`
+(password only, libpq matching; a file with group or world access is
+skipped with a notice), then defaults (localhost, 5432, database = user,
+connect timeout 10 s, statement timeout 60 s, application name
+`flowerd`). Connection strings: `postgres://` / `postgresql://` URLs,
+`jdbc:postgresql://` URLs (`ssl=true` means `require`) and libpq
+keyword strings. The resolved password is non-enumerable and never
+appears in messages, notices, documents or a child's command line.
+
+TLS (`sslmode` to the driver's `ssl`): `disable` = off; `prefer` = TLS
+if offered; `require` = TLS without verification; `verify-ca` = CA chain
+only; `verify-full` = CA chain and host name. Default: `prefer` for
+localhost, loopback addresses and Unix sockets; otherwise `verify-full`
+when `sslrootcert` is given, else `require` with a notice recommending
+`--sslrootcert` and `--sslmode verify-full`. Without a CA file the
+verify modes use Node's default trust store (`sslrootcert=system` asks
+for this explicitly). The CA file is read once; a missing file fails
+before connecting.
+
+Session limits, set inside the transaction: `statement_timeout`
+(configurable), `lock_timeout = 5s`,
+`idle_in_transaction_session_timeout = 60s`; `application_name` is a
+startup parameter; one connection. Relations with an `ACCESS EXCLUSIVE`
+lock granted to or awaited by another session (read from `pg_locks`
+first) are not waited on: the lock-taking functions (`pg_get_expr`,
+`pg_get_constraintdef`, `pg_get_indexdef`, `pg_total_relation_size`)
+are skipped for them, their indexes are left out, and one
+`table_locked` warning names them.
+
+Permission-limited roles: the tables and columns queries are required
+(failure aborts with a message saying flowerd needs pg_catalog read
+access). Every other query runs in its own savepoint; on
+`insufficient_privilege`, `undefined_function`, `feature_not_supported`
+or `lock_not_available` it is rolled back to the savepoint, recorded as
+a `catalog_query_denied` warning ("Could not read <what>: <reason>. The
+diagram may be missing <consequence>.") and treated as empty. Table
+sizes are a separate guarded query, so a role that cannot run
+`pg_total_relation_size` loses sizes only.
+
+Errors are sanitized (`maskCredentials` plus removal of the literal
+password) and carry a hint for common causes: authentication failure,
+`no pg_hba.conf entry` (SSL required or address not allowed),
+certificate verification failure (check `--sslrootcert`), host name
+mismatch, timeouts (network, VPN, security group), missing `CONNECT`,
+lock and statement timeouts. The document's `database` block holds the
+database name and server version only, never host, user or URL.
 
 Queries, one per model section, all parameterized by the excluded
 schema list:
 
 - Tables: `pg_class` joined to `pg_namespace`, `relkind` in
   `r, p, v, m, f`, with `obj_description`, `reltuples`,
-  `pg_total_relation_size`, `relispartition`, `pg_get_expr(relpartbound)`.
+  `relispartition`, `pg_get_expr(relpartbound)`.
+- Sizes (separate, guarded): `pg_total_relation_size`.
 - Inheritance and partitions: `pg_inherits`.
 - Columns: `pg_attribute` with `attnum > 0` and not dropped,
   `format_type`, `attnotnull`, `attidentity`, `attgenerated`,
@@ -467,8 +520,9 @@ Contrast meets WCAG AA in both themes.
   error panel with the sanitized driver message (password removed), the
   host and database name, and a hint listing the common causes.
 - Live mode partial failure (for example, permission denied on one
-  catalog): the extractor records a warning and continues; the Report
-  view lists what is missing.
+  catalog): the extractor records a `catalog_query_denied` warning and
+  continues; the Report view lists what is missing (see 6.1). The error
+  panel shows the extractor's hint when it has one.
 - Dump parse failure: the CLI exits non-zero with the statement and
   line; the explorer is not built.
 - Static mode missing or invalid `schema.json`: error panel with the
@@ -507,15 +561,42 @@ Contrast meets WCAG AA in both themes.
 ## 13. CLI
 
 ```
-flowerd extract --url postgres://...      -o schema.json
+flowerd extract <connection>              -o schema.json
 flowerd extract --dump schema.sql         -o schema.json
+flowerd check   <connection>                        # connection, role, TLS and catalog-access report
 flowerd build   --schema schema.json      -o dist/
-flowerd serve   --url postgres://...                # live mode dev server
+flowerd serve   <connection>                        # live mode dev server
 flowerd analyze --schema schema.json               # prints clusters, hubs, junctions, warnings
 ```
 
 Options shared by `extract`: `--include-schema`, `--exclude-schema`,
 `--audit-pattern` (repeatable), `--hub-threshold`.
+
+Connection flags (`extract`, `check`, `serve`): `--url` (any connection
+string form; default `DATABASE_URL`), `--host`, `--port` (`--db-port`
+for `serve`, whose `--port` is the HTTP port), `--dbname`, `--user`,
+`--sslmode`, `--sslrootcert`, `--connect-timeout`,
+`--statement-timeout`. The password comes only from `PGPASSWORD`,
+`~/.pgpass`, the connection string, `--password-prompt` (TTY, no echo)
+or `--password-stdin` (first line of stdin); there is no
+`--password <value>` flag, and passing one is an error that does not
+echo the value.
+
+`serve` resolves the connection and passes it to the server process
+through its environment only: every field except the password as JSON
+in `NUXT_DATABASE_CONNECTION`, the password in `PGPASSWORD`; connection
+URLs are not passed on. The live API route resolves it with the same
+`resolveConnection`.
+
+`check` connects as `extract` does and prints the server version,
+database, current user, superuser and write privileges (warning: "this
+role can modify data; flowerd only reads, but a read-only role is
+recommended"; schemas where PUBLIC holds CREATE are named with the
+REVOKE that removes it), whether the session and the role default are
+read-only, whether the server is a replica, the TLS protocol and whether
+the certificate and host name were verified, the session limits, and
+which catalog reads are denied. Exit 0 on success; never prints the
+password.
 
 ## 14. Toolchain and conventions
 

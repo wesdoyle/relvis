@@ -22,13 +22,22 @@ pnpm install
 ## CLI
 
 ```
-flowerd extract (--url postgres://... | --dump schema.sql) [-o schema.json]
+flowerd extract (<connection> | --dump schema.sql) [-o schema.json]
                 [--include-schema s]... [--exclude-schema s]... [--audit-pattern regex]...
                 [--hub-threshold 8] [--name db]
+flowerd check   <connection>
 flowerd build   --schema schema.json [-o dist]
-flowerd serve   [--url postgres://...] [--port 3000] [--prod]
+flowerd serve   <connection> [--port 3000] [--prod]
 flowerd analyze --schema schema.json
+
+<connection>:   [--url postgres://... | jdbc:postgresql://... | "host=... dbname=..."]
+                [--host h] [--port 5432] [--dbname db] [--user u]
+                [--sslmode disable|prefer|require|verify-ca|verify-full] [--sslrootcert ca.pem]
+                [--connect-timeout 10] [--statement-timeout 60]
+                [--password-prompt | --password-stdin]
 ```
+
+`serve` uses `--port` for the HTTP port, so its database port flag is `--db-port`. There is no `--password` flag: see [Connecting to a hosted database](#connecting-to-a-hosted-database).
 
 From a checkout, run `flowerd` as `node packages/cli/bin/flowerd.mjs` from the repository root. `flowerd <command> --help` lists each command's options. Exit codes: 0 on success; 2 for invalid input (arguments, schema document, refused output directory) and extraction errors; 1 when the explorer build fails; 130 when interrupted with Ctrl-C.
 
@@ -41,7 +50,9 @@ node packages/cli/bin/flowerd.mjs extract --url postgres://... -o schema.json
 node packages/cli/bin/flowerd.mjs extract --dump packages/core/fixtures/pagila-schema.sql -o schema.json
 ```
 
-Commands are run from the repository root. Options: `--include-schema`, `--exclude-schema`, `--audit-pattern`, `--hub-threshold`, `--name`. Without `-o` the document is written to stdout. `DATABASE_URL` is used when `--url` is omitted. Errors exit with code 2.
+Commands are run from the repository root. Options: `--include-schema`, `--exclude-schema`, `--audit-pattern`, `--hub-threshold`, `--name`, plus the connection flags above. Without `-o` the document is written to stdout. `DATABASE_URL` is used when `--url` is omitted, and the standard `PG*` variables fill in anything not given (see below). Errors exit with code 2.
+
+Extraction runs only `SELECT`s against `pg_catalog`, inside one repeatable-read, read-only transaction. The document records the database name and server version, never the host, user or connection string.
 
 ## Analyze
 
@@ -70,11 +81,62 @@ Opening from disk (`file://`): browsers block `fetch()` and JavaScript modules o
 Run the explorer against a database:
 
 ```
-node packages/cli/bin/flowerd.mjs serve --url postgres://user:pass@host/db --port 3000
+node packages/cli/bin/flowerd.mjs serve --host localhost --dbname app --port 3000
 DATABASE_URL=postgres://... node packages/cli/bin/flowerd.mjs serve --prod
 ```
 
-`serve` runs `nuxt dev`; `--prod` builds the explorer once and runs the production server (`.output/server/index.mjs`). The explorer reads the schema from `GET /api/schema`. The connection URL is passed to the server process through its environment (`NUXT_DATABASE_URL`), never on a command line; prefer `DATABASE_URL` over `--url` so the password does not appear in your own shell's process listing either. The server binds to `localhost` unless `HOST` is set. Ctrl-C stops the server (exit code 130); during the `--prod` build it stops the build and prints `interrupted`.
+`serve` runs `nuxt dev`; `--prod` builds the explorer once and runs the production server (`.output/server/index.mjs`). The explorer reads the schema from `GET /api/schema`. `serve` resolves the connection itself (reading `.pgpass` or prompting if asked) and hands it to the server process through its environment only: every setting except the password as JSON in `NUXT_DATABASE_CONNECTION`, and the password in `PGPASSWORD`. Nothing goes on a child's command line, and `DATABASE_URL` is not passed on. Prefer `DATABASE_URL`, `PGPASSWORD` or `.pgpass` over a password inside `--url`, so it does not appear in your own shell's process listing either. The server binds to `localhost` unless `HOST` is set. Ctrl-C stops the server (exit code 130); during the `--prod` build it stops the build and prints `interrupted`.
+
+## Connecting to a hosted database
+
+flowerd only reads, but a production database deserves a dedicated read-only role and a verified TLS connection. Example for AWS RDS or Aurora:
+
+1. Create the role (as an admin user):
+
+   ```sql
+   CREATE ROLE flowerd_ro LOGIN PASSWORD '...';
+   ALTER ROLE flowerd_ro SET default_transaction_read_only = on;
+   GRANT CONNECT ON DATABASE app TO flowerd_ro;
+   GRANT USAGE ON SCHEMA public TO flowerd_ro;
+   GRANT SELECT ON ALL TABLES IN SCHEMA public TO flowerd_ro;  -- optional, see below
+   -- PostgreSQL 14 and older let every role create objects in schema public:
+   REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+   ```
+
+   flowerd reads only the system catalogs (`pg_class`, `pg_attribute`, `pg_constraint`, …), which any role that can connect may read, so table `SELECT` is not needed for the diagram itself. Granting it is optional; statistics features may need it in future. Table sizes use `pg_total_relation_size`, which PUBLIC may execute by default.
+
+2. Download the CA bundle: `curl -o ~/global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`.
+
+3. Store the password in `~/.pgpass` (mode `0600`; flowerd, like libpq, ignores the file if group or others can read it):
+
+   ```
+   mydb.abc123.us-east-1.rds.amazonaws.com:5432:app:flowerd_ro:the-password
+   ```
+
+4. Check the connection, then extract:
+
+   ```
+   flowerd check   --host mydb.abc123.us-east-1.rds.amazonaws.com --dbname app --user flowerd_ro \
+                   --sslrootcert ~/global-bundle.pem --sslmode verify-full
+   flowerd extract --host mydb.abc123.us-east-1.rds.amazonaws.com --dbname app --user flowerd_ro \
+                   --sslrootcert ~/global-bundle.pem --sslmode verify-full -o schema.json
+   ```
+
+   Connect with the RDS endpoint host name: `verify-full` checks that the certificate names the host, so an IP address or a DNS alias fails (use `--sslmode verify-ca` for those, which checks the CA chain only).
+
+`flowerd check` connects exactly as `extract` does and prints the server version, database, current user, whether the role is a superuser or holds any write privilege (with a warning if so), whether the session and the role default are read-only, whether the server is a replica, the TLS protocol and whether the certificate (and host name) was verified, the session limits, and which catalog reads the role is denied. It exits 0 when the connection works and never prints the password.
+
+**Connection settings.** Each setting comes from the flag, else the connection string (`--url` or `DATABASE_URL`), else the libpq variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT`, `PGCONNECT_TIMEOUT`, `PGAPPNAME`, else the default. Connection strings may be `postgres://` / `postgresql://` URLs (with `sslmode`, `sslrootcert`, `connect_timeout`, `application_name`, `host`, `dbname`, `user`, `password` query parameters), JDBC URLs (`jdbc:postgresql://host:port/db?user=…&ssl=true&sslmode=…`; `ssl=true` means `require`), or libpq keyword strings (`host=… port=… dbname='my db' sslmode=verify-full`). Unsupported parameters are ignored with a notice that names them.
+
+**Password.** From `PGPASSWORD`, `~/.pgpass` (or `PGPASSFILE`, matched by host, port, database and user as libpq does), the connection string, `--password-prompt` (asks on the terminal without echo) or `--password-stdin` (reads the first line of stdin, for example `pass show db/ro | flowerd extract … --password-stdin`). The password is never printed, logged, or written into documents or error messages.
+
+**TLS.** `--sslmode` defaults to `prefer` for `localhost`, `127.0.0.1`, `::1` and Unix sockets; for any other host to `verify-full` when `--sslrootcert` is given, otherwise to `require` (encrypted but unverified), with a notice recommending `--sslrootcert` and `--sslmode verify-full`. `verify-ca` and `verify-full` without `--sslrootcert` verify against Node's default trust store; `--sslrootcert system` does the same explicitly. A missing or unreadable CA file is an error before connecting.
+
+**Session limits.** Every query runs inside a read-only transaction with `statement_timeout` (`--statement-timeout`, default 60 s), `lock_timeout = 5s` and `idle_in_transaction_session_timeout = 60s`, on one connection named `flowerd` in `pg_stat_activity`. `--connect-timeout` (default 10 s) bounds the connection attempt. flowerd does not wait on tables that another session holds or awaits an `ACCESS EXCLUSIVE` lock on (a migration, `VACUUM FULL`): their column defaults, constraint definitions, indexes, partition bounds and sizes are skipped, with a warning.
+
+**Limited roles.** Tables and columns are required. If the role cannot read anything else (constraints, indexes, types, sequences, inheritance, view dependencies, sizes), extraction continues without it and records a `catalog_query_denied` warning naming what is missing; `flowerd analyze` and the explorer's report list the warnings.
+
+**Errors** carry a hint for the common causes: failed authentication, `no pg_hba.conf entry` (the server requires SSL or your IP isn't allowed), an unverifiable certificate (check `--sslrootcert`), a certificate that does not name the host, timeouts (network, VPN, security group), a missing `CONNECT` privilege, and lock or statement timeouts.
 
 ## Fixtures
 
