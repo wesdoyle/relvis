@@ -18,6 +18,15 @@ const BASE_OPTIONS: Record<string, string> = {
 // Only crossing minimisation reads the previous positions: it keeps the vertical order of tables that were already
 // on screen. Cycle breaking and layering stay at their defaults so referenced tables always sit left of referencing ones.
 const INTERACTIVE: Record<string, string> = { 'elk.layered.crossingMinimization.strategy': 'INTERACTIVE' };
+/**
+ * Scenes with more than WIDE_SCENE tables (typically a hub with dozens of referencing tables) would put most of them in
+ * one very tall layer. Coffman-Graham layering caps each layer at LAYER_BOUND tables, so the referencing tables spread
+ * over several columns, still to the right of what they reference. (ELK's graph wrapping does not help here: it cuts
+ * between layers, and such a scene has only two or three.) Measured on synthetic-500 `core.tenants` at depth 1:
+ * 1479×10901 becomes about 2400×4500, with no backwards edges.
+ */
+export const WIDE_SCENE = 20, LAYER_BOUND = 8;
+const BOUNDED_LAYERS: Record<string, string> = { 'elk.layered.layering.strategy': 'COFFMAN_GRAHAM', 'elk.layered.layering.coffmanGraham.layerBound': String(LAYER_BOUND) };
 const LAYER_GAP = Number(BASE_OPTIONS['elk.layered.spacing.nodeNodeBetweenLayers']);
 
 export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { folded: Set<string>; previous?: Map<string, { x: number; y: number }>; includeViews?: boolean }): { graph: ElkNode; meta: FocusMeta } {
@@ -83,7 +92,7 @@ export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { f
     }
   }
   if (opts.previous?.size) seedNewNodes(children, edges);
-  const layoutOptions = { ...BASE_OPTIONS, ...(opts.previous?.size ? INTERACTIVE : {}) };
+  const layoutOptions = { ...BASE_OPTIONS, ...(present.size > WIDE_SCENE ? BOUNDED_LAYERS : {}), ...(opts.previous?.size ? INTERACTIVE : {}) };
   return { graph: { id: 'root', layoutOptions, children, edges }, meta };
 }
 

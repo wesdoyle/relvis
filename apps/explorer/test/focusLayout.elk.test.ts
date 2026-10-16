@@ -39,4 +39,16 @@ describe('focus layout with real ELK', () => {
     console.log('seeded d1->d2 backwards FK edges', JSON.stringify(counts));
     for (const c of Object.values(counts)) { expect(c.total).toBeGreaterThan(0); expect(c.backwards).toBe(0); }
   }, 120_000);
+  it.runIf(process.env.FLOWERD_ELK_TESTS === '1')('a hub scene over WIDE_SCENE tables spreads over several columns, parents still left of children', async () => {
+    const syn = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
+    const nb = neighborhood(syn, 'core.tenants', { ...base, depth: 1 });
+    const { graph, meta } = buildFocusGraph(syn, nb, { folded: new Set(nb.tables) });
+    const s = applyFocusLayout(await new ELK().layout(graph), meta);
+    const pos = new Map(s.nodes.map((n) => [n.id, n]));
+    let backwards = 0;
+    for (const e of s.edges) { if (e.meta.kind !== 'fk' || e.meta.selfLoop) continue; const p = pos.get(e.meta.to)!, c = pos.get(e.meta.from)!; if (p.x + p.width > c.x) backwards++; }
+    console.log('hub core.tenants d1 bounds', Math.round(s.bounds.width), 'x', Math.round(s.bounds.height));
+    expect(backwards).toBe(0);
+    expect(s.bounds.height / s.bounds.width).toBeLessThan(3); // was about 7.4 with one tall layer
+  }, 120_000);
 });

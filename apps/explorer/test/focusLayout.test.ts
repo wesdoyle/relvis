@@ -200,3 +200,20 @@ describe('applyFocusLayout', () => {
     expect(port.y).toBe(HEADER_H / 2);
   });
 });
+
+describe('wide scenes', () => {
+  it('bound the layer size with Coffman-Graham layering above WIDE_SCENE tables only', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { parseDocument, neighborhood } = await import('@flowerd/core/browser');
+    const { buildFocusGraph, WIDE_SCENE, LAYER_BOUND } = await import('../app/utils/focusLayout');
+    const syn = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
+    const o = { depth: 1 as const, cap: 40, hidden: new Set<string>(), includeAudit: true, collapseJunctions: false, includeViews: false };
+    const hub = neighborhood(syn, 'core.tenants', o);
+    expect(hub.tables.length).toBeGreaterThan(WIDE_SCENE);
+    const wide = buildFocusGraph(syn, hub, { folded: new Set(hub.tables) }).graph.layoutOptions!;
+    expect(wide['elk.layered.layering.strategy']).toBe('COFFMAN_GRAHAM');
+    expect(wide['elk.layered.layering.coffmanGraham.layerBound']).toBe(String(LAYER_BOUND));
+    const small = neighborhood(syn, 'core.tenants', { ...o, cap: WIDE_SCENE });
+    expect(buildFocusGraph(syn, small, { folded: new Set(small.tables) }).graph.layoutOptions!['elk.layered.layering.strategy']).toBeUndefined();
+  });
+});
