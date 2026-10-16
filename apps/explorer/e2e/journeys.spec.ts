@@ -104,6 +104,8 @@ test('synthetic map draws every cluster; a hub focus shows hub badges', async ({
   await expect(table(page, 'core.tenants')).toBeVisible();
   // The focus hub carries its truncation label; other hubs in view carry a badge of their undrawn references.
   await expect(table(page, 'core.tenants').locator('[data-truncated]')).toContainText(/^\+\d+ more$/);
+  // The view opens at a readable scale on the focus; fit it so every badge is on the canvas rather than under a panel.
+  await fitScene(page);
   const badge = page.locator('.stage [data-table] [data-hub]').first();
   await expect(badge).toBeVisible();
   const hub = await badge.locator('xpath=ancestor::*[@data-table][1]').getAttribute('data-table');
