@@ -50,4 +50,11 @@ describe('viewState', () => {
     for (const q of [{ view: 'focus', t: 'app.users' }, { sel: 'app.users' }, { c: 'app' }, { audit: '0' }]) expect(shouldOfferResume(q, '/?view=focus&t=app.teams', '/?x')).toBe(false);
     expect(shouldOfferResume({ utm_source: 'x' }, '/?sel=app.users', '/?utm_source=x')).toBe(true);
   });
+  it('lens defaults to structure and round-trips cleanup', () => {
+    expect(parseViewState({}, known).state.lens).toBe('structure');
+    const q = serializeViewState({ ...DEFAULT_VIEW, lens: 'cleanup' });
+    expect(q).toEqual({ lens: 'cleanup' });
+    expect(parseViewState(q, known).state.lens).toBe('cleanup');
+    expect(parseViewState({ lens: 'bogus' }, known).state.lens).toBe('structure');
+  });
 });

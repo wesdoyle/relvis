@@ -1,5 +1,5 @@
-export interface ViewState { view: 'map' | 'focus'; t: string | null; d: 1 | 2 | 3; sel: string | null; c: string | null; path: [string, string] | null; pi: number; audit: boolean; junction: boolean; views: boolean; q: string | null }
-export const DEFAULT_VIEW: ViewState = { view: 'map', t: null, d: 1, sel: null, c: null, path: null, pi: 0, audit: true, junction: false, views: false, q: null };
+export interface ViewState { view: 'map' | 'focus'; t: string | null; d: 1 | 2 | 3; sel: string | null; c: string | null; path: [string, string] | null; pi: number; audit: boolean; junction: boolean; views: boolean; q: string | null; lens: 'structure' | 'cleanup' }
+export const DEFAULT_VIEW: ViewState = { view: 'map', t: null, d: 1, sel: null, c: null, path: null, pi: 0, audit: true, junction: false, views: false, q: null, lens: 'structure' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length ? v : Array.isArray(v) && typeof v[0] === 'string' && v[0].length ? v[0] : null);
 const bool = (v: unknown, dflt: boolean): boolean => { const s = str(v); return s === null ? dflt : s !== '0'; };
@@ -18,6 +18,7 @@ export function parseViewState(query: Record<string, unknown>, known: { tables: 
   const pi = Number(str(query['pi']) ?? 0); s.pi = Number.isFinite(pi) && pi >= 0 ? Math.floor(pi) : 0;
   s.audit = bool(query['audit'], true); s.junction = bool(query['junction'], false); s.views = str(query['views']) === '1';
   s.q = str(query['q']);
+  s.lens = str(query['lens']) === 'cleanup' ? 'cleanup' : 'structure';
   return { state: s, notices };
 }
 
@@ -34,11 +35,12 @@ export function serializeViewState(s: ViewState): Record<string, string> {
   if (s.junction) q['junction'] = '1';
   if (s.views) q['views'] = '1';
   if (s.q) q['q'] = s.q;
+  if (s.lens !== 'structure') q['lens'] = s.lens;
   return q;
 }
 
 /** Query parameters that carry view state (spec 9.3). */
-export const VIEW_KEYS = ['view', 't', 'd', 'sel', 'c', 'path', 'pi', 'audit', 'junction', 'views', 'q'] as const;
+export const VIEW_KEYS = ['view', 't', 'd', 'sel', 'c', 'path', 'pi', 'audit', 'junction', 'views', 'q', 'lens'] as const;
 /**
  * Whether to offer "resume where you left off": only when the page was opened without any view state (a deep link
  * already says where to be), and the last recorded view differs from the current one.

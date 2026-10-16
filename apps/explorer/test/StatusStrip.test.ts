@@ -15,4 +15,10 @@ describe('StatusStrip', () => {
   it('shows no counts while the view is laid out', () => {
     expect(mount(StatusStrip, { props: { counts: null, chips: [] } }).text()).not.toContain('shown');
   });
+  it('renders the coverage line only when given one', () => {
+    const text = 'Usage counters cover 212 days (since 2026-03-18) · read from primary · PostgreSQL 16';
+    const on = mount(StatusStrip, { props: { counts: null, chips: [], coverage: text } });
+    expect(on.get('[data-coverage]').text()).toBe(text);
+    expect(mount(StatusStrip, { props: { counts: null, chips: [], coverage: null } }).find('[data-coverage]').exists()).toBe(false);
+  });
 });

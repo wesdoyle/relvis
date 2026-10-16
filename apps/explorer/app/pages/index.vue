@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { coverageLine } from '@flowerd/core/browser';
 import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
 import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
@@ -194,7 +195,7 @@ const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden,
     <ErrorPanel v-if="error" class="solo" :error="error" @retry="reload" />
     <p v-else-if="loading || !doc" class="loading solo">Loading schema…</p>
     <template v-else>
-      <TopBar :doc="doc" :mode="mode" :theme="theme" @open-palette="openPalette" @toggle-theme="toggleTheme" @open-report="openReport" @refresh="refresh" />
+      <TopBar :doc="doc" :mode="mode" :theme="theme" :lens="state.lens" :has-findings="doc.analysis.findings.length > 0" @lens="(l) => update({ lens: l })" @open-palette="openPalette" @toggle-theme="toggleTheme" @open-report="openReport" @refresh="refresh" />
       <Panel :open="leftOpen" side="left" title="Tables" @update:open="(v: boolean) => personal.setPanel('left', v)">
         <Rail :doc="doc" :selected="state.sel" :focused="state.view === 'focus' ? state.t : null" :collapsed="railCollapsed" :cluster-names="clusterNames"
               @select="selectFromRail" @focus="focus" @frame-cluster="frameCluster" @toggle="personal.toggleRailCluster" @rename="renameCluster" />
@@ -220,7 +221,7 @@ const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden,
       </Panel>
       <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
       <ReportPanel :doc="doc" :open="reportOpen" @close="reportOpen = false" @select="reportSelect" />
-      <StatusStrip :counts="counts" :chips="chips" @remove-chip="removeChip" />
+      <StatusStrip :counts="counts" :chips="chips" :coverage="state.lens === 'cleanup' ? coverageLine(doc) : null" @remove-chip="removeChip" />
     </template>
   </main>
 </template>

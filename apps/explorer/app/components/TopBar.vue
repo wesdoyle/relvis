@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { SchemaDocument } from '@flowerd/core/browser';
-const props = withDefaults(defineProps<{ doc: SchemaDocument; mode: 'static' | 'live'; theme?: 'system' | 'light' | 'dark' }>(), { theme: 'system' });
+const props = withDefaults(defineProps<{ doc: SchemaDocument; mode: 'static' | 'live'; theme?: 'system' | 'light' | 'dark'; lens: 'structure' | 'cleanup'; hasFindings: boolean }>(), { theme: 'system' });
 const next = computed(() => (props.theme === 'system' ? 'dark' : props.theme === 'dark' ? 'light' : 'system'));
-defineEmits<{ openPalette: []; toggleTheme: []; openReport: []; refresh: [] }>();
+defineEmits<{ openPalette: []; toggleTheme: []; openReport: []; refresh: []; lens: [lens: 'structure' | 'cleanup'] }>();
 const extracted = computed(() => {
   const at = Date.parse(props.doc.catalog.database.extractedAt);
   if (Number.isNaN(at)) return 'extraction time unknown';
@@ -21,6 +21,7 @@ const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
     <span class="db">{{ doc.catalog.database.name }}</span>
     <span class="badge" :class="mode">{{ mode }}</span>
     <span class="muted">{{ extracted }}</span>
+    <LensSwitcher class="lens-switch" :lens="lens" :has-findings="hasFindings" @change="(l) => $emit('lens', l)" />
     <button class="search" @click="$emit('openPalette')"><span>Search tables, columns, comments…</span><kbd>{{ shortcut }}</kbd></button>
     <button v-if="warnings" class="icon warn" :title="`${warnings} extraction warnings`" @click="$emit('openReport')">⚠ {{ warnings }}</button>
     <button v-if="mode === 'live'" class="icon" title="Re-read the database" aria-label="Refresh" @click="$emit('refresh')">↻</button>
@@ -33,7 +34,8 @@ const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
 .db { font-family: var(--font-mono); font-size: 13px; }
 .muted { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .badge { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); }
-.search { margin-left: auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(24rem, 40vw); text-align: left; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text-muted); cursor: pointer; font: inherit; }
+.lens-switch { margin-left: auto; }
+.search { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(24rem, 40vw); text-align: left; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text-muted); cursor: pointer; font: inherit; }
 .search span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 kbd { font: 11px var(--font-ui); flex: none; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 .icon { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
