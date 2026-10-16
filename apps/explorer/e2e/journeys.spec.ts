@@ -203,3 +203,19 @@ test('a different database on the same origin is not offered an import of the fi
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k)).length)).toBe(2);
   await expect(page.locator('[data-notice="import"]')).toHaveCount(0);
 });
+
+test('back after a palette pick returns to the view before the search, without the query or the palette', async ({ page }) => {
+  await open(page, 'pagila');
+  await search(page, 'film');
+  await expect(page).toHaveURL(/[?&]q=film(&|$)/);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/[?&]view=focus&t=public\.film(&|$)/);
+  await settled(page);
+  await page.goBack();
+  await expect(page.locator('.map')).toBeVisible();
+  expect(query(page).get('q')).toBeNull();
+  await expect(paletteInput(page)).toHaveCount(0);
+  await page.reload();
+  await settled(page);
+  await expect(paletteInput(page)).toHaveCount(0);
+});

@@ -60,13 +60,12 @@ function closePalette() { if (!paletteOpen.value) return; paletteOpen.value = fa
 function onPaletteQuery(q: string) { update({ q: q || null }, { replace: true }); }
 function pickHit(hit: SearchHit, mods: { shift: boolean }) {
   paletteOpen.value = false;
+  // Typing replaced the current entry with one carrying `q`; take it out of that entry before the pick pushes a new one,
+  // or back would return to it and reopen the palette.
+  if (state.value.q !== null) update({ q: null }, { replace: true });
   const table = hit.kind === 'type' ? null : (hit.table ?? hit.id);
   if (pendingPathStart.value && table && completePath(table)) return;
-  if (mods.shift) {
-    pendingPathStart.value = table;
-    update({ q: null }, { replace: true });
-    return;
-  }
+  if (mods.shift) { pendingPathStart.value = table; return; }
   if (hit.kind === 'table') update({ view: 'focus', t: hit.id, sel: hit.id, c: null, q: null });
   else if (hit.kind === 'column') update({ view: 'focus', t: hit.table ?? null, sel: hit.id, c: null, q: null });
   else update({ sel: hit.id, q: null });
