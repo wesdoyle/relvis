@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, readableFitRect, K_OPEN } from '../app/utils/viewport';
+import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, readableFitRect, openingRect, K_OPEN, K_NEIGHBOURS } from '../app/utils/viewport';
 
 describe('viewport', () => {
   it('zoomAt keeps the point under the cursor fixed', () => {
@@ -62,5 +62,26 @@ describe('readableFitRect', () => {
     const r = readableFitRect(b, { x: 0, y: 0, width: 200, height: 200 }, view.w, view.h, K_OPEN);
     expect(r).toEqual(b);
     expect(fitBounds(r, view.w, view.h).k).toBe(1);
+  });
+});
+
+describe('openingRect', () => {
+  const view = { w: 1180, h: 820 };
+  const b = { x: 0, y: 0, width: 4000, height: 3000 };
+  const focus = { x: 1800, y: 1400, width: 240, height: 300 };
+  it('opens on the focus and its direct neighbours when they fit at 60% or larger', () => {
+    const nbs = [{ x: 1400, y: 1300, width: 240, height: 200 }, { x: 2200, y: 1500, width: 240, height: 300 }];
+    const r = openingRect(b, focus, nbs, view.w, view.h);
+    expect(r).toEqual({ x: 1400, y: 1300, width: 1040, height: 500 });
+    expect(fitBounds(r, view.w, view.h).k).toBeGreaterThanOrEqual(K_NEIGHBOURS);
+  });
+  it('caps at 100% when the neighbourhood is small', () => {
+    expect(fitBounds(openingRect(b, focus, [], view.w, view.h), view.w, view.h).k).toBe(1);
+  });
+  it('falls back to an 85% window on the focus, clamped to the scene, when the neighbours are too spread out', () => {
+    const nbs = [{ x: 0, y: 0, width: 240, height: 200 }, { x: 3700, y: 2700, width: 240, height: 300 }];
+    const r = openingRect(b, focus, nbs, view.w, view.h);
+    expect(fitBounds(r, view.w, view.h).k).toBeCloseTo(K_OPEN, 4);
+    expect(r.x).toBeLessThanOrEqual(focus.x); expect(r.x + r.width).toBeGreaterThanOrEqual(focus.x + focus.width);
   });
 });

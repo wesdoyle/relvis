@@ -2,7 +2,7 @@
 import type { SchemaDocument } from '@flowerd/core/browser';
 import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
-import { readableFitRect, K_OPEN, type Rect } from '~/utils/viewport';
+import { openingRect, type Rect } from '~/utils/viewport';
 import type { NavScene, NavigableViewExpose } from '~/utils/spatialNav';
 import { resolveSelection } from '~/utils/selection';
 import { edgeTooltip } from '~/utils/edgeTooltip';
@@ -17,12 +17,16 @@ const noPins = new Set<string>();
 const { state, update, focus } = useViewState();
 const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded'), pinned: computed(() => props.pinned ?? noPins) });
 const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; size: { w: number; h: number }; visibleRect: Rect } | null>(null);
-// A new scene opens on the focus table at the opening scale (or the whole scene, when it fits at that scale); F and a
-// background double-click fit the whole scene.
+// A new scene opens on the focus table and its direct neighbours, or on the focus table alone at a readable scale when
+// they do not fit (see openingRect); F and a background double-click fit the whole scene.
 function showScene(s: FocusScene) {
   const c = canvas.value; if (!c) return;
-  const focusNode = s.nodes.find((n) => n.id === state.value.t);
-  c.fit(focusNode && c.size.w > 1 ? readableFitRect(s.bounds, focusNode, c.size.w, c.size.h, K_OPEN) : s.bounds);
+  const t = state.value.t;
+  const focusNode = s.nodes.find((n) => n.id === t);
+  if (!focusNode || c.size.w <= 1) { c.fit(s.bounds); return; }
+  const ids = new Set<string>();
+  for (const e of s.edges) { if (e.meta.from === t) ids.add(e.meta.to); else if (e.meta.to === t) ids.add(e.meta.from); }
+  c.fit(openingRect(s.bounds, focusNode, s.nodes.filter((n) => ids.has(n.id)), c.size.w, c.size.h));
 }
 // Re-fit only when the focus table or depth changed; fold, hide, audit and junction re-layouts keep the reader's transform.
 let fittedFor = '';

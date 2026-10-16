@@ -68,7 +68,6 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
 
 test('a hidden table stays hidden across a reload', async ({ page }) => {
   await open(page, 'pagila', `?view=focus&t=${FILM}`);
-  await fitScene(page);
   await expect(table(page, 'public.language')).toBeVisible();
   await selectTable(page, 'public.language');
   await page.getByRole('button', { name: 'Hide', exact: true }).click();
@@ -104,7 +103,7 @@ test('synthetic map draws every cluster; a hub focus shows hub badges', async ({
   await expect(table(page, 'core.tenants')).toBeVisible();
   // The focus hub carries its truncation label; other hubs in view carry a badge of their undrawn references.
   await expect(table(page, 'core.tenants').locator('[data-truncated]')).toContainText(/^\+\d+ more$/);
-  // The view opens at a readable scale on the focus; fit it so every badge is on the canvas rather than under a panel.
+  // A hub's neighbours do not fit at 60%, so the view opens on the hub alone; fit it so every badge is on the canvas.
   await fitScene(page);
   const badge = page.locator('.stage [data-table] [data-hub]').first();
   await expect(badge).toBeVisible();
@@ -200,7 +199,6 @@ test('an ignored resume offer does not keep the old view: the view navigated to 
 
 test('a different database on the same origin is not offered an import of the first one\'s notes', async ({ page }) => {
   await open(page, 'pagila', `?view=focus&t=${FILM}`);
-  await fitScene(page);
   await selectTable(page, 'public.language');
   await page.getByRole('button', { name: 'Hide', exact: true }).click();
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k)).length)).toBe(1);
