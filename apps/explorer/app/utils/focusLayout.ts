@@ -1,6 +1,8 @@
 import type { Column, Neighborhood, Relationship, SchemaDocument } from '@flowerd/core/browser';
 import type { ElkNode, ElkExtendedEdge, ElkPort } from './layoutTypes';
-import { tableSize, rowCenterY, STUB, ROW_H } from './geometry';
+import { tableSize, rowCenterY, STUB, HEADER_H } from './geometry';
+
+export const BOUNDS_MARGIN = 24;
 
 export interface EdgeMeta { kind: 'fk' | 'junction' | 'view' | 'partition' | 'inherit'; from: string; to: string; fromColumn?: string; toColumn?: string; rel?: Relationship; selfLoop: boolean; junction?: string }
 export interface TableMeta { width: number; height: number; shownColumns: Column[]; foldedCount: number; rowIndex: Map<string, number> }
@@ -37,8 +39,7 @@ export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { f
   // Port on a column row; folded columns anchor on the fold row (last row); missing columns anchor on the header.
   const portFor = (table: string, column: string | undefined, side: 'in' | 'out'): string => {
     const tm = meta.tables.get(table)!; const list = ports.get(table)!;
-    const idx = column !== undefined ? tm.rowIndex.get(column) : undefined;
-    const y = idx !== undefined ? rowCenterY(idx) : tm.foldedCount && column !== undefined ? rowCenterY(tm.shownColumns.length) : 17;
+    const y = anchorY(tm, column);
     const id = `${table}|${column ?? '_'}|${side}`;
     if (!list.some((p) => p.id === id)) list.push({ id, x: side === 'in' ? 0 : tm.width, y, width: 0, height: 0 });
     return id;
@@ -96,19 +97,29 @@ export function applyFocusLayout(result: ElkNode, meta: FocusMeta): FocusScene {
   for (const [id, em] of meta.edges) {
     if (!em.selfLoop) continue;
     const n = byId.get(em.from); const tm = meta.tables.get(em.from); if (!n || !tm) continue;
-    const yFrom = n.y + (rowCenterYFor(tm, em.fromColumn)); const yTo = n.y + rowCenterYFor(tm, em.toColumn);
+    const yFrom = n.y + anchorY(tm, em.fromColumn); const yTo = n.y + anchorY(tm, em.toColumn);
     const x = n.x + n.width;
     edges.push({ id, points: [{ x, y: yTo }, { x: x + STUB + 12, y: yTo }, { x: x + STUB + 12, y: yFrom }, { x, y: yFrom }], meta: em });
   }
-  const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
-  const x = Math.min(0, ...xs), y = Math.min(0, ...ys);
-  const bounds = { x, y, width: Math.max(1, ...nodes.map((n) => n.x + n.width)) - x, height: Math.max(1, ...nodes.map((n) => n.y + n.height)) - y };
-  return { nodes, edges, bounds };
+  return { nodes, edges, bounds: sceneBounds(nodes, edges) };
 }
 
-function rowCenterYFor(tm: TableMeta, column: string | undefined): number {
+/** Box covering every node and every edge point, plus a margin; no forced origin. */
+function sceneBounds(nodes: FocusScene['nodes'], edges: FocusScene['edges']): FocusScene['bounds'] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x: number, y: number) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (const n of nodes) { add(n.x, n.y); add(n.x + n.width, n.y + n.height); }
+  for (const e of edges) for (const p of e.points) add(p.x, p.y);
+  if (x0 === Infinity) return { x: 0, y: 0, width: 1, height: 1 };
+  return { x: x0 - BOUNDS_MARGIN, y: y0 - BOUNDS_MARGIN, width: x1 - x0 + 2 * BOUNDS_MARGIN, height: y1 - y0 + 2 * BOUNDS_MARGIN };
+}
+
+/** Y offset (within a table box) where an edge for `column` attaches: its row, the fold row when folded, else the header centre. */
+export function anchorY(tm: TableMeta, column: string | undefined): number {
   const idx = column !== undefined ? tm.rowIndex.get(column) : undefined;
-  return idx !== undefined ? rowCenterY(idx) : tm.foldedCount && column !== undefined ? rowCenterY(tm.shownColumns.length) : ROW_H;
+  if (idx !== undefined) return rowCenterY(idx);
+  if (tm.foldedCount && column !== undefined) return rowCenterY(tm.shownColumns.length);
+  return HEADER_H / 2;
 }
 function straight(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) {
   return [{ x: a.x + a.width, y: a.y + a.height / 2 }, { x: b.x, y: b.y + b.height / 2 }];

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseDocument, neighborhood } from '@flowerd/core/browser';
-import { buildFocusGraph, applyFocusLayout } from '../app/utils/focusLayout';
+import { buildFocusGraph, applyFocusLayout, anchorY, type FocusMeta } from '../app/utils/focusLayout';
+import { HEADER_H, STUB } from '../app/utils/geometry';
 import { gridLayout } from '../app/utils/layoutClient';
 
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
@@ -76,5 +77,48 @@ describe('applyFocusLayout', () => {
     const loop = scene.edges.find((e) => e.id === 'app.projects.projects_parent_fk')!;
     expect(loop.points.length).toBeGreaterThanOrEqual(4);
     expect(scene.bounds.width).toBeGreaterThan(0);
+  });
+  it('bounds cover every node and edge point (including self-loops) with a 24px margin and no forced origin', () => {
+    const nb = neighborhood(doc, 'app.projects', nbOpts);
+    const { graph, meta } = buildFocusGraph(doc, nb, { folded: new Set() });
+    const laid = gridLayout(graph);
+    // Shift everything far from the origin; bounds must follow rather than include (0,0).
+    laid.children = laid.children!.map((c) => ({ ...c, x: (c.x ?? 0) + 1000, y: (c.y ?? 0) + 500 }));
+    const scene = applyFocusLayout(laid, meta);
+    const xs = [...scene.nodes.flatMap((n) => [n.x, n.x + n.width]), ...scene.edges.flatMap((e) => e.points.map((p) => p.x))];
+    const ys = [...scene.nodes.flatMap((n) => [n.y, n.y + n.height]), ...scene.edges.flatMap((e) => e.points.map((p) => p.y))];
+    const b = scene.bounds;
+    expect(b.x).toBe(Math.min(...xs) - 24); expect(b.y).toBe(Math.min(...ys) - 24);
+    expect(b.x + b.width).toBe(Math.max(...xs) + 24); expect(b.y + b.height).toBe(Math.max(...ys) + 24);
+    const loop = scene.edges.find((e) => e.id === 'app.projects.projects_parent_fk')!;
+    const n = scene.nodes.find((x) => x.id === 'app.projects')!;
+    expect(Math.max(...loop.points.map((p) => p.x))).toBeGreaterThan(n.x + n.width + STUB);
+  });
+  it('bounds include edge bend points outside every node', () => {
+    const meta: FocusMeta = { tables: new Map(), edges: new Map([['e', { kind: 'fk', from: 'b', to: 'a', selfLoop: false }]]) };
+    const scene = applyFocusLayout({ id: 'root', children: [{ id: 'a', x: 0, y: 0, width: 100, height: 50 }, { id: 'b', x: 200, y: 0, width: 100, height: 50 }],
+      edges: [{ id: 'e', sources: [], targets: [], sections: [{ id: 's', startPoint: { x: 100, y: 25 }, bendPoints: [{ x: 150, y: -80 }], endPoint: { x: 200, y: 25 } }] }] }, meta);
+    expect(scene.bounds).toEqual({ x: -24, y: -104, width: 348, height: 178 });
+  });
+  it('a column that is not shown anchors at the header centre for both ports and self-loops', () => {
+    const nb = neighborhood(doc, 'app.projects', nbOpts);
+    const { meta } = buildFocusGraph(doc, nb, { folded: new Set() });
+    const tm = meta.tables.get('app.projects')!;
+    expect(anchorY(tm, undefined)).toBe(HEADER_H / 2);
+    expect(anchorY(tm, 'no_such_column')).toBe(HEADER_H / 2);
+    const d2 = structuredClone(doc);
+    d2.analysis.relationships.push({ id: 'ghost', from: 'app.projects', fromColumns: ['ghost_col'], to: 'app.projects', toColumns: ['ghost_pk'], fromCardinality: 'many', fromOptional: true, audit: false });
+    const nb2 = neighborhood(d2, 'app.projects', nbOpts);
+    const built = buildFocusGraph(d2, nb2, { folded: new Set() });
+    const scene = applyFocusLayout(gridLayout(built.graph), built.meta);
+    const n = scene.nodes.find((x) => x.id === 'app.projects')!;
+    const loop = scene.edges.find((e) => e.id === 'ghost')!;
+    expect(loop.points[0]!.y - n.y).toBe(HEADER_H / 2);
+    expect(loop.points.at(-1)!.y - n.y).toBe(HEADER_H / 2);
+    // ports: junction edges have no column, so they anchor on the header too
+    const nbj = neighborhood(doc, 'app.users', { ...nbOpts, collapseJunctions: true });
+    const gj = buildFocusGraph(doc, nbj, { folded: new Set() }).graph;
+    const port = gj.children!.flatMap((c) => c.ports ?? []).find((p) => p.id.includes('|_|'))!;
+    expect(port.y).toBe(HEADER_H / 2);
   });
 });
