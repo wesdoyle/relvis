@@ -76,6 +76,12 @@ function hubBadge(id: string): number | undefined {
   const rest = total - (drawnInbound.value.get(id) ?? 0);
   return rest > 0 ? rest : undefined;
 }
+/** FK edges select their relationship; junction, view, partition and inheritance edges select an involved table. */
+function onEdgeSelect(id: string) {
+  const e = scene.value?.edges.find((x) => x.id === id); if (!e) return;
+  if (e.meta.kind === 'fk') update({ sel: 'rel:' + id });
+  else update({ sel: e.meta.kind === 'junction' && e.meta.junction ? e.meta.junction : e.meta.from });
+}
 function onExpandHub(id: string) { update({ view: 'focus', t: id, d: 1, sel: id }); }
 const alone = computed(() => !!scene.value && scene.value.nodes.length === 1 && scene.value.edges.length === 0);
 </script>
@@ -85,7 +91,7 @@ const alone = computed(() => !!scene.value && scene.value.nodes.length === 1 && 
       <template #default="{ lod, isVisible }">
         <g v-if="scene && meta" class="focus-scene" :class="{ busy }" :data-busy="busy || undefined">
           <EdgePath v-for="e in scene.edges" :key="e.id" :edge="e" :lod="lod" :highlighted="highlight.edges.has(e.id)" :dimmed="anyHover && !highlight.edges.has(e.id)"
-                    @hover="hoverEdge" @select="update({ sel: $event })" />
+                    @hover="hoverEdge" @select="onEdgeSelect" />
           <template v-for="n in scene.nodes" :key="n.id">
             <TableBox v-if="isVisible(n) && tables.get(n.id) && meta.tables.get(n.id)" :table="tables.get(n.id)!" :columns="meta.tables.get(n.id)!.shownColumns" :folded-count="meta.tables.get(n.id)!.foldedCount"
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"

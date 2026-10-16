@@ -5,6 +5,12 @@ const { state, update, focus } = useViewState();
 // Placeholders until personal state moves to localStorage; replaced (not mutated) so watchers see changes.
 const hidden = ref(new Set<string>());
 const unfolded = ref(new Set<string>());
+const notes = ref<Record<string, string>>({});
+const pinned = ref(new Set<string>());
+function setNote(id: string, text: string) { const next = { ...notes.value }; if (text) next[id] = text; else delete next[id]; notes.value = next; }
+const flip = (s: Set<string>, id: string) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; };
+function toggleHidden(id: string) { hidden.value = flip(hidden.value, id); }
+function togglePinned(id: string) { pinned.value = flip(pinned.value, id); }
 function toggleFold(id: string) { const next = new Set(unfolded.value); if (next.has(id)) next.delete(id); else next.add(id); unfolded.value = next; }
 
 const leftOpen = ref(true);
@@ -95,7 +101,9 @@ function removeChip(key: string) {
         <FocusView v-else :doc="doc" :hidden="hidden" :unfolded="unfolded" @toggle-fold="toggleFold" />
       </section>
       <Panel v-model:open="rightOpen" side="right" title="Inspector">
-        <p class="placeholder">Select a table, column or relationship.</p>
+        <Inspector :doc="doc" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
+                   @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"
+                   @toggle-pinned="togglePinned" @start-path="(id) => (pendingPathStart = id)" />
       </Panel>
       <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
       <StatusStrip :shown="shownIds.size" :hidden="hidden.size" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
@@ -109,5 +117,4 @@ function removeChip(key: string) {
 .banner button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .solo { grid-row: 1 / 4; grid-column: 1 / 4; }
 .loading { padding: 16px; color: var(--text-muted); }
-.placeholder { margin: 0; padding: 12px; color: var(--text-muted); font-size: 13px; }
 </style>
