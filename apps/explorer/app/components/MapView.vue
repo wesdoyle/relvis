@@ -29,6 +29,7 @@ import { gridLayout } from '~/utils/layoutClient';
 import type { Rect } from '~/utils/viewport';
 import { clusterNavId, type NavNode, type NavScene, type NavigableViewExpose } from '~/utils/spatialNav';
 import { intersects } from '~/utils/viewport';
+import { mapCounts, type StatusCounts } from '~/utils/statusCounts';
 
 const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string> }>();
 const nameOf = (c: MapCluster) => clusterLabel(c, props.clusterNames);
@@ -142,7 +143,8 @@ const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= 
 // The minimap is only useful when part of the map is out of view.
 const showMinimap = computed(() => !!scene.value && scene.value.clusters.length > 0 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
 const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas.value?.centerOn(x, y, animate) ?? Promise.resolve();
-defineExpose({ navScene, fit: refit, centerOn, visibleRect } satisfies NavigableViewExpose);
+const counts = computed<StatusCounts | null>(() => (scene.value ? mapCounts(props.doc, hiddenSet.value, state.value.audit) : null));
+defineExpose({ navScene, fit: refit, centerOn, visibleRect, counts } satisfies NavigableViewExpose);
 /**
  * The whole map is one tab stop (Tab moves past it to the inspector; arrows move within it): the selected tile if it is
  * drawn, else the map item (header or tile) last focused, else the first cluster header in reading order. Only items in

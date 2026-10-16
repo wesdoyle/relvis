@@ -226,17 +226,8 @@ const noticeItems = computed<NoticeItem[]>(() => {
 });
 // Stored hidden ids can name tables this schema version no longer has; counts only include tables that exist.
 const hiddenKnown = computed(() => new Set([...hidden.value].filter((id) => knownTables.value.has(id))));
-const hiddenKnownShown = computed(() => (showHidden.value ? 0 : hiddenKnown.value.size));
-const shownIds = computed(() => {
-  const ids = new Set<string>();
-  for (const t of doc.value?.catalog.tables ?? []) {
-    if (effectiveHidden.value.has(t.id)) continue;
-    if (!state.value.views && (t.kind === 'view' || t.kind === 'materialized_view')) continue;
-    ids.add(t.id);
-  }
-  return ids;
-});
-const edgeCount = computed(() => (doc.value?.analysis.relationships ?? []).filter((r) => shownIds.value.has(r.from) && shownIds.value.has(r.to) && (state.value.audit || !r.audit)).length);
+// The strip reports what the view on screen draws (map tiles, or the focus scene); nothing while it is laid out.
+const counts = computed(() => activeView.value?.counts ?? null);
 const chips = computed(() => {
   const out: Array<{ key: string; label: string }> = [];
   if (!state.value.audit) out.push({ key: 'audit', label: 'audit edges hidden' });
@@ -286,7 +277,7 @@ function removeChip(key: string) {
       </Panel>
       <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
       <ReportPanel :doc="doc" :open="reportOpen" @close="reportOpen = false" @select="reportSelect" />
-      <StatusStrip :shown="shownIds.size" :hidden="hiddenKnownShown" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
+      <StatusStrip :counts="counts" :chips="chips" @remove-chip="removeChip" />
     </template>
   </main>
 </template>

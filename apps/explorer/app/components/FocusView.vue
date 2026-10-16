@@ -4,6 +4,7 @@ import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { readableFitRect, type Rect } from '~/utils/viewport';
 import type { NavScene, NavigableViewExpose } from '~/utils/spatialNav';
+import { focusCounts, hiddenNearby, type StatusCounts } from '~/utils/statusCounts';
 
 const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
 const emit = defineEmits<{ toggleFold: [id: string] }>();
@@ -32,7 +33,12 @@ const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= 
 const showMinimap = computed(() => !!scene.value && scene.value.nodes.length > 1 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
 const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas.value?.centerOn(x, y, animate) ?? Promise.resolve();
 const navScene = computed<NavScene | null>(() => (scene.value ? { nodes: scene.value.nodes, bounds: scene.value.bounds } : null));
-defineExpose({ navScene, fit: refit, centerOn, visibleRect } satisfies NavigableViewExpose);
+const hiddenHere = computed(() => {
+  const s = state.value; if (!s.t) return 0;
+  return hiddenNearby(props.doc, s.t, s.d, props.hidden, { includeAudit: s.audit, collapseJunctions: s.junction, includeViews: s.views });
+});
+const counts = computed<StatusCounts | null>(() => (scene.value ? focusCounts(scene.value, hiddenHere.value) : null));
+defineExpose({ navScene, fit: refit, centerOn, visibleRect, counts } satisfies NavigableViewExpose);
 // One tab stop among the tables: the selected table when it is drawn, else the focus table.
 const tabStop = computed(() => { const ids = new Set(scene.value?.nodes.map((n) => n.id) ?? []); return state.value.sel && ids.has(state.value.sel) ? state.value.sel : state.value.t; });
 

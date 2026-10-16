@@ -29,6 +29,14 @@ let w: VueWrapper | null = null;
 afterEach(() => { w?.unmount(); w = null; });
 
 describe('FocusView', () => {
+  it('exposes status counts for the drawn scene, with hidden neighbours counted', async () => {
+    w = mount(FocusView, { props: { doc, hidden: new Set(['app.teams']), unfolded: new Set<string>() }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    const vm = w.vm as unknown as { counts: { tables: number; edges: number; hidden: number }; navScene: { nodes: unknown[] } };
+    expect(vm.counts.tables).toBe(vm.navScene.nodes.length);
+    expect(vm.counts.edges).toBe(w.findAll('.edge.fk, .edge.junction').length);
+    expect(vm.counts.hidden).toBe(1);
+  });
   it('hovering a table highlights its edges and dims the tables and edges it does not touch', async () => {
     w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
     await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();

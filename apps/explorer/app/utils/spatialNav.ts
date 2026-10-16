@@ -1,5 +1,6 @@
 import type { Ref } from 'vue';
 import type { Rect } from './viewport';
+import type { StatusCounts } from './statusCounts';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 /**
@@ -22,8 +23,10 @@ export interface NavigableViewExpose {
   /** Pans so the world point is in the middle of the viewport; resolves when the pan has finished. */
   centerOn: (x: number, y: number, animate?: boolean) => Promise<void>;
   visibleRect: Readonly<Ref<Rect>>;
+  /** What the status strip reports for this view (null while it is laid out). */
+  counts: Readonly<Ref<StatusCounts | null>>;
 }
-export interface NavigableView { navScene: NavScene | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; visibleRect: Rect }
+export interface NavigableView { navScene: NavScene | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; visibleRect: Rect; counts: StatusCounts | null }
 
 /**
  * The node to move to from `currentId` in direction `dir`. Each candidate is measured at its point nearest the current

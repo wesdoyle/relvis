@@ -1,10 +1,13 @@
 <script setup lang="ts">
-defineProps<{ shown: number; hidden: number; edges: number; chips: Array<{ key: string; label: string }> }>();
+import type { StatusCounts } from '~/utils/statusCounts';
+defineProps<{ counts: StatusCounts | null; chips: Array<{ key: string; label: string }> }>();
 defineEmits<{ removeChip: [key: string] }>();
 </script>
 <template>
   <footer class="status" aria-live="polite">
-    <span>{{ shown }} {{ shown === 1 ? 'table' : 'tables' }} shown</span><span v-if="hidden">· {{ hidden }} hidden</span><span>· {{ edges }} {{ edges === 1 ? 'relationship' : 'relationships' }}</span>
+    <template v-if="counts">
+      <span>{{ counts.tables }} {{ counts.tables === 1 ? 'table' : 'tables' }} shown</span><span v-if="counts.hidden">· {{ counts.hidden }} hidden</span><span>· {{ counts.edges }} {{ counts.edges === 1 ? 'relationship' : 'relationships' }}</span>
+    </template>
     <span v-for="c in chips" :key="c.key" class="chip">{{ c.label }} <button :aria-label="`remove ${c.label}`" @click="$emit('removeChip', c.key)">×</button></span>
   </footer>
 </template>
