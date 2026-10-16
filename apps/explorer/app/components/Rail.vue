@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import type { SchemaDocument, Table } from '@flowerd/core/browser';
+import { clusterHue } from '~/utils/palette';
+const props = defineProps<{ doc: SchemaDocument; selected: string | null; focused: string | null; collapsed: Set<string> }>();
+defineEmits<{ select: [id: string]; focus: [id: string]; frameCluster: [id: string]; toggle: [id: string] }>();
+const GLYPH: Record<string, string> = { view: '◇', materialized_view: '◈', partitioned: '▤', partition: '▣', foreign: '⇄', table: '' };
+const tables = computed(() => new Map(props.doc.catalog.tables.map((t) => [t.id, t])));
+const partitionCount = computed(() => {
+  const m = new Map<string, number>();
+  for (const t of props.doc.catalog.tables) if (t.partitionOf && tables.value.has(t.partitionOf)) m.set(t.partitionOf, (m.get(t.partitionOf) ?? 0) + 1);
+  return m;
+});
+const clusterIds = computed(() => props.doc.analysis.clusters.map((c) => c.id));
+const multiSchema = computed(() => new Set(props.doc.analysis.clusters.map((c) => c.schema)).size > 1);
+const imp = (id: string) => props.doc.analysis.importance[id] ?? 0;
+// Partitions are folded into their parent's row; clusters with no rows are skipped.
+const groups = computed(() => props.doc.analysis.clusters.map((c) => {
+  const rows = c.tables.map((id) => tables.value.get(id)).filter((t): t is Table => !!t && !(t.partitionOf && tables.value.has(t.partitionOf)))
+    .sort((a, b) => imp(b.id) - imp(a.id) || a.id.localeCompare(b.id));
+  return { ...c, rows };
+}).filter((g) => g.rows.length > 0));
+</script>
+<template>
+  <nav class="rail" aria-label="Clusters and tables">
+    <section v-for="c in groups" :key="c.id" class="cluster">
+      <header>
+        <button class="chev" :aria-expanded="!collapsed.has(c.id)" :aria-label="`${collapsed.has(c.id) ? 'Expand' : 'Collapse'} ${c.name}`" @click="$emit('toggle', c.id)">{{ collapsed.has(c.id) ? '▸' : '▾' }}</button>
+        <span class="swatch" :style="{ background: clusterHue(c.id, clusterIds) }" />
+        <button class="name" :title="c.id" @click="$emit('frameCluster', c.id)"><span v-if="multiSchema" class="schema">{{ c.schema }} / </span>{{ c.name }}</button>
+        <span class="count">{{ c.rows.length }}</span>
+      </header>
+      <ul v-if="!collapsed.has(c.id)">
+        <li v-for="t in c.rows" :key="t.id" :data-table="t.id" :title="t.id" :class="{ selected: selected === t.id, focused: focused === t.id }" @click="$emit('select', t.id)" @dblclick="$emit('focus', t.id)">
+          <span class="kind">{{ GLYPH[t.kind] }}</span><span class="tname">{{ t.name }}</span><span v-if="partitionCount.get(t.id)" class="parts">▤ {{ partitionCount.get(t.id) }}</span>
+        </li>
+      </ul>
+    </section>
+  </nav>
+</template>
+<style scoped>
+.rail { overflow: auto; height: 100%; padding: 4px 0 8px; font-size: 13px; }
+header { display: flex; align-items: center; gap: 6px; padding: 5px 10px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.chev, .name { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
+.chev { width: 14px; color: var(--text-muted); font-size: 11px; }
+.name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schema { font-weight: 400; color: var(--text-muted); }
+.swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.count { margin-left: auto; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+ul { list-style: none; margin: 0; padding: 0 0 6px; }
+li { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px 2px 30px; cursor: pointer; white-space: nowrap; }
+li:hover { background: var(--accent-soft); }
+li.selected { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+li.focused .tname { font-weight: 600; color: var(--accent); }
+.kind { width: 12px; flex: none; color: var(--text-muted); text-align: center; }
+.tname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.parts { margin-left: auto; flex: none; color: var(--text-muted); font-size: 11px; }
+</style>

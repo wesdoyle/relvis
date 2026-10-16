@@ -1,0 +1,33 @@
+// @vitest-environment happy-dom
+import { describe, it, expect } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseDocument } from '@flowerd/core/browser';
+import Rail from '../app/components/Rail.vue';
+const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')));
+
+describe('Rail', () => {
+  it('lists clusters with counts and tables with kind glyphs', async () => {
+    const w = mount(Rail, { props: { doc, selected: null, focused: 'app.users', collapsed: new Set<string>() } });
+    expect(w.text()).toContain('app'); expect(w.text()).toContain('7');
+    expect(w.find('[data-table="app.open_tasks"] .kind').text()).toBe('◇');
+    expect(w.find('[data-table="app.users"]').classes()).toContain('focused');
+    await w.find('[data-table="app.teams"]').trigger('click'); expect(w.emitted('select')?.[0]).toEqual(['app.teams']);
+    await w.find('[data-table="app.teams"]').trigger('dblclick'); expect(w.emitted('focus')?.[0]).toEqual(['app.teams']);
+  });
+  it('collapsed clusters hide their tables', () => {
+    const w = mount(Rail, { props: { doc, selected: null, focused: null, collapsed: new Set(['app']) } });
+    expect(w.find('[data-table="app.users"]').exists()).toBe(false);
+  });
+  it('lists a partitioned parent once with a partition-count suffix', () => {
+    const base = doc.catalog.tables.find((t) => t.id === 'app.tasks')!;
+    const part = (n: number) => ({ ...base, id: `app.tasks_p${n}`, name: `tasks_p${n}`, kind: 'partition' as const, partitionOf: 'app.tasks' });
+    const d = structuredClone(doc);
+    d.catalog.tables.push(part(1), part(2));
+    d.analysis.clusters[0]!.tables.push('app.tasks_p1', 'app.tasks_p2');
+    const w = mount(Rail, { props: { doc: d, selected: null, focused: null, collapsed: new Set<string>() } });
+    expect(w.find('[data-table="app.tasks_p1"]').exists()).toBe(false);
+    expect(w.find('[data-table="app.tasks"]').text()).toContain('▤ 2');
+  });
+});

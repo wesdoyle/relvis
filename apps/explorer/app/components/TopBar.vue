@@ -1,0 +1,38 @@
+<script setup lang="ts">
+import type { SchemaDocument } from '@flowerd/core/browser';
+const props = defineProps<{ doc: SchemaDocument; mode: 'static' | 'live' }>();
+defineEmits<{ openPalette: []; toggleTheme: []; openReport: []; refresh: [] }>();
+const when = computed(() => {
+  const ms = Date.now() - Date.parse(props.doc.catalog.database.extractedAt);
+  const h = Math.round(ms / 3.6e6);
+  return h < 1 ? 'just now' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+});
+const shortcut = ref('Ctrl K');
+onMounted(() => { if (/Mac|iPhone|iPad/.test(navigator.platform)) shortcut.value = '⌘K'; });
+const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
+</script>
+<template>
+  <header class="topbar">
+    <span class="brand">flowerd</span>
+    <span class="db">{{ doc.catalog.database.name }}</span>
+    <span class="badge" :class="mode">{{ mode }}</span>
+    <span class="muted">extracted {{ when }}</span>
+    <button class="search" @click="$emit('openPalette')"><span>Search tables, columns, comments…</span><kbd>{{ shortcut }}</kbd></button>
+    <button v-if="warnings" class="icon warn" :title="`${warnings} extraction warnings`" @click="$emit('openReport')">⚠ {{ warnings }}</button>
+    <button v-if="mode === 'live'" class="icon" title="Re-read the database" aria-label="Refresh" @click="$emit('refresh')">↻</button>
+    <button class="icon" title="Toggle theme" aria-label="Toggle theme" @click="$emit('toggleTheme')">◐</button>
+  </header>
+</template>
+<style scoped>
+.topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface); min-width: 0; }
+.brand { font-weight: 700; letter-spacing: 0.02em; }
+.db { font-family: var(--font-mono); font-size: 13px; }
+.muted { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.badge { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); }
+.search { margin-left: auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; width: min(24rem, 40vw); text-align: left; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text-muted); cursor: pointer; font: inherit; }
+.search span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+kbd { font: 11px var(--font-ui); flex: none; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.icon { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.icon:hover { background: var(--accent-soft); }
+.warn { color: #b7791f; }
+</style>
