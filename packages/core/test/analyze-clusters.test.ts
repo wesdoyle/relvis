@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { extractDump, analyze, compareStrings, partitionRoots } from '../src/index.ts';
 import { describe, it, expect } from 'vitest';
 import { makeCatalog } from './helpers/catalog.ts';
+import { syntheticCatalog } from '../src/fixtures/synthetic.ts';
 import { deriveRelationships } from '../src/analyze/relationships.ts';
 import { findHubs } from '../src/analyze/hubs.ts';
 import { findClusters, clusterEdges, commonPrefix, clusterName } from '../src/analyze/clusters.ts';
@@ -119,6 +120,19 @@ describe('clusterName', () => {
     const ids = doc.analysis.clusters.map((c) => c.id);
     expect(ids).toContain('core:tenants'); expect(ids).toContain('core:users');
     expect(doc.analysis.tableCluster['core.tenants']).toBe('core:tenants');
+  });
+  it('synthetic-500: a cluster whose name repeats one in the same schema gets its top member in brackets; ids keep the -2 form', () => {
+    const { clusters } = analyze(syntheticCatalog({ tables: 500, schemas: 6, seed: 7 }));
+    const seen = new Map<string, string>();
+    for (const c of clusters) { const key = `${c.schema}|${c.name}`; expect(seen.get(key), `${c.id} repeats ${seen.get(key)}`).toBeUndefined(); seen.set(key, c.id); }
+    const first = clusters.find((c) => c.id === 'crm:invoice')!; const second = clusters.find((c) => c.id === 'crm:invoice-2')!;
+    expect(first.name).toBe('invoice');
+    expect(second.name).toMatch(/^invoice \((.+)\)$/);
+    const member = /^invoice \((.+)\)$/.exec(second.name)![1]!;
+    expect(second.tables).toContain(`crm.${member}`);
+    expect(first.tables).not.toContain(`crm.${member}`);
+    // The same name in different schemas is left alone.
+    expect(clusters.filter((c) => c.name === 'invoice').map((c) => c.schema).length).toBeGreaterThan(1);
   });
   it('uses the 60% common prefix first', () => { expect(clusterName(['order_item', 'order_line', 'order_note', 'invoice', 'ship'], 'invoice')).toBe('order'); });
   it('else the most frequent leading name token when at least 40% of members share it', () => {

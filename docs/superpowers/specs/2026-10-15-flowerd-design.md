@@ -330,7 +330,12 @@ Runs in `packages/core` after extraction, in both modes, and writes the
   when at least 40% of members share it, else its highest-degree
   member. Trailing
   numeric suffixes are stripped from the name (`campaign_note_37`
-  becomes `campaign_note`).
+  becomes `campaign_note`). When two clusters in the same schema
+  derive the same name, the later one (in community order) is named
+  `<name> (<member>)` after its highest-degree member whose name is
+  not the shared name, for example `invoice (invoice_note_7)`; its id
+  keeps the `-2` suffix form (`crm:invoice-2`). The same name in
+  different schemas is left as is.
   Clusters smaller than 3 tables merge into their best-connected
   neighbour. Output is stable across runs on the same input because
   the seed is fixed and nodes are inserted in sorted order.

@@ -107,16 +107,23 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       left = next;
     }
     unlinkedBySchema.set(schema, left);
-    const used = new Set<string>();
+    const used = new Set<string>(); const usedNames = new Set<string>();
     for (const members of groupList) {
       members.sort(compareStrings);
       const names = members.map((id) => id.slice(schema.length + 1));
-      const top = [...members].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || compareStrings(a, b))[0]!;
+      const byDegree = [...members].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || compareStrings(a, b));
+      const top = byDegree[0]!;
       const hub = members.filter((m) => hubSet.has(m)).sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || compareStrings(a, b))[0];
-      const name = clusterName(names, top.slice(schema.length + 1), hub?.slice(schema.length + 1));
-      let id = `${schema}:${slug(name)}`; let n = 2;
-      while (used.has(id)) { id = `${schema}:${slug(name)}-${n++}`; }
+      const base = clusterName(names, top.slice(schema.length + 1), hub?.slice(schema.length + 1));
+      let id = `${schema}:${slug(base)}`; let n = 2;
+      while (used.has(id)) { id = `${schema}:${slug(base)}-${n++}`; }
       used.add(id);
+      // Two clusters of one schema can derive the same name (two `invoice` communities); the later one is told apart by its
+      // highest-degree member whose name is not the shared name itself, so the map and rail never show the same label twice
+      // in a schema. Ids keep the `-2` form.
+      let name = base;
+      for (const m of byDegree.map((x) => x.slice(schema.length + 1)).filter((x) => x !== base)) { if (!usedNames.has(name)) break; name = `${base} (${m})`; }
+      usedNames.add(name);
       const cluster: Cluster = { id, schema, name, tables: [] };
       for (const m of members) add(cluster, m);
       clusters.push(cluster);
