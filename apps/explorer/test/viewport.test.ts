@@ -44,4 +44,9 @@ describe('readableFitRect', () => {
     expect(r.x + r.width).toBeLessThanOrEqual(b.x + b.width + 1e-6); expect(r.y + r.height).toBeLessThanOrEqual(b.y + b.height + 1e-6);
     expect(r.x).toBeLessThanOrEqual(focus.x); expect(r.y).toBeLessThanOrEqual(focus.y); expect(r.y + r.height).toBeGreaterThanOrEqual(focus.y + focus.height);
   });
+  it('stays at the full-detail scale for fractional canvas sizes', () => {
+    const b = { x: -24, y: -24, width: 1450, height: 10280 };
+    const focus = { x: 0, y: 4800, width: 230, height: 300 };
+    for (const h of [899.4, 899.65, 733.3]) expect(lod(fitBounds(readableFitRect(b, focus, 1180, h), 1180, h).k)).toBe('full');
+  });
 });

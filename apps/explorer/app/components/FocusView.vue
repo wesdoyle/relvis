@@ -15,7 +15,14 @@ function showScene(s: FocusScene) {
   const focusNode = s.nodes.find((n) => n.id === state.value.t);
   c.fit(focusNode && c.size.w > 1 ? readableFitRect(s.bounds, focusNode, c.size.w, c.size.h) : s.bounds);
 }
-watch(scene, (s) => { if (s) nextTick(() => showScene(s)); });
+// Re-fit only when the focus table or depth changed; fold, hide, audit and junction re-layouts keep the reader's transform.
+let fittedFor = '';
+watch(scene, (s) => {
+  if (!s) return;
+  const k = `${state.value.t}|${state.value.d}`;
+  if (k === fittedFor) return;
+  fittedFor = k; nextTick(() => showScene(s));
+});
 function refit() { if (scene.value) canvas.value?.fit(scene.value.bounds); }
 
 const byTable = computed(() => {

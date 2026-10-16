@@ -26,13 +26,17 @@ function setup(initial: Partial<ViewState>, client: ReturnType<typeof fakeClient
   const personal = { hidden: ref(new Set<string>()), unfolded: ref(new Set<string>()) };
   const docRef = ref(doc) as Ref<SchemaDocument | null>;
   const r = useFocusScene(docRef, computed(() => st.value), personal, client);
-  return { st, personal, ...r };
+  return { st, personal, docRef, ...r };
 }
 
 describe('focusViewKey', () => {
   it('sorts hidden and unfolded sets so the key is order independent', () => {
     const s = { t: 'a.b', d: 1 as const, audit: true, junction: false, views: true };
-    expect(focusViewKey(s, new Set(['y', 'x']), new Set())).toBe(focusViewKey(s, new Set(['x', 'y']), new Set()));
+    expect(focusViewKey(s, new Set(['y', 'x']), new Set(), 'fp')).toBe(focusViewKey(s, new Set(['x', 'y']), new Set(), 'fp'));
+  });
+  it('includes the document fingerprint', () => {
+    const s = { t: 'a.b', d: 1 as const, audit: true, junction: false, views: true };
+    expect(focusViewKey(s, new Set(), new Set(), 'fp1')).not.toBe(focusViewKey(s, new Set(), new Set(), 'fp2'));
   });
 });
 
@@ -61,6 +65,24 @@ describe('useFocusScene', () => {
     expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBe('INTERACTIVE');
     f.st.value = { ...f.st.value, t: 'app.teams', d: 1 }; await flush();
     expect(c.calls[2]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBeUndefined();
+  });
+  it('a different document (fingerprint) does not reuse a cached layout', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
+    await flush();
+    const other = { ...doc, catalog: { ...doc.catalog, database: { ...doc.catalog.database, fingerprint: 'other' } } };
+    f.docRef.value = other; await flush();
+    expect(c.calls).toHaveLength(2);
+    expect(c.calls[1]!.id).toContain('other');
+  });
+  it('caps the cache at 50 entries, evicting the oldest', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
+    await flush();
+    for (let i = 0; i < 50; i++) { f.personal.hidden.value = new Set([`x.h${i}`]); await flush(); }
+    expect(c.calls).toHaveLength(51);
+    f.personal.hidden.value = new Set(['x.h49']); await flush();
+    expect(c.calls).toHaveLength(51); // still cached
+    f.personal.hidden.value = new Set(); await flush();
+    expect(c.calls).toHaveLength(52); // the first entry was evicted
   });
   it('a superseded layout result is discarded', async () => {
     const c = fakeClient({ hold: true }); const f = setup({ t: 'app.users' }, c);

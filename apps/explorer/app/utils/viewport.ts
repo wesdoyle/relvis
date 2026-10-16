@@ -23,7 +23,9 @@ export const K_READABLE = 0.4; // the 'full' level-of-detail threshold
  */
 export function readableFitRect(bounds: Rect, focus: Rect, w: number, h: number, padding = 40): Rect {
   if (fitBounds(bounds, w, h, padding).k >= K_READABLE) return bounds;
-  const width = Math.min(bounds.width, (w - 2 * padding) / K_READABLE), height = Math.min(bounds.height, (h - 2 * padding) / K_READABLE);
+  // A hair smaller than the exact window, so floating-point rounding in fitBounds cannot land just under K_READABLE.
+  const kr = K_READABLE * (1 + 1e-6);
+  const width = Math.min(bounds.width, (w - 2 * padding) / kr), height = Math.min(bounds.height, (h - 2 * padding) / kr);
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const cx = clamp(focus.x + focus.width / 2, bounds.x + width / 2, bounds.x + bounds.width - width / 2);
   const cy = clamp(focus.y + focus.height / 2, bounds.y + height / 2, bounds.y + bounds.height - height / 2);

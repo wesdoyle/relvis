@@ -6,6 +6,7 @@ import { buildFocusGraph, applyFocusLayout, type FocusMeta, type FocusScene } fr
 import { useLayoutClient } from './useLayoutClient';
 
 export const FOCUS_CAP = 40;
+export const FOCUS_CACHE_MAX = 50;
 
 declare global { interface Window { __flowerdLastLayoutMs?: number } }
 
@@ -13,8 +14,8 @@ type LayoutFn = { layout: (req: LayoutRequest) => Promise<LayoutResult> };
 type Personal = { hidden: Ref<Set<string>>; unfolded: Ref<Set<string>> };
 
 /** Cache key for one focus layout: everything that changes what is laid out, nothing else (selection is excluded). */
-export function focusViewKey(s: Pick<ViewState, 't' | 'd' | 'audit' | 'junction' | 'views'>, hidden: Set<string>, unfolded: Set<string>): string {
-  return `${s.t}|${s.d}|${s.audit}|${s.junction}|${s.views}|${[...hidden].sort()}|${[...unfolded].sort()}`;
+export function focusViewKey(s: Pick<ViewState, 't' | 'd' | 'audit' | 'junction' | 'views'>, hidden: Set<string>, unfolded: Set<string>, fingerprint: string): string {
+  return `${fingerprint}|${s.t}|${s.d}|${s.audit}|${s.junction}|${s.views}|${[...hidden].sort()}|${[...unfolded].sort()}`;
 }
 
 export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRef<ViewState>, personal: Personal, client?: LayoutFn) {
@@ -26,7 +27,7 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
   // String computeds only notify dependents when their value changes, so a selection change (a new state object)
   // neither recomputes the neighbourhood nor re-runs the layout watcher.
   const params = computed(() => { const s = state.value; return s.view === 'focus' && s.t ? JSON.stringify({ t: s.t, d: s.d, audit: s.audit, junction: s.junction, views: s.views }) : ''; });
-  const key = computed(() => { if (!params.value) return ''; return focusViewKey(JSON.parse(params.value), personal.hidden.value, personal.unfolded.value); });
+  const key = computed(() => { if (!params.value) return ''; return focusViewKey(JSON.parse(params.value), personal.hidden.value, personal.unfolded.value, doc.value?.catalog.database.fingerprint ?? ''); });
   const nb = computed<Neighborhood | null>(() => {
     const d = doc.value; if (!d || !params.value) return null;
     const s = JSON.parse(params.value) as Pick<ViewState, 'd' | 'audit' | 'junction' | 'views'> & { t: string };
@@ -47,6 +48,8 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
     if (my !== seq) return; // superseded by a newer view
     const sc = applyFocusLayout(result.graph, m);
     cache.set(k, { scene: sc, meta: m, fallback: result.fallback, ms: result.ms });
+    // Map iteration order is insertion order, so the first key is the oldest entry.
+    if (cache.size > FOCUS_CACHE_MAX) cache.delete(cache.keys().next().value!);
     scene.value = sc; meta.value = m; fallback.value = result.fallback; layoutMs.value = result.ms; busy.value = false; lastFocus = s.t;
     if (typeof window !== 'undefined') window.__flowerdLastLayoutMs = result.ms;
   }, { immediate: true });
