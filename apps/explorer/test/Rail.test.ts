@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseDocument } from '@flowerd/core/browser';
 import Rail from '../app/components/Rail.vue';
+import { buildMapGraph, applyMapLayout } from '../app/utils/mapLayout';
+import { gridLayout } from '../app/utils/layoutClient';
 const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')));
 
 describe('Rail', () => {
@@ -29,6 +31,20 @@ describe('Rail', () => {
     const w = mount(Rail, { props: { doc: d, selected: null, focused: null, collapsed: new Set<string>() } });
     expect(w.find('[data-table="app.tasks_p1"]').exists()).toBe(false);
     expect(w.find('[data-table="app.tasks"]').text()).toContain('▤ 2');
+  });
+  it('two-level partitioning: the root row counts every descendant partition, like the map tile', () => {
+    const base = doc.catalog.tables.find((t) => t.id === 'app.tasks')!;
+    const rel = (id: string, kind: 'partitioned' | 'partition', partitionOf: string) => ({ ...base, id, name: id.slice(4), kind, partitionOf });
+    const d = structuredClone(doc);
+    d.catalog.tables.find((t) => t.id === 'app.tasks')!.kind = 'partitioned';
+    const extra = [rel('app.tasks_2025', 'partitioned', 'app.tasks'), rel('app.tasks_2025_q1', 'partition', 'app.tasks_2025'), rel('app.tasks_2025_q2', 'partition', 'app.tasks_2025')];
+    d.catalog.tables.push(...extra);
+    d.analysis.clusters[0]!.tables.push(...extra.map((t) => t.id));
+    const w = mount(Rail, { props: { doc: d, selected: null, focused: null, collapsed: new Set<string>() } });
+    for (const t of extra) expect(w.find(`[data-table="${t.id}"]`).exists()).toBe(false);
+    expect(w.find('[data-table="app.tasks"]').text()).toContain('▤ 3');
+    const { graph, tiles } = buildMapGraph(d);
+    expect(applyMapLayout(gridLayout(graph), tiles, d).clusters.flatMap((c) => c.tiles).find((t) => t.id === 'app.tasks')!.partitions).toBe(3);
   });
   it('rows are buttons: Shift+Enter focuses, selected row has aria-current', async () => {
     const w = mount(Rail, { props: { doc, selected: 'app.teams', focused: null, collapsed: new Set<string>() } });

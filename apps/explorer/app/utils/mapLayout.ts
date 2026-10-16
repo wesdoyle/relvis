@@ -1,4 +1,4 @@
-import type { SchemaDocument, TableKind } from '@flowerd/core/browser';
+import { partitionRoots, type SchemaDocument, type TableKind } from '@flowerd/core/browser';
 import type { ElkNode, LayoutRequest, LayoutResult } from './layoutTypes';
 
 export const TILE_W = 150, TILE_H = 26, TILE_GAP = 6, CLUSTER_PAD = 16, CLUSTER_HEADER = 30;
@@ -14,22 +14,15 @@ export interface MapScene { clusters: MapCluster[]; ribbons: MapRibbon[]; bounds
 type TileOffsets = Map<string, Array<{ id: string; x: number; y: number }>>;
 
 /**
- * Tables drawn as tiles: every relation except partitions. A relation is folded when it is a partition (kind
- * `partition`, or a sub-partitioned `partitioned` child) of a parent in the catalog; the chain of `partitionOf` links
- * is followed to the root, whose tile counts every descendant partition (intermediate and leaf). The analysis
- * already places partitions in their root's cluster.
+ * Tables drawn as tiles: every relation except partitions. Folding uses core's `partitionRoots`, the same rule core
+ * clustering uses, so a root's tile stands for all its descendant partitions (sub-partitioned intermediates and
+ * leaves) and carries their count.
  */
 function tileTables(doc: SchemaDocument): { shown: Set<string>; partitions: Map<string, number> } {
-  const byId = new Map(doc.catalog.tables.map((t) => [t.id, t]));
-  const folded = (t: { kind: TableKind; partitionOf: string | null }) => (t.kind === 'partition' || t.kind === 'partitioned') && !!t.partitionOf && byId.has(t.partitionOf);
-  const partitions = new Map<string, number>(); const shown = new Set<string>();
-  for (const t of doc.catalog.tables) {
-    if (!folded(t)) { shown.add(t.id); continue; }
-    let root = byId.get(t.partitionOf!)!; const seen = new Set([t.id]);
-    while (folded(root) && !seen.has(root.id)) { seen.add(root.id); root = byId.get(root.partitionOf!)!; }
-    partitions.set(root.id, (partitions.get(root.id) ?? 0) + 1);
-  }
-  return { shown, partitions };
+  const roots = partitionRoots(doc.catalog);
+  const partitions = new Map<string, number>();
+  for (const root of roots.values()) partitions.set(root, (partitions.get(root) ?? 0) + 1);
+  return { shown: new Set(doc.catalog.tables.map((t) => t.id).filter((id) => !roots.has(id))), partitions };
 }
 
 export function buildMapGraph(doc: SchemaDocument): { graph: ElkNode; tiles: TileOffsets } {

@@ -3,6 +3,7 @@ import type { Analysis, Catalog, Cluster, Relationship } from '../model/types.ts
 import { buildFkGraph, type FkGraph } from './graph.ts';
 import { resolveAnalyzeOptions, type AnalyzeOptions } from './options.ts';
 import { compareStrings } from '../util/compare.ts';
+import { partitionRoots } from '../model/partitions.ts';
 
 // The package ships CJS typings that NodeNext resolves as a namespace; the runtime default export is the function.
 const louvain = louvainModule as unknown as (g: FkGraph, o: { rng: () => number; resolution: number; getEdgeWeight: string }) => Record<string, number>;
@@ -16,19 +17,6 @@ export function commonPrefix(names: string[]): string | null {
   for (const n of names) { const parts = n.split('_'); for (let i = 1; i < parts.length; i++) { const p = parts.slice(0, i).join('_'); counts.set(p, (counts.get(p) ?? 0) + 1); } }
   const ok = [...counts].filter(([, c]) => c >= Math.ceil(names.length * 0.6)).sort((a, b) => b[0].length - a[0].length || compareStrings(a[0], b[0]));
   return ok[0]?.[0] ?? null;
-}
-
-/** Root partitioned table for every partition whose parent chain is in the catalog (partitions of partitions fold to the top). */
-export function partitionRoots(catalog: Catalog): Map<string, string> {
-  const ids = new Set(catalog.tables.map((t) => t.id));
-  const parent = new Map(catalog.tables.filter((t) => t.kind === 'partition' && t.partitionOf && ids.has(t.partitionOf)).map((t) => [t.id, t.partitionOf!]));
-  const out = new Map<string, string>();
-  for (const id of parent.keys()) {
-    let root = id; const seen = new Set([id]);
-    for (let p = parent.get(root); p !== undefined && !seen.has(p); p = parent.get(root)) { root = p; seen.add(p); }
-    out.set(id, root);
-  }
-  return out;
 }
 
 const isViewKind = (k: string) => k === 'view' || k === 'materialized_view';

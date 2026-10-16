@@ -4,7 +4,8 @@ import { deriveRelationships } from './relationships.ts';
 import { findJunctions } from './junctions.ts';
 import { findHubs } from './hubs.ts';
 import { computeImportance } from './importance.ts';
-import { findClusters, clusterEdges, partitionRoots } from './clusters.ts';
+import { findClusters, clusterEdges } from './clusters.ts';
+import { partitionRoots } from '../model/partitions.ts';
 import type { AnalyzeOptions } from './options.ts';
 
 export function analyze(catalog: Catalog, options: AnalyzeOptions = {}): Analysis {

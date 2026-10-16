@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import type { SchemaDocument, Table } from '@flowerd/core/browser';
+import { partitionRoots, type SchemaDocument, type Table } from '@flowerd/core/browser';
 import { clusterHue } from '~/utils/palette';
 const props = defineProps<{ doc: SchemaDocument; selected: string | null; focused: string | null; collapsed: Set<string> }>();
 defineEmits<{ select: [id: string]; focus: [id: string]; frameCluster: [id: string]; toggle: [id: string] }>();
 const GLYPH: Record<string, string> = { view: '◇', materialized_view: '◈', partitioned: '▤', partition: '▣', foreign: '⇄', table: '' };
 const tables = computed(() => new Map(props.doc.catalog.tables.map((t) => [t.id, t])));
+// Same folding as core clustering and the map: each partition (at any depth) counts on its root's row.
+const roots = computed(() => partitionRoots(props.doc.catalog));
 const partitionCount = computed(() => {
   const m = new Map<string, number>();
-  for (const t of props.doc.catalog.tables) if (t.partitionOf && tables.value.has(t.partitionOf)) m.set(t.partitionOf, (m.get(t.partitionOf) ?? 0) + 1);
+  for (const root of roots.value.values()) m.set(root, (m.get(root) ?? 0) + 1);
   return m;
 });
 const clusterIds = computed(() => props.doc.analysis.clusters.map((c) => c.id));
@@ -15,7 +17,7 @@ const multiSchema = computed(() => new Set(props.doc.analysis.clusters.map((c) =
 const imp = (id: string) => props.doc.analysis.importance[id] ?? 0;
 // Partitions are folded into their parent's row; clusters with no rows are skipped.
 const groups = computed(() => props.doc.analysis.clusters.map((c) => {
-  const rows = c.tables.map((id) => tables.value.get(id)).filter((t): t is Table => !!t && !(t.partitionOf && tables.value.has(t.partitionOf)))
+  const rows = c.tables.map((id) => tables.value.get(id)).filter((t): t is Table => !!t && !roots.value.has(t.id))
     .sort((a, b) => imp(b.id) - imp(a.id) || a.id.localeCompare(b.id));
   return { ...c, rows };
 }).filter((g) => g.rows.length > 0));

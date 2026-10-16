@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { extractDump, analyze, compareStrings } from '../src/index.ts';
+import { extractDump, analyze, compareStrings, partitionRoots } from '../src/index.ts';
 import { describe, it, expect } from 'vitest';
 import { makeCatalog } from './helpers/catalog.ts';
 import { deriveRelationships } from '../src/analyze/relationships.ts';
@@ -132,6 +132,29 @@ describe('findClusters on Pagila: partitions and views', () => {
     for (const p of parts) expect(a.tableCluster[p], p).toBe(a.tableCluster['s.order_3']);
     expect(a.clusters.map((k) => k.name).sort()).toEqual(['invoice', 'order', 'ship']);
     expect(a.clusters.find((k) => k.name === 'unlinked')).toBeUndefined();
+  });
+  it('two-level partitioning: a sub-partitioned child and its leaves fold into the root, not Louvain', () => {
+    const c = chainSchema(['order', 'invoice', 'ship'], 12, 1);
+    const root = c.tables.find((t) => t.id === 's.order_3')!; root.kind = 'partitioned';
+    const rel = (id: string, kind: 'partitioned' | 'partition', partitionOf: string) => ({ id, schema: 's', name: id.slice(2), kind, comment: null, rowEstimate: null, sizeBytes: null, partitionOf, partitionBound: null, inherits: [] });
+    const mid = 's.order_3_y2025', leaves = ['s.order_3_y2025_q1', 's.order_3_y2025_q2'];
+    c.tables.push(rel(mid, 'partitioned', 's.order_3'), ...leaves.map((l) => rel(l, 'partition', mid)));
+    // Unfolded, the intermediate would join the invoice community through FKs to several invoice tables.
+    for (const n of [2, 5, 8]) {
+      c.columns.push({ table: mid, ordinal: n, name: `inv${n}_id`, type: 'integer', nullable: true, default: null, identity: null, generated: null, comment: null, sequence: null });
+      c.constraints.push({ id: `${mid}.inv${n}_fk`, table: mid, kind: 'foreign', name: `inv${n}_fk`, columns: [`inv${n}_id`], definition: null, references: { table: `s.invoice_${n}`, columns: ['id'], onDelete: 'no action', onUpdate: 'no action', match: 'simple', deferrable: false, initiallyDeferred: false } });
+    }
+    const roots = partitionRoots(c);
+    expect(Object.fromEntries(roots)).toEqual({ [mid]: 's.order_3', [leaves[0]!]: 's.order_3', [leaves[1]!]: 's.order_3' });
+    const rels = deriveRelationships(c, {});
+    const a = analyze(c);
+    for (const id of [mid, ...leaves]) expect(a.tableCluster[id], id).toBe(a.tableCluster['s.order_3']);
+    expect(a.clusters.map((k) => k.name).sort()).toEqual(['invoice', 'order', 'ship']);
+    // hub denominator: the same hubs as computed over non-partition tables only
+    expect(a.hubs).toEqual(findHubs(rels, c.tables.map((t) => t.id).filter((id) => !roots.has(id)), {}));
+    const orderCluster = a.clusters.find((k) => k.id === a.tableCluster['s.order_3'])!;
+    expect(orderCluster.tables).toEqual(expect.arrayContaining(['s.order_3', mid, ...leaves]));
+    expect(a.clusters.filter((k) => k.tables.includes(mid))).toHaveLength(1);
   });
   it('attaches views to the cluster of the tables they read (large schema)', () => {
     const c = chainSchema(['order', 'invoice', 'ship'], 12, 1);

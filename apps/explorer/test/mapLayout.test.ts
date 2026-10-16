@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
+import { buildDocumentFromCatalog } from '@flowerd/core';
 import { buildMapGraph, applyMapLayout, layoutMap, separate, fitLabel, hubClusters, TILE_W, TILE_H, CLUSTER_GAP } from '../app/utils/mapLayout';
 import { gridLayout } from '../app/utils/layoutClient';
 import type { LayoutRequest } from '../app/utils/layoutTypes';
@@ -84,6 +85,31 @@ describe('mapLayout partitions and edge cases', () => {
     expect(all.find((t) => t.id === 'public.events')!.partitions).toBe(4);
     for (const id of ids.slice(1)) expect(all.some((t) => t.id === id)).toBe(false);
     expect(all.find((t) => t.id === 'public.payment')!.partitions).toBe(55);
+  });
+  it('agrees with core clustering on a two-level chain analysed by core', () => {
+    const c = structuredClone(doc.catalog);
+    const rootId = doc.analysis.clusters.find((k) => k.id.includes(':'))!.tables[0]!;
+    const other = doc.analysis.clusters.filter((k) => k.id.includes(':') && k.id !== doc.analysis.tableCluster[rootId]).slice(0, 3).map((k) => k.tables[0]!);
+    const root = c.tables.find((t) => t.id === rootId)!; root.kind = 'partitioned';
+    const schema = root.schema;
+    const rel = (name: string, kind: 'partitioned' | 'partition', partitionOf: string) => ({ ...root, id: `${schema}.${name}`, name, kind, partitionOf, comment: null });
+    const mid = rel(`${root.name}_y2025`, 'partitioned', rootId);
+    const leaves = [rel(`${root.name}_y2025_q1`, 'partition', mid.id), rel(`${root.name}_y2025_q2`, 'partition', mid.id)];
+    c.tables.push(mid, ...leaves);
+    // Unfolded, the intermediate would be pulled towards other clusters by these FKs.
+    other.forEach((target, n) => {
+      c.columns.push({ table: mid.id, ordinal: 100 + n, name: `x${n}_id`, type: 'integer', nullable: true, default: null, identity: null, generated: null, comment: null, sequence: null });
+      c.constraints.push({ id: `${mid.id}.x${n}_fk`, table: mid.id, kind: 'foreign', name: `x${n}_fk`, columns: [`x${n}_id`], definition: null, references: { table: target, columns: ['id'], onDelete: 'no action', onUpdate: 'no action', match: 'simple', deferrable: false, initiallyDeferred: false } });
+    });
+    const d = buildDocumentFromCatalog(c);
+    const { graph, tiles } = buildMapGraph(d);
+    const scene = applyMapLayout(gridLayout(graph), tiles, d);
+    const all = scene.clusters.flatMap((k) => k.tiles.map((t) => ({ ...t, cluster: k.id })));
+    expect(all.find((t) => t.id === rootId)!.partitions).toBe(3);
+    for (const id of [mid.id, ...leaves.map((l) => l.id)]) { expect(all.some((t) => t.id === id)).toBe(false); expect(d.analysis.tableCluster[id]).toBe(d.analysis.tableCluster[rootId]); }
+    // every tile sits in the cluster core assigned it, and every non-partition relation has exactly one tile
+    for (const t of all) expect(t.cluster).toBe(d.analysis.tableCluster[t.id]);
+    expect(all.length).toBe(c.tables.length - 3); // minus the intermediate and two leaves
   });
   it('a cluster with no tiles is skipped along with its edges', () => {
     const part = pagila.catalog.tables.find((t) => t.partitionOf)!.id;

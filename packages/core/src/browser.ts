@@ -3,6 +3,7 @@
 export * from './model/schema.ts';
 export * from './model/types.ts';
 export { parseDocument, emptyAnalysis } from './model/document.ts';
+export { partitionRoots } from './model/partitions.ts';
 export * from './query/index.ts';
 export { compareStrings } from './util/compare.ts';
 export { maskCredentials } from './util/mask.ts';

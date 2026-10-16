@@ -2,6 +2,7 @@ export * from './model/schema.ts';
 export * from './model/types.ts';
 export { fingerprint, canonicalJson } from './model/fingerprint.ts';
 export { parseDocument, emptyAnalysis } from './model/document.ts';
+export { partitionRoots } from './model/partitions.ts';
 export { buildDocument } from './model/build.ts';
 export { extractLive } from './extract/live/index.ts';
 export { extractDump, DumpParseError } from './extract/dump/index.ts';
