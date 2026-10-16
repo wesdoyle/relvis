@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
 import { buildDocumentFromCatalog } from '@flowerd/core';
-import { buildMapGraph, applyMapLayout, layoutMap, separate, fitLabel, hubClusters, TILE_W, TILE_H, CLUSTER_GAP } from '../app/utils/mapLayout';
+import { buildMapGraph, applyMapLayout, layoutMap, separate, fitLabel, hubClusters, TILE_W, TILE_H, CLUSTER_GAP, CLUSTER_HEADER } from '../app/utils/mapLayout';
 import { gridLayout } from '../app/utils/layoutClient';
 import type { LayoutRequest } from '../app/utils/layoutTypes';
 
@@ -28,10 +28,16 @@ describe('mapLayout', () => {
       for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) { const a = t[i]!, b = t[j]!; expect(a.x + TILE_W <= b.x || b.x + TILE_W <= a.x || a.y + TILE_H <= b.y || b.y + TILE_H <= a.y).toBe(true); }
     }
   });
-  it('applyMapLayout produces absolute tiles and ribbons', () => {
+  it('applyMapLayout produces cluster-local tiles and ribbons', () => {
     const { graph, tiles } = buildMapGraph(doc);
     const scene = applyMapLayout(gridLayout(graph), tiles, doc);
     expect(scene.clusters.flatMap((c) => c.tiles).length).toBe(doc.catalog.tables.length);
+    // tiles are relative to their cluster box (the view draws them inside the cluster's translate)
+    for (const c of scene.clusters) for (const t of c.tiles) {
+      expect(t.x).toBeGreaterThanOrEqual(0); expect(t.y).toBeGreaterThanOrEqual(CLUSTER_HEADER);
+      expect(t.x + TILE_W).toBeLessThanOrEqual(c.width); expect(t.y + TILE_H).toBeLessThanOrEqual(c.height);
+    }
+    expect(scene.clusters.some((c) => c.x !== 0)).toBe(true);
     expect(scene.ribbons.length).toBe(doc.analysis.clusterEdges.length);
     expect(scene.bounds.width).toBeGreaterThan(0);
   });

@@ -7,6 +7,7 @@ export const CLUSTER_GAP = 48;
 /** Characters that fit in a tile label at 11.5px Inter, after the stripe and padding. */
 export const TILE_LABEL_CHARS = 21;
 
+/** A tile's x/y are relative to its cluster's top-left corner, so the view passes tiles through unchanged. */
 export interface MapTile { id: string; name: string; kind: TableKind; partitions: number; x: number; y: number; importance: number }
 export interface MapCluster { id: string; name: string; schema: string; x: number; y: number; width: number; height: number; tiles: MapTile[] }
 export interface MapRibbon { from: string; to: string; count: number; auditCount: number; x1: number; y1: number; x2: number; y2: number }
@@ -100,7 +101,7 @@ export function applyMapLayout(result: ElkNode, tiles: TileOffsets, doc: SchemaD
   const clusters = boxes.map((b): MapCluster => {
     const c = byId.get(b.id)!;
     return { id: c.id, name: c.name, schema: c.schema, x: b.x, y: b.y, width: b.width, height: b.height,
-      tiles: (tiles.get(c.id) ?? []).map((t) => { const tb = tables.get(t.id); return { id: t.id, name: tb?.name ?? t.id, kind: tb?.kind ?? 'table', partitions: partitions.get(t.id) ?? 0, x: b.x + t.x, y: b.y + t.y, importance: doc.analysis.importance[t.id] ?? 0 }; }) };
+      tiles: (tiles.get(c.id) ?? []).map((t) => { const tb = tables.get(t.id); return { id: t.id, name: tb?.name ?? t.id, kind: tb?.kind ?? 'table', partitions: partitions.get(t.id) ?? 0, x: t.x, y: t.y, importance: doc.analysis.importance[t.id] ?? 0 }; }) };
   });
   const rect = new Map(clusters.map((c) => [c.id, c]));
   const ribbons = doc.analysis.clusterEdges.flatMap((e) => {

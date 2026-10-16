@@ -84,6 +84,10 @@ function onEdgeSelect(id: string) {
 }
 function onExpandHub(id: string) { update({ view: 'focus', t: id, d: 1, sel: id }); }
 const alone = computed(() => !!scene.value && scene.value.nodes.length === 1 && scene.value.edges.length === 0);
+const notices = computed(() => [
+  ...(fallback.value ? [{ id: 'fallback', text: 'Layout worker unavailable: showing a grid layout with straight edges.' }] : []),
+  ...(alone.value ? [{ id: 'alone', text: 'This table has no relationships to draw.' }] : []),
+]);
 </script>
 <template>
   <div class="focus-view">
@@ -105,16 +109,11 @@ const alone = computed(() => !!scene.value && scene.value.nodes.length === 1 && 
         </g>
       </template>
     </Canvas>
-    <div class="notices" aria-live="polite">
-      <p v-if="fallback" class="notice" data-notice="fallback">Layout worker unavailable: showing a grid layout with straight edges.</p>
-      <p v-if="alone" class="notice" data-notice="alone">This table has no relationships to draw.</p>
-    </div>
+    <CanvasNotices :notices="notices" />
   </div>
 </template>
 <style scoped>
 .focus-view { position: relative; width: 100%; height: 100%; min-height: 0; }
 .focus-scene { transition: opacity 120ms; }
 .focus-scene.busy { opacity: 0.6; }
-.notices { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.notice { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
 </style>

@@ -1,0 +1,47 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { mount, type VueWrapper } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { computed, nextTick, ref } from 'vue';
+import { parseDocument } from '@flowerd/core/browser';
+import { gridLayout } from '../app/utils/layoutClient';
+import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
+import type { LayoutRequest, LayoutResult } from '../app/utils/layoutTypes';
+
+const view = ref<ViewState>({ ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' });
+vi.mock('../app/composables/useViewState', () => ({
+  useViewState: () => ({ state: computed(() => view.value), update: (p: Partial<ViewState>) => { view.value = { ...view.value, ...p }; }, focus: () => {}, notices: computed(() => []), toMap: () => {} }),
+}));
+vi.mock('../app/composables/useLayoutClient', () => ({
+  useLayoutClient: () => ({ layout: async (req: LayoutRequest): Promise<LayoutResult> => ({ id: req.id, graph: gridLayout(req.graph), ms: 1, fallback: false }) }),
+}));
+const { default: FocusView } = await import('../app/components/FocusView.vue');
+
+const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')));
+const flush = async () => { for (let i = 0; i < 6; i++) { await Promise.resolve(); await nextTick(); } };
+
+beforeAll(() => {
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 4000, bottom: 3000, width: 4000, height: 3000, toJSON() {} }) as DOMRect;
+});
+let w: VueWrapper | null = null;
+afterEach(() => { w?.unmount(); w = null; });
+
+describe('FocusView', () => {
+  it('hovering a table highlights its edges and dims the tables and edges it does not touch', async () => {
+    w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    const teams = w.find('[data-table="app.teams"]');
+    expect(teams.exists()).toBe(true);
+    expect(w.findAll('.edge.highlighted')).toHaveLength(0); expect(w.findAll('.table.dimmed')).toHaveLength(0);
+    await teams.trigger('pointerenter');
+    const lit = w.findAll('.edge.highlighted').map((e) => e.attributes('data-edge'));
+    expect(lit.sort()).toEqual(['app.memberships.memberships_team_fk', 'app.teams.teams_created_by_fk', 'app.teams.teams_owner_fk']);
+    expect(w.find('[data-table="app.users"]').classes()).not.toContain('dimmed'); // linked by teams' FKs
+    expect(w.find('[data-table="app.profiles"]').classes()).toContain('dimmed');
+    expect(w.findAll('.edge.dimmed').length).toBeGreaterThan(0);
+    await teams.trigger('pointerleave');
+    expect(w.findAll('.edge.highlighted')).toHaveLength(0); expect(w.findAll('.table.dimmed')).toHaveLength(0);
+  });
+});

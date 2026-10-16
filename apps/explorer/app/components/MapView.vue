@@ -1,8 +1,23 @@
 <script lang="ts">
+import type { SchemaDocument as Doc } from '@flowerd/core/browser';
 import type { MapScene as Scene } from '~/utils/mapLayout';
+import type { Transform } from '~/utils/viewport';
 // Module scope, shared across mounts: the map layout depends only on the document, so returning from a focus view
-// reuses the last one instead of re-laying out.
-let cached: { fingerprint: string; scene: Scene; fallback: boolean } | null = null;
+// reuses the last one (and the transform the reader left it at) instead of re-laying out and re-framing. Keyed by the
+// document fingerprint when there is one, else by the document object itself.
+interface MapCacheEntry { scene: Scene; fallback: boolean; transform?: Transform }
+let byFingerprint: { fingerprint: string; entry: MapCacheEntry } | null = null;
+let byDocument = new WeakMap<Doc, MapCacheEntry>();
+function cachedMap(d: Doc): MapCacheEntry | undefined {
+  const fp = d.catalog.database.fingerprint;
+  return fp ? (byFingerprint?.fingerprint === fp ? byFingerprint.entry : undefined) : byDocument.get(d);
+}
+function storeMap(d: Doc, entry: MapCacheEntry): void {
+  const fp = d.catalog.database.fingerprint;
+  if (fp) byFingerprint = { fingerprint: fp, entry }; else byDocument.set(d, entry);
+}
+/** Test hook: forget every cached map layout. */
+export function resetMapCache(): void { byFingerprint = null; byDocument = new WeakMap(); }
 declare global { interface Window { __flowerdMapLayoutMs?: number } }
 </script>
 <script setup lang="ts">
@@ -15,29 +30,37 @@ const props = defineProps<{ doc: SchemaDocument }>();
 const { state, update, focus } = useViewState();
 const scene = shallowRef<MapScene | null>(null);
 const fallback = ref(false);
-const canvas = ref<{ fit: (b: MapScene['bounds'], animate?: boolean) => void } | null>(null);
-const clusterIds = computed(() => props.doc.analysis.clusters.map((c) => c.id));
-const hue = (id: string) => clusterHue(id, clusterIds.value);
+const canvas = ref<{ fit: (b: MapScene['bounds'], animate?: boolean) => void; transform: Transform } | null>(null);
+// Hues are resolved once per document: the template reads them for every tile on every pan frame.
+const hues = computed(() => { const ids = props.doc.analysis.clusters.map((c) => c.id); return new Map(ids.map((id) => [id, clusterHue(id, ids)])); });
+const hue = (id: string) => hues.value.get(id) ?? 'var(--c0)';
+let entry: MapCacheEntry | null = null;
 const hubs = computed(() => new Set(props.doc.analysis.hubs.map((h) => h.table)));
 const junctions = computed(() => new Set(props.doc.analysis.junctions.map((j) => j.table)));
 const multiSchema = computed(() => new Set(props.doc.analysis.clusters.map((c) => c.schema)).size > 1);
 
 watch(() => props.doc, async (d) => {
-  const fingerprint = d.catalog.database.fingerprint ?? '';
-  let hit = cached?.fingerprint === fingerprint ? cached : null;
+  let hit = cachedMap(d);
+  const restore = hit?.transform && !state.value.c ? hit.transform : null;
   if (!hit) {
+    const fingerprint = d.catalog.database.fingerprint ?? '';
     const { graph, tiles } = buildMapGraph(d);
     // The client already falls back to a grid on worker errors; this also covers a rejection or a throw creating it.
     let r: Awaited<ReturnType<typeof layoutMap>>;
     try { r = await layoutMap(graph, useLayoutClient(), `map|${fingerprint}`); }
     catch (e) { console.warn('map layout failed; using grid fallback', e); r = { graph: gridLayout(graph), ms: 0, fallback: true }; }
     if (d !== props.doc) return; // superseded by a newer document
-    hit = cached = { fingerprint, scene: applyMapLayout(r.graph, tiles, d), fallback: r.fallback };
+    hit = { scene: applyMapLayout(r.graph, tiles, d), fallback: r.fallback };
+    storeMap(d, hit);
     window.__flowerdMapLayoutMs = r.ms;
   }
-  scene.value = hit.scene; fallback.value = hit.fallback;
-  await nextTick(); frame(false);
+  entry = hit; scene.value = hit.scene; fallback.value = hit.fallback;
+  await nextTick();
+  if (restore && canvas.value) canvas.value.transform = { ...restore };
+  else frame(false);
 }, { immediate: true });
+// Keep the reader's view for the next visit to the map (a focus round trip remounts this component).
+onBeforeUnmount(() => { if (entry && canvas.value) entry.transform = { ...canvas.value.transform }; });
 watch(() => state.value.c, () => frame(true));
 function frame(animate: boolean) {
   const s = scene.value; if (!s) return;
@@ -67,12 +90,19 @@ const linked = computed(() => {
   return s;
 });
 
-function header(c: MapCluster): { schema: string; name: string } {
+function headerFor(c: MapCluster): { schema: string; name: string } {
   const showSchema = multiSchema.value && c.name !== c.schema;
   const room = Math.floor((c.width - 28) / 7.4) - String(c.tiles.length).length - 3;
   const schema = showSchema ? `${c.schema} / ` : '';
   return { schema, name: fitLabel(c.name, Math.max(6, room - schema.length)) };
 }
+/** Cluster header labels, computed once per scene rather than twice per cluster per render. */
+const headers = computed(() => new Map((scene.value?.clusters ?? []).map((c) => [c.id, headerFor(c)])));
+const empty = computed(() => !!scene.value && !scene.value.clusters.some((c) => c.tiles.length));
+const notices = computed(() => [
+  ...(fallback.value ? [{ id: 'fallback', text: 'Layout worker unavailable: clusters are shown on a grid.' }] : []),
+  ...(empty.value ? [{ id: 'empty', text: 'This database has no tables in the extracted schemas.' }] : []),
+]);
 /**
  * Screen font size for a zoomed-out cluster label: 13px, shrunk so the label spans at most a little over twice the
  * cluster's on-screen width (neighbouring labels then do not collide), and omitted below 9px.
@@ -101,9 +131,9 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
               <g class="header" data-cluster-header @click.stop="update({ c: c.id, sel: null })">
                 <title>{{ c.id }} · {{ c.tiles.length }} tables{{ hubIds.has(c.id) ? ` · linked to ${degree.get(c.id)} clusters` : '' }}</title>
                 <path class="band" :d="`M0 10 a10 10 0 0 1 10 -10 H${c.width - 10} a10 10 0 0 1 10 10 V${CLUSTER_HEADER} H0 Z`" :style="{ fill: hue(c.id) }" />
-                <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ header(c).schema }}</tspan>{{ header(c).name }} <tspan class="count">{{ c.tiles.length }}</tspan><tspan v-if="hubIds.has(c.id)" class="count"> · linked to {{ degree.get(c.id) }} clusters</tspan></text>
+                <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ headers.get(c.id)?.schema }}</tspan>{{ headers.get(c.id)?.name }} <tspan class="count">{{ c.tiles.length }}</tspan><tspan v-if="hubIds.has(c.id)" class="count"> · linked to {{ degree.get(c.id) }} clusters</tspan></text>
               </g>
-              <ClusterTile v-for="t in c.tiles" :key="t.id" :tile="{ ...t, x: t.x - c.x, y: t.y - c.y }" :lod="lod === 'full' ? 'full' : 'blocks'" :hue="hue(c.id)" :selected="state.sel === t.id"
+              <ClusterTile v-for="t in c.tiles" :key="t.id" :tile="t" :lod="lod === 'full' ? 'full' : 'blocks'" :hue="hue(c.id)" :selected="state.sel === t.id"
                            :hub="hubs.has(t.id)" :junction="junctions.has(t.id)" @select="update({ sel: $event })" @focus="focus($event)" />
             </g>
           </template>
@@ -119,9 +149,7 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
         </g>
       </template>
     </Canvas>
-    <div class="notices" aria-live="polite">
-      <p v-if="fallback" class="notice" data-notice="fallback">Layout worker unavailable: clusters are shown on a grid.</p>
-    </div>
+    <CanvasNotices :notices="notices" />
   </div>
 </template>
 <style scoped>
@@ -143,6 +171,4 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
 .overview text { font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 0.3em; stroke-linejoin: round; pointer-events: none; transition: opacity 120ms; }
 .overview .schema { font-weight: 400; fill: var(--text-muted); }
 .overview text.dimmed { opacity: 0.3; }
-.notices { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.notice { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
 </style>
