@@ -20,5 +20,6 @@ export { cleanupFindings, cleanupScores, statsWindow, rolledUpTableStats, type C
 export { coverageLine, formatFindingsMarkdown, formatFindingsText, type FindingsFormatOptions } from './findings/format.ts';
 export * from './query/index.ts';
 export { syntheticCatalog } from './fixtures/synthetic.ts';
+export { syntheticStats } from './fixtures/syntheticStats.ts';
 export { maskCredentials } from './util/mask.ts';
 export { compareStrings } from './util/compare.ts';
