@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty';
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readDocument, guarded, CliError } from '../io.ts';
 import { explorerDir, nuxtBin } from '../explorer.ts';
 import { runChild } from '../proc.ts';
-import { checkOutputDir, emptyDir, finalizeStaticSite } from '../staticSite.ts';
+import { checkOutputDir, finalizeStaticSite, prepareOutputDir } from '../staticSite.ts';
 
 export default defineCommand({
   meta: { name: 'build', description: 'Generate a static explorer site from a schema document' },
@@ -27,7 +27,7 @@ export default defineCommand({
     if (r.code !== 0) throw new CliError('nuxt generate failed', 1);
     const site = join(dir, '.output', 'public');
     if (!existsSync(join(site, 'index.html'))) throw new CliError(`nuxt generate wrote no ${join(site, 'index.html')}`, 1);
-    mkdirSync(out, { recursive: true }); emptyDir(out);
+    prepareOutputDir(out);
     cpSync(site, out, { recursive: true });
     try { finalizeStaticSite(out, doc); }
     catch (e) { throw new CliError(`cannot make the generated site relocatable: ${(e as Error).message}`, 1); }

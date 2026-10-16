@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { CliError } from './io.ts';
@@ -81,8 +81,11 @@ function hasMarker(dir: string): boolean {
  * directory, and anything overlapping the explorer package.
  */
 export function checkOutputDir(out: string, ctx: { cwd: string; explorer: string }): void {
-  const dir = canonical(out);
   const refuse = (why: string) => { throw new CliError(`refusing to use ${resolve(out)} as the output directory: ${why}`); };
+  // A dangling symlink cannot be created as a directory; catch it before the (slow) generate step.
+  let link = false; try { link = lstatSync(resolve(out)).isSymbolicLink(); } catch { /* missing */ }
+  if (link && !existsSync(resolve(out))) refuse(`it is a symbolic link to ${readlinkSync(resolve(out))}, which does not exist`);
+  const dir = canonical(out);
   if (dir === parse(dir).root) refuse('it is the root directory');
   if (dir === canonical(homedir())) refuse('it is the home directory');
   if (contains(dir, canonical(ctx.cwd))) refuse('it contains the working directory');
@@ -92,6 +95,15 @@ export function checkOutputDir(out: string, ctx: { cwd: string; explorer: string
   if (!statSync(dir).isDirectory()) refuse('it is not a directory');
   if (readdirSync(dir).length > 0 && !hasMarker(dir))
     refuse(`it is not empty and has no ${MARKER} marker from a previous flowerd build, and it would be emptied`);
+}
+
+/**
+ * Creates or empties the output directory and writes the build marker straight away, before anything is copied, so a
+ * build interrupted while copying leaves a directory the next build may empty again.
+ */
+export function prepareOutputDir(dir: string): void {
+  mkdirSync(dir, { recursive: true }); emptyDir(dir);
+  writeFileSync(join(dir, MARKER), markerText());
 }
 
 /** Removes everything inside `dir`, keeping the directory itself. */

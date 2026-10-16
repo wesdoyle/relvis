@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { checkOutputDir, markerText, MARKER, relocateIndexHtml, schemaScript } from '../src/staticSite.ts';
+import { checkOutputDir, markerText, MARKER, prepareOutputDir, relocateIndexHtml, schemaScript } from '../src/staticSite.ts';
 import { CliError } from '../src/io.ts';
 
 // The shape `nuxt generate` writes for this app with FLOWERD_SINGLE_BUNDLE=1 (one script, one stylesheet).
@@ -85,6 +85,19 @@ describe('checkOutputDir', () => {
     expect(() => checkOutputDir(link, ctx)).toThrow(/home directory/);
     const cwdLink = join(base, 'cwd-link'); mkdirSync(join(base, 'work', 'project'), { recursive: true }); symlinkSync(join(base, 'work'), cwdLink);
     expect(() => checkOutputDir(cwdLink, { ...ctx, cwd: join(base, 'work', 'project') })).toThrow(/working directory/);
+  });
+  it('refuses a dangling symlink up front (the build would fail only after generating)', () => {
+    const link = join(base, 'dangling'); symlinkSync(join(base, 'nowhere', 'site'), link);
+    expect(() => checkOutputDir(link, ctx)).toThrow(/symbolic link to .*does not exist/);
+  });
+  it('prepareOutputDir empties the directory and marks it at once, so an interrupted copy stays rebuildable', () => {
+    const dir = join(base, 'prep'); mkdirSync(dir); writeFileSync(join(dir, MARKER), markerText()); writeFileSync(join(dir, 'old.js'), 'x');
+    prepareOutputDir(dir);
+    expect(readdirSync(dir)).toEqual([MARKER]);
+    writeFileSync(join(dir, 'partial.js'), 'x'); // a copy interrupted part-way
+    expect(() => checkOutputDir(dir, ctx)).not.toThrow();
+    prepareOutputDir(join(base, 'prep-new', 'nested'));
+    expect(readdirSync(join(base, 'prep-new', 'nested'))).toEqual([MARKER]);
   });
   it('writes a marker naming the tool and version', () => {
     expect(JSON.parse(markerText())).toMatchObject({ tool: 'flowerd', version: expect.any(String) });
