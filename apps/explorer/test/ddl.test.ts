@@ -41,6 +41,10 @@ describe('tableDdl', () => {
     expect(quoteIdent('order')).toBe('"order"');
     expect(quoteIdent('we"ird')).toBe('"we""ird"');
     expect(quoteIdent('1abc')).toBe('"1abc"');
+    // PostgreSQL reserved key words (SQL Key Words appendix), including those that may be function or type names.
+    for (const w of ['end', 'desc', 'to', 'window', 'left', 'join', 'similar', 'current_user', 'analyze', 'fetch']) expect(quoteIdent(w)).toBe(`"${w}"`);
+    // Non-reserved key words are valid column names.
+    for (const w of ['index', 'view', 'name', 'type', 'position', 'between', 'value', 'year']) expect(quoteIdent(w)).toBe(w);
     const t = { ...base, id: 'public.UserData', schema: 'public', name: 'UserData', kind: 'table' as const };
     const cols = [{ ...baseCols[0]!, table: t.id, name: 'order', ordinal: 1 }, { ...baseCols[0]!, table: t.id, name: 'Id', ordinal: 2 }];
     const fk = { id: 'public.UserData.fk', table: t.id, kind: 'foreign' as const, name: 'Fk Name', columns: ['order'], definition: null, references: { table: 'app.projects', columns: ['id'], onDelete: 'no action' as const, onUpdate: 'no action' as const, match: 'simple' as const, deferrable: false, initiallyDeferred: false } };
