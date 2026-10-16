@@ -28,7 +28,8 @@ describe('PathPanel', () => {
   });
   it('says when both tables are partitions of the same table', () => {
     const r = computePaths(pagila, ['public.payment_p2022_01', 'public.payment_p2022_02'], 0, true);
-    const w = mountPanel({ endpoints: r.endpoints, paths: r.paths, samePartition: r.samePartition });
+    const w = mountPanel({ endpoints: r.endpoints, paths: r.paths, samePartition: r.samePartition, picked: ['public.payment_p2022_01', 'public.payment_p2022_02'] });
+    expect(w.find('.ends').text()).toBe('payment_p2022_01 → payment_p2022_02');
     expect(w.text()).toContain('Both tables are partitions of the same table.');
     expect(w.text()).not.toContain('No foreign-key path');
     expect(w.findAll('button').map((b) => b.text())).toEqual(['Clear path']);

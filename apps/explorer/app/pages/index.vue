@@ -158,7 +158,12 @@ function restoreFocus() {
   // In the scene but not rendered yet: allow the framing or restored transform to bring it into view, then stop.
   settleTimer ??= setTimeout(endRestore, ANIMATION_MS * 2);
 }
-watch(() => state.value.view, () => { endRestore(); restorePending = true; void nextTick(restoreFocus); });
+// Only switches made while the explorer is open: the view a page load starts in (the URL is parsed once the schema has
+// loaded) takes no focus, so a deep link does not open with the stage focused and its focus ring drawn.
+watch([() => state.value.view, doc], ([view, d], [prevView, before]) => {
+  if (!d || !before || view === prevView) return;
+  endRestore(); restorePending = true; void nextTick(restoreFocus);
+});
 // The node appears when the scene is laid out or, on the map, once the restored or framing transform brings its cluster
 // into view (off-screen clusters are not rendered).
 watch([() => activeView.value?.navScene, () => activeView.value?.visibleRect], () => { if (restorePending) void nextTick(restoreFocus); });
@@ -271,7 +276,7 @@ function removeChip(key: string) {
             Finding a path from <code>{{ pendingPathStart }}</code>. Pick the destination table — search with ⌘K/Ctrl K or click a table.
             <button type="button" @click="pendingPathStart = null">Cancel</button>
           </p>
-          <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables" :same-partition="samePartition" :hidden="hiddenKnown"
+          <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables" :same-partition="samePartition" :hidden="hiddenKnown" :picked="state.path"
                      @choose="(i) => update({ pi: i })" @show="showPath" @clear="update({ path: null, pi: 0 })" @focus="focus" @enable-audit="update({ audit: true })" />
           <Inspector :doc="doc" :cluster-names="clusterNames" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
                      @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"

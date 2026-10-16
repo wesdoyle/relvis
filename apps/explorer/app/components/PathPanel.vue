@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Relationship } from '@flowerd/core/browser';
-const props = defineProps<{ endpoints: [string, string]; paths: Relationship[][]; pi: number; audit: boolean; known: Set<string>; samePartition?: boolean; hidden?: Set<string> }>();
+const props = defineProps<{ endpoints: [string, string]; paths: Relationship[][]; pi: number; audit: boolean; known: Set<string>; samePartition?: boolean; hidden?: Set<string>; picked?: [string, string] | null }>();
 defineEmits<{ choose: [i: number]; show: []; clear: []; focus: [id: string]; enableAudit: [] }>();
 interface Hop { from: string; to: string; fromColumns: string[]; toColumns: string[]; id: string }
 /** Hops oriented along the walk from the first endpoint. */
@@ -18,6 +18,8 @@ const short = (id: string) => id.split('.').pop() ?? id;
 const label = (id: string) => `${short(id)}${props.hidden?.has(id) ? ' (hidden)' : ''}`;
 const chain = (p: Relationship[]) => [props.endpoints[0], ...hops(p).map((h) => h.to)];
 const cols = (t: string, cs: string[]) => `${short(t)}.${cs.length > 1 ? `(${cs.join(', ')})` : cs[0]}`;
+// The ends as picked: two partitions of one table fold to the same root, so the folded endpoints would read "payment → payment".
+const ends = computed(() => (props.samePartition && props.picked ? props.picked : props.endpoints));
 const chosenIndex = computed(() => Math.min(props.pi, props.paths.length - 1));
 const chosen = computed(() => props.paths[chosenIndex.value] ?? null);
 const long = computed(() => !!chosen.value && chosen.value.length > 3);
@@ -25,7 +27,7 @@ const long = computed(() => !!chosen.value && chosen.value.length > 3);
 <template>
   <section class="inspector path" aria-label="Path">
     <h3>Path</h3>
-    <p class="ends mono"><span :title="endpoints[0]">{{ short(endpoints[0]) }}</span> → <span :title="endpoints[1]">{{ short(endpoints[1]) }}</span></p>
+    <p class="ends mono"><span :title="ends[0]">{{ short(ends[0]) }}</span> → <span :title="ends[1]">{{ short(ends[1]) }}</span></p>
     <p v-if="samePartition" class="muted">Both tables are partitions of the same table.</p>
     <template v-else-if="!paths.length">
       <p class="muted">{{ audit ? 'No foreign-key path.' : 'No foreign-key path without audit edges. Turn audit edges on to include them.' }}</p>
