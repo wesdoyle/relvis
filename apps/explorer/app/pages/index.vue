@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
+import { shouldOfferResume } from '~/utils/viewState';
 import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
 import { ANIMATION_MS } from '~/composables/useCanvas';
 import type { Rect } from '~/utils/viewport';
@@ -206,12 +207,14 @@ const resumeUrl = ref<string | null>(null);
 // The view as a root-route URL, whichever alias (`/` or `/index.html`) the page was loaded under.
 const viewUrl = computed(() => router.resolve({ path: '/', query: route.query }).fullPath);
 const startupDone = ref(false);
+// The query the page was opened with: a deep link (any view state in it) gets no resume offer.
+const openedWith = { ...route.query } as Record<string, unknown>;
 // Once the schema (and so its stored state) is known: offer to import from another schema version when this one is new,
 // else offer to resume the last view. Runs once per page load, before the current URL is recorded as the last one.
 watch(fingerprint, (fp) => {
   if (!fp || startupDone.value) return;
   if (personal.fresh.value) importFrom.value = personal.previousKeys()[0] ?? null;
-  else if (personal.lastUrl.value && personal.lastUrl.value !== viewUrl.value) resumeUrl.value = personal.lastUrl.value;
+  else if (shouldOfferResume(openedWith, personal.lastUrl.value, viewUrl.value)) resumeUrl.value = personal.lastUrl.value;
   startupDone.value = true;
 }, { immediate: true });
 // Record the view being left off at, once the startup offers have been decided (resume offer shown or none).

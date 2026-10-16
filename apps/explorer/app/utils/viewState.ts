@@ -36,3 +36,14 @@ export function serializeViewState(s: ViewState): Record<string, string> {
   if (s.q) q['q'] = s.q;
   return q;
 }
+
+/** Query parameters that carry view state (spec 9.3). */
+export const VIEW_KEYS = ['view', 't', 'd', 'sel', 'c', 'path', 'pi', 'audit', 'junction', 'views', 'q'] as const;
+/**
+ * Whether to offer "resume where you left off": only when the page was opened without any view state (a deep link
+ * already says where to be), and the last recorded view differs from the current one.
+ */
+export function shouldOfferResume(query: Record<string, unknown>, lastUrl: string | null, currentUrl: string): boolean {
+  if (VIEW_KEYS.some((k) => query[k] !== undefined)) return false;
+  return !!lastUrl && lastUrl !== currentUrl;
+}

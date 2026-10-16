@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseViewState, serializeViewState, DEFAULT_VIEW } from '../app/utils/viewState';
+import { parseViewState, serializeViewState, shouldOfferResume, DEFAULT_VIEW } from '../app/utils/viewState';
 
 const known = { tables: new Set(['app.users', 'app.teams']), clusters: new Set(['app']) };
 
@@ -42,5 +42,12 @@ describe('viewState', () => {
   });
   it('treats an empty array element as absent', () => {
     expect(parseViewState({ t: ['', 'app.users'] }, known).state.t).toBeNull();
+  });
+  it('offers resume only when the page is opened without view state', () => {
+    expect(shouldOfferResume({}, '/?view=focus&t=app.users', '/')).toBe(true);
+    expect(shouldOfferResume({}, '/', '/')).toBe(false);
+    expect(shouldOfferResume({}, null, '/')).toBe(false);
+    for (const q of [{ view: 'focus', t: 'app.users' }, { sel: 'app.users' }, { c: 'app' }, { audit: '0' }]) expect(shouldOfferResume(q, '/?view=focus&t=app.teams', '/?x')).toBe(false);
+    expect(shouldOfferResume({ utm_source: 'x' }, '/?sel=app.users', '/?utm_source=x')).toBe(true);
   });
 });
