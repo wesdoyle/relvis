@@ -134,3 +134,88 @@ describe('cleanupScores', () => {
     expect(scores).toEqual({ 'p.a': 1, 'p.b': 0.36 });
   });
 });
+
+describe('empty-table', () => {
+  const ec = makeCatalog({ tables: { 'p.e': { columns: ['id'] }, 'p.w': { columns: ['id'] } } });
+  it('stats: no live rows and no writes fires, with the window in the evidence', () => {
+    const fs = cleanupFindings(ec, { relationships: [] }, stats({ 'p.e': t({ liveRows: 0, seqScan: 2 }), 'p.w': t({ liveRows: 0, insertedRows: 5, deletedRows: 5, seqScan: 1 }) }));
+    expect(find(fs, 'empty-table', 'p.e')).toMatchObject({ severity: 'medium', confidence: 'high', evidence: ['0 live rows; 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18).'] });
+    expect(find(fs, 'empty-table', 'p.w')).toBeUndefined();
+  });
+  it('stats on a replica: low confidence with a replica evidence line', () => {
+    const fs = cleanupFindings(ec, { relationships: [] }, stats({ 'p.e': t({ liveRows: 0, seqScan: 2 }) }, { context: ctx({ inRecovery: true }) }));
+    const f = find(fs, 'empty-table', 'p.e')!;
+    expect(f.confidence).toBe('low');
+    expect(f.evidence[1]).toMatch(/replica/);
+  });
+  it('without stats: rowEstimate 0 gives low confidence; views and foreign tables are excluded', () => {
+    const nc = makeCatalog({ tables: { 'p.e': { columns: ['id'], rows: 0 }, 'p.full': { columns: ['id'], rows: 40 }, 'p.unknown': { columns: ['id'] }, 'p.v': { columns: ['id'], kind: 'view', rows: 0 }, 'p.f': { columns: ['id'], kind: 'foreign', rows: 0 } } });
+    const fs = cleanupFindings(nc, { relationships: [] }, undefined);
+    expect(find(fs, 'empty-table', 'p.e')).toMatchObject({ confidence: 'low', evidence: ['Row estimate is 0; this document has no usage statistics to confirm it.'] });
+    for (const id of ['p.full', 'p.unknown', 'p.v', 'p.f']) expect(find(fs, 'empty-table', id), id).toBeUndefined();
+  });
+  it('without stats: a partitioned table is empty only when every partition estimates 0 rows', () => {
+    const mk = (a: number | null, b: number | null) => {
+      const pc = makeCatalog({ tables: { 'p.ev': { columns: ['id'], kind: 'partitioned', rows: 0 }, 'p.ev_a': { columns: ['id'], kind: 'partition', rows: a }, 'p.ev_b': { columns: ['id'], kind: 'partition', rows: b } } });
+      for (const x of pc.tables) if (x.kind === 'partition') x.partitionOf = 'p.ev';
+      return cleanupFindings(pc, { relationships: [] }, undefined);
+    };
+    expect(find(mk(0, 0), 'empty-table', 'p.ev')!.evidence[0]).toBe('Row estimate is 0 in all 2 partitions; this document has no usage statistics to confirm it.');
+    expect(find(mk(0, 1200), 'empty-table', 'p.ev')).toBeUndefined();
+    expect(find(mk(0, null), 'empty-table', 'p.ev')).toBeUndefined();
+    expect(mk(0, 0).some((f) => f.subject.id === 'p.ev_a')).toBe(false);
+  });
+});
+
+describe('rule details', () => {
+  const idx = (table: string, name: string, o: { unique?: boolean } = {}) => ({ id: `${table}.${name}`, table, name, definition: '', columns: ['k'], expressions: false, unique: o.unique ?? false, primary: false, predicate: null, method: 'btree' });
+  const ic = makeCatalog({ tables: { 'p.a': { columns: ['id', 'k'], pk: ['id'] } } });
+  ic.indexes.push(idx('p.a', 'a_k_key', { unique: true }), idx('p.a', 'a_k_excl'), idx('p.a', 'a_k_idx'));
+  ic.constraints.push({ id: 'p.a.a_k_excl', table: 'p.a', kind: 'exclusion', name: 'a_k_excl', columns: ['k'], references: null, definition: null });
+  const istats = { 'p.a.a_k_key': { scans: 0, lastScan: null, sizeBytes: 8192 }, 'p.a.a_k_excl': { scans: 0, lastScan: null, sizeBytes: 8192 }, 'p.a.a_k_idx': { scans: 0, lastScan: null, sizeBytes: 1258291 } };
+  it('unused-index skips a unique non-primary index and a non-unique index backing a constraint', () => {
+    const fs = cleanupFindings(ic, { relationships: [] }, stats({ 'p.a': t({ seqScan: 3 }) }, { indexes: istats }));
+    expect(find(fs, 'unused-index', 'p.a.a_k_key')).toBeUndefined();
+    expect(find(fs, 'unused-index', 'p.a.a_k_excl')).toBeUndefined();
+    expect(find(fs, 'unused-index', 'p.a.a_k_idx')!.evidence).toEqual(['Index a_k_idx never scanned in 212 days (counters since 2026-03-18); 1.2 MB.']);
+  });
+  it('replica: unused-index medium, write-only-table low with a replica line', () => {
+    const lc = makeCatalog({ tables: { 'p.log': { columns: ['id'] } } });
+    const fs = cleanupFindings(lc, { relationships: [] }, stats({ 'p.log': t({ insertedRows: 400 }) }, { context: ctx({ inRecovery: true }) }));
+    const w = find(fs, 'write-only-table', 'p.log')!;
+    expect(w.confidence).toBe('low');
+    expect(w.evidence).toEqual(['400 rows inserted, updated or deleted, but no reads in 212 days (counters since 2026-03-18).', 'Collected on a replica: writes are not counted on replicas, so the write counts here are not reliable.']);
+    const fi = cleanupFindings(ic, { relationships: [] }, stats({ 'p.a': t({ seqScan: 3 }) }, { indexes: istats, context: ctx({ inRecovery: true }) }));
+    const i = find(fi, 'unused-index', 'p.a.a_k_idx')!;
+    expect(i.confidence).toBe('medium');
+    expect(i.evidence[1]).toMatch(/replica/);
+  });
+  it('orphan and backup-named evidence text', () => {
+    const fs = cleanupFindings(catalog, rels, undefined);
+    expect(find(fs, 'orphan-table', 'p.idle')!.evidence).toEqual(['No foreign keys in or out; no views depend on it.']);
+    expect(find(fs, 'backup-named-table', 'p.orders_old')!.evidence).toEqual(['Name "orders_old" contains "_old".']);
+    expect(find(fs, 'backup-named-table', 'p.radar_20160323')!.evidence).toEqual(['Name "radar_20160323" contains the date-like number "20160323".']);
+  });
+  const vc = () => {
+    const c = makeCatalog({ tables: { 'p.x': { columns: ['id'] }, 'p.y': { columns: ['id'] }, 'p.v': { columns: ['id'], kind: 'view' } } });
+    c.viewDependencies.push({ view: 'p.v', references: 'p.x' }, { view: 'p.v', references: 'p.y' });
+    return c;
+  };
+  it('dead-view: evidence lists the unused tables; one used dependency stops it', () => {
+    const dead = find(cleanupFindings(vc(), { relationships: [] }, stats({ 'p.x': t(), 'p.y': t() })), 'dead-view', 'p.v')!;
+    expect(dead.evidence).toEqual(['Depends only on tables with an unused-table finding: p.x, p.y; window 212 days (counters since 2026-03-18).']);
+    expect(find(cleanupFindings(vc(), { relationships: [] }, stats({ 'p.x': t(), 'p.y': t({ seqScan: 4 }) })), 'dead-view', 'p.v')).toBeUndefined();
+  });
+  it('dead-view is never more confident than the unused-table findings it rests on', () => {
+    const fs = cleanupFindings(vc(), { relationships: [] }, stats({ 'p.x': t(), 'p.y': t() }, { context: ctx({ serverVersionNum: 150008 }) }));
+    expect(find(fs, 'unused-table', 'p.x')!.confidence).toBe('medium');
+    expect(find(fs, 'dead-view', 'p.v')!.confidence).toBe('medium');
+  });
+  it('a table whose read counters were not collected gets no usage rules', () => {
+    const nc = makeCatalog({ tables: { 'p.locked': { columns: ['id'] } } });
+    const nul = t({ seqScan: null, idxScan: null, insertedRows: null, updatedRows: null, deletedRows: null, liveRows: null });
+    const fs = cleanupFindings(nc, { relationships: [] }, stats({ 'p.locked': nul }));
+    expect(fs.filter((f) => ['unused-table', 'write-only-table', 'static-table', 'empty-table'].includes(f.rule))).toEqual([]);
+    expect(find(fs, 'orphan-table', 'p.locked')).toBeDefined();
+  });
+});

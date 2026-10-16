@@ -81,9 +81,9 @@ Thresholds are options with defaults; CLI flags set them.
 | `unused-table` | No reads and no writes in the window, or on PG16+ the latest read (`lastSeqScan`/`lastIdxScan`) is older than `unusedDays` (default 90) and there are no writes (a table that is written but never read is `write-only-table` instead) | high | yes |
 | `write-only-table` | Writes in the window but no reads | medium | yes |
 | `static-table` | Reads but zero inserts/updates/deletes in the window, and the table is not referenced by foreign keys (referenced static tables are usually reference data) | low | yes |
-| `empty-table` | `liveRows = 0` (or `reltuples = 0` without stats) and no writes in the window | medium | partial |
+| `empty-table` | `liveRows = 0` (or `reltuples = 0` without stats; for a partitioned table, every partition's `reltuples = 0`) and no writes in the window | medium | partial |
 | `orphan-table` | No foreign keys in or out, not referenced by any view, not a partition | low | no |
-| `backup-named-table` | Name matches `_(old|bak|backup|copy|tmp|temp|archive|deprecated|legacy)\b`, a `_v\d+$` suffix, or an embedded date (`\d{8}`, `\d{4}_\d{2}_\d{2}`) | medium | no |
+| `backup-named-table` | Name matches `_(old|bak|backup|copy|tmp|temp|archive|deprecated|legacy)(_|$)`, a `_v\d+$` suffix, or an embedded date (`\d{8}`, `\d{4}_\d{2}_\d{2}`) | medium | no |
 | `unused-index` | `scans = 0` in the window; index is not primary, not unique, not backing a constraint | medium (high if `sizeBytes` > 100 MB) | yes |
 | `dead-view` | Every relation the view depends on has an `unused-table` finding | medium | yes |
 

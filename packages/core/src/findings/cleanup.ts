@@ -65,9 +65,21 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
   }
 
   if (!stats) {
+    // A partitioned parent's own reltuples is 0 on older servers whatever its partitions hold, so judge it by its partitions.
+    const partitionEstimates = new Map<string, Array<number | null>>();
+    for (const t of catalog.tables) {
+      const r = roots.get(t.id);
+      if (r !== undefined && t.kind === 'partition') partitionEstimates.set(r, [...(partitionEstimates.get(r) ?? []), t.rowEstimate]);
+    }
     for (const t of subjects) {
-      if (t.rowEstimate === 0 && t.kind !== 'view' && t.kind !== 'foreign')
+      if (t.kind === 'view' || t.kind === 'foreign') continue;
+      const parts = partitionEstimates.get(t.id);
+      if (parts) {
+        if (parts.every((n) => n === 0))
+          push('empty-table', 'table', t.id, t.id, 'medium', 'low', 'Has no rows according to the planner estimate.', [`Row estimate is 0 in all ${plural(parts.length, 'partition')}; this document has no usage statistics to confirm it.`]);
+      } else if (t.rowEstimate === 0) {
         push('empty-table', subjectKind(t), t.id, t.id, 'medium', 'low', 'Has no rows according to the planner estimate.', ['Row estimate is 0; this document has no usage statistics to confirm it.']);
+      }
     }
     return sortFindings(out);
   }
@@ -85,12 +97,14 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
   // last_seq_scan / last_idx_scan exist from PostgreSQL 16
   const noLastScan = ctx.serverVersionNum < 160000;
   const rolled = rolledUpTableStats(catalog, stats);
-  const unused = new Set<string>();
+  // confidence of each unused-table finding, so a dead view is never more certain than the tables it rests on
+  const unused = new Map<string, Confidence>();
 
   for (const t of subjects) {
     if (t.kind === 'view' || t.kind === 'foreign') continue;
     const s = rolled.get(t.id);
-    if (!s) continue;
+    // all read counters null means the collector could not read this table's stats (e.g. locked), not that it was never read
+    if (!s || (s.seqScan === null && s.idxScan === null && s.lastSeqScan === null && s.lastIdxScan === null)) continue;
     const kind = subjectKind(t);
     const reads = (s.seqScan ?? 0) + (s.idxScan ?? 0);
     const writes = (s.insertedRows ?? 0) + (s.updatedRows ?? 0) + (s.deletedRows ?? 0);
@@ -101,8 +115,8 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
       const readLine = reads === 0 ? `No reads in ${span}${since}.` : `Last read ${isoDate(lastRead!)} (${daysBetween(lastRead!, now)} days ago); ${plural(reads, 'read')} in ${span}${since}.`;
       const conf = minConf(readConf, noLastScan && lastRead === null ? 'medium' : 'high');
       const lastScanNote = noLastScan ? [`PostgreSQL ${Math.floor(ctx.serverVersionNum / 10000)} does not record last-scan times, so only the counters are checked.`] : [];
+      unused.set(t.id, conf);
       push('unused-table', kind, t.id, t.id, 'high', conf, reads === 0 ? 'No reads and no writes in the statistics window.' : `Not read since ${isoDate(lastRead!)} and no writes in the statistics window.`, [readLine, writeLine, ...lastScanNote, ...readNote]);
-      unused.add(t.id);
     } else if (writes > 0 && reads === 0) {
       push('write-only-table', kind, t.id, t.id, 'medium', writeConf, 'Written to but never read.', [`${plural(writes, 'row')} inserted, updated or deleted, but no reads in ${span}${since}.`, ...writeNote]);
     } else if (reads > 0 && writes === 0 && !referenced.has(t.id)) {
@@ -127,7 +141,7 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
     if (v.kind !== 'view' && v.kind !== 'materialized_view') continue;
     const deps = [...new Set(catalog.viewDependencies.filter((d) => d.view === v.id).map((d) => root(d.references)))].sort(compareStrings);
     if (deps.length && deps.every((d) => unused.has(d)))
-      push('dead-view', 'view', v.id, v.id, 'medium', readConf, 'Every relation this view reads is unused.', [`Depends only on tables with an unused-table finding: ${deps.join(', ')}; window ${span}${since}.`, ...readNote]);
+      push('dead-view', 'view', v.id, v.id, 'medium', minConf(readConf, ...deps.map((d) => unused.get(d)!)), 'Every relation this view reads is unused.', [`Depends only on tables with an unused-table finding: ${deps.join(', ')}; window ${span}${since}.`, ...readNote]);
   }
   return sortFindings(out);
 }
