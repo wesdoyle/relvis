@@ -219,3 +219,10 @@ test('back after a palette pick returns to the view before the search, without t
   await settled(page);
   await expect(paletteInput(page)).toHaveCount(0);
 });
+
+test('the 500-table map opens readable at 1440×900: cluster labels are drawn even below the names zoom band', async ({ page }) => {
+  await open(page, 'synthetic');
+  await expect(page.locator('[data-cluster]')).toHaveCount(56);
+  await expect(page.locator('[data-overview-label]')).toHaveCount(56);
+  await expect(page.locator('[data-overview-label]').first()).toBeVisible();
+});

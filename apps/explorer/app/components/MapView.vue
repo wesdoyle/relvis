@@ -214,8 +214,9 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
               </template>
             </g>
           </template>
-          <!-- Zoomed out, tile text is too small to read: cluster names are drawn at a constant screen size instead. -->
-          <g v-if="lod === 'names'" class="overview" aria-hidden="true">
+          <!-- Zoomed out, tile text is too small to read: cluster names are drawn at a constant screen size instead, at
+               every zoom below the full level (a large map opens below 15%, and must still be readable there). -->
+          <g v-if="lod !== 'full'" class="overview" aria-hidden="true">
             <template v-for="c in scene.clusters" :key="c.id">
               <template v-if="isVisible(c) && overviewLabel(c, k)">
                 <text :class="{ dimmed: hoverCluster && !linked.has(c.id) }" :x="c.x + c.width / 2" :y="c.y + c.height / 2" text-anchor="middle" :style="{ fontSize: `${overviewLabel(c, k)!.px / k}px` }" :data-overview-label="c.id">

@@ -512,9 +512,12 @@ rendered in a muted tone. Columns beyond 20 are folded behind
 "+k columns" and expand on click.
 
 Level of detail by zoom: full boxes above 40%; names only between
-15% and 40%; flat rectangles with no text below 15%. Edges switch to
-single-pixel lines without end marks below 40%. Off-screen elements
-are not rendered.
+15% and 40%; flat rectangles with no tile text below 15% zoom. On the
+map, cluster overview labels (collision-placed) are drawn at constant
+screen size at every zoom below 40%, where cluster header text is not
+drawn, so a large map that opens below 15% is still readable. Edges
+switch to single-pixel lines without end marks below 40%. Off-screen
+elements are not rendered.
 
 Typography: Inter for text, JetBrains Mono for types and identifiers,
 both bundled locally so the static build works offline. Colour: a

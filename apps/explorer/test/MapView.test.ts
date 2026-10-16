@@ -45,6 +45,19 @@ describe('MapView', () => {
     expect(labelled.sort()).toEqual(clusters.sort());
     for (const t of w!.findAll('[data-overview-label]')) expect(t.text().length).toBeGreaterThan(0);
   });
+  it('below the names band (no tile text), the overview labels are still drawn: the map is readable on open', async () => {
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    // A stage this small fits the 500-table map below 15% zoom.
+    HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300, toJSON() {} }) as DOMRect;
+    try {
+      await mountMap(synthetic);
+      expect(w!.find('svg > g').attributes('data-lod')).toBe('blocks');
+      const clusters = w!.findAll('[data-cluster]').map((c) => c.attributes('data-cluster'));
+      const labelled = w!.findAll('[data-overview-label]').map((t) => t.attributes('data-overview-label'));
+      expect(labelled.sort()).toEqual(clusters.sort());
+      expect(w!.findAll('[data-cluster] text')).toHaveLength(0); // no tile or header text
+    } finally { HTMLElement.prototype.getBoundingClientRect = orig; }
+  });
   it('a reload reuses the scene kept in sessionStorage without laying out again', async () => {
     await mountMap(synthetic);
     expect(layoutCalls.length).toBeGreaterThan(0);
