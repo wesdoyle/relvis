@@ -32,13 +32,21 @@ export function buildSearchIndex(doc: SchemaDocument): SearchIndex {
 
 const EXACT = 10_000; const TABLE_BONUS = 100; const PREFIX = 50; const COMMENT = -2000;
 /**
- * The lowest fuzzysort score (0 to 1) kept for a query of `n` characters. Letters picked out one by one across a long
- * name (`users` in `customer_customer_item_25`) score about 0.3, contiguous or word-initial matches (`cust_id`,
- * `custid`, `core.us`) 0.7 and up. Longer queries need a higher score: a short query has few ways to match, a long one
- * matched letter by letter is almost never what was meant. A typo that leaves the query a scattered subsequence
- * (`rentl`) is dropped with them.
+ * Match tiers, each above every lower one; within a tier the fuzzysort score (0 to 1) orders the hits. Nothing that
+ * fuzzysort matches is dropped: letters picked out one by one across a long name only rank below every real substring.
  */
-export const fuzzyThreshold = (n: number) => Math.min(0.45, 0.25 + 0.05 * n);
+const T_PREFIX = 4000, T_WORD = 3000, T_SUBSTRING = 2000;
+/** A match found only through the query's singular (`users` → `user`) ranks just below the same tier for the query. */
+const STEM_PENALTY = 500;
+/** The name matched against: the column name for columns, the name after the schema for tables and types. */
+const nameOf = (e: Entry) => e.short.target.toLowerCase().slice(e.kind === 'column' ? 0 : e.short.target.indexOf('.') + 1);
+/** The tier of `q` in `name`: prefix, after a word boundary (`_` or `.`), anywhere, or 0. */
+function tier(name: string, q: string): number {
+  const i = name.indexOf(q); if (i < 0) return 0;
+  if (i === 0) return T_PREFIX;
+  for (let j = i; j >= 0; j = name.indexOf(q, j + 1)) { const c = name[j - 1]; if (c === '_' || c === '.') return T_WORD; }
+  return T_SUBSTRING;
+}
 
 export function search(index: SearchIndex, raw: string, limit = 50): SearchHit[] {
   let q = raw.trim(); if (!q) return [];
@@ -64,7 +72,17 @@ export function search(index: SearchIndex, raw: string, limit = 50): SearchHit[]
     }
     const pool = kinds ? index.pool.filter(inKind) : index.pool;
     for (const e of pool) if (e.lowerComment.includes(ql)) offer(e, COMMENT);
-    for (const r of fuzzysort.go(q, pool, { key: q.includes('.') ? 'full' : 'short', limit: limit * 4, threshold: fuzzyThreshold(q.length) })) offer(r.obj, r.score);
+    const dotted = q.includes('.'); const key = dotted ? 'full' : 'short';
+    // Substring tiers, over the full label for dotted queries; a plural query also tries its singular.
+    const stem = !dotted && ql.length > 3 && ql.endsWith('s') ? ql.slice(0, -1) : null;
+    for (const e of pool) {
+      const name = dotted ? e.lowerLabel : nameOf(e);
+      let t = tier(name, ql);
+      if (!t && stem) { const ts = tier(name, stem); if (ts) t = ts - STEM_PENALTY; }
+      if (t) offer(e, t + (fuzzysort.single(q, e[key])?.score ?? 0));
+    }
+    // fuzzysort drops scores under 0.5 by default; threshold 0 keeps every match (the tiers above do the ranking).
+    for (const r of fuzzysort.go(q, pool, { key, limit: limit * 4, threshold: 0 })) offer(r.obj, r.score);
   }
   return [...scored.values()]
     .sort((a, b) => b.s - a.s || b.e.importance - a.e.importance || compareStrings(a.e.label, b.e.label))

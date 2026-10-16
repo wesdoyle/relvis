@@ -433,9 +433,12 @@ map and focus views do not depend on the spike's outcome.
 
 - Command palette (Cmd/Ctrl-K): fuzzy search over table names, column
   names, comments and type names, ranked by match quality then
-  importance. Fuzzy matches below a score threshold that rises with
-  the query length are dropped, so letters picked out one by one
-  across a long name do not appear. Query syntax: `schema.table`, `table.column`,
+  importance. Match quality is tiered: exact name, then prefix, then
+  a match after a word boundary (`_` or `.`), then any substring, then
+  fuzzy matches by score; a plural query also matches its singular
+  (`users` finds `user_id`) just below the same tier. Nothing fuzzy
+  matches is dropped: letters picked out one by one across a long name
+  rank below every substring match. Query syntax: `schema.table`, `table.column`,
   `col:` prefix to search columns only, `type:` to search column
   types. Enter focuses the selected table; Shift-Enter adds it to a
   path query.

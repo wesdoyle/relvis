@@ -74,15 +74,25 @@ describe('search', () => {
     const t0 = performance.now(); const hits = search(bidx, 'id'); const ms = performance.now() - t0;
     expect(hits.length).toBe(50); expect(ms).toBeLessThan(150);
   });
-  it('drops scattered-letter matches: `users` finds the users table, not customer_customer_item_25', () => {
-    const bidx = buildSearchIndex(big);
-    const hits = search(bidx, 'users');
-    expect(hits[0]?.id).toBe('core.users');
-    expect(hits.some((h) => /customer_customer_item_25|warehouse_warehouse_note_67/.test(h.id))).toBe(false);
-    // Short scattered matches go too, while contiguous and word-initial matches stay.
-    expect(search(bidx, 'usr').some((h) => h.id.endsWith('.customer_id'))).toBe(false);
+  it('ranks in tiers: exact, prefix, word-boundary, substring, then fuzzy, dropping nothing', () => {
+    const d = structuredClone(big);
+    d.catalog.columns.push({ ...d.catalog.columns.find((c) => c.table === 'core.tenants')!, name: 'user_id' });
+    const bidx = buildSearchIndex(d);
+    const ids = search(bidx, 'users', 200).map((h) => h.id);
+    expect(ids[0]).toBe('core.users');
+    const userId = ids.indexOf('core.tenants.user_id'); const scattered = ids.findIndex((i) => i.includes('customer_customer_item_25'));
+    expect(userId).toBeGreaterThan(0);
+    expect(scattered).toBeGreaterThan(userId); // still returned, below every real match
     expect(search(bidx, 'custid')[0]?.id).toMatch(/\.customer_id$/);
     expect(search(bidx, 'core.us')[0]?.id).toBe('core.users');
-    expect(search(bidx, 'core.us').some((h) => h.id.startsWith('core.customer'))).toBe(false);
+    // Word-boundary beats a plain substring: `note` after `_` ranks above `note` inside a word.
+    const w = structuredClone(tiny);
+    w.catalog.columns.push({ ...w.catalog.columns[0]!, table: 'app.teams', name: 'footnote' }, { ...w.catalog.columns[0]!, table: 'app.teams', name: 'team_note' });
+    const nids = search(buildSearchIndex(w), 'note').map((h) => h.id);
+    expect(nids.indexOf('app.teams.team_note')).toBeLessThan(nids.indexOf('app.teams.footnote'));
+  });
+  it('a typo that leaves the query a subsequence still finds the table: `rentl` returns rental', () => {
+    const p = buildSearchIndex(load('pagila.json'));
+    expect(search(p, 'rentl').map((h) => h.id)).toContain('public.rental');
   });
 });
