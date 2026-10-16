@@ -29,7 +29,7 @@ Live extraction adds an optional `stats` block. It is collected by default; `flo
 - `serverStartedAt`: `pg_postmaster_start_time()`.
 - `inRecovery`: `pg_is_in_recovery()` — true on a read replica.
 - `serverVersionNum`: integer, to know whether `last_seq_scan`/`last_idx_scan` exist (PostgreSQL 16+).
-- `windowStart`: the later of `statsReset` and, before PostgreSQL 15, `serverStartedAt` (counters did not survive restarts before 15). `windowDays` derived from it.
+- The window is not stored; `statsWindow(context)` derives it. Its start is the later of `statsReset` and, before PostgreSQL 15, `serverStartedAt` (counters did not survive restarts before 15). From 15 with no recorded reset, the start falls back to `serverStartedAt` and the window is marked a lower bound. Its length in days runs from the start to `collectedAt`.
 
 `stats.tables[tableId]` from `pg_stat_user_tables` (plus `pg_class` for partitions folded later):
 - `seqScan`, `idxScan` (null when not tracked), `lastSeqScan`, `lastIdxScan` (PG16+, else null).
@@ -78,7 +78,7 @@ Thresholds are options with defaults; CLI flags set them.
 
 | Rule | Fires when | Severity | Needs stats |
 |---|---|---|---|
-| `unused-table` | No scans in the window (`seqScan + idxScan = 0`), or on PG16+ the latest of `lastSeqScan`/`lastIdxScan` is older than `unusedDays` (default 90) | high | yes |
+| `unused-table` | No reads and no writes in the window, or on PG16+ the latest read (`lastSeqScan`/`lastIdxScan`) is older than `unusedDays` (default 90) and there are no writes (a table that is written but never read is `write-only-table` instead) | high | yes |
 | `write-only-table` | Writes in the window but no reads | medium | yes |
 | `static-table` | Reads but zero inserts/updates/deletes in the window, and the table is not referenced by foreign keys (referenced static tables are usually reference data) | low | yes |
 | `empty-table` | `liveRows = 0` (or `reltuples = 0` without stats) and no writes in the window | medium | partial |
