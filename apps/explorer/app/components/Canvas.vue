@@ -1,0 +1,20 @@
+<script setup lang="ts">
+const root = ref<HTMLElement | null>(null);
+const canvas = useCanvas(root);
+const emit = defineEmits<{ backgroundClick: [] }>();
+function up() { if (!canvas.onPointerUp()) emit('backgroundClick'); }
+defineExpose({ fit: canvas.fit, zoomBy: canvas.zoomBy, transform: canvas.transform, isVisible: canvas.isVisible, lod: canvas.lod });
+provide('canvas', canvas);
+const g = computed(() => `translate(${canvas.transform.value.x} ${canvas.transform.value.y}) scale(${canvas.transform.value.k})`);
+</script>
+<template>
+  <div ref="root" class="canvas" @wheel.prevent="canvas.onWheel" @pointerdown="canvas.onPointerDown" @pointermove="canvas.onPointerMove" @pointerup="up" @dblclick.self="$emit('backgroundClick')">
+    <svg class="canvas-svg" :width="canvas.size.value.w" :height="canvas.size.value.h" role="img" aria-label="Schema diagram">
+      <g :transform="g" :data-lod="canvas.lod.value"><slot :lod="canvas.lod.value" :is-visible="canvas.isVisible" /></g>
+    </svg>
+  </div>
+</template>
+<style scoped>
+.canvas { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: none; cursor: grab; background: var(--bg); }
+.canvas:active { cursor: grabbing; } .canvas-svg { display: block; }
+</style>

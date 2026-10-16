@@ -1,0 +1,24 @@
+import { describe, it, expect } from 'vitest';
+import { zoomAt, fitBounds, visibleWorldRect, intersects, lod } from '../app/utils/viewport';
+
+describe('viewport', () => {
+  it('zoomAt keeps the point under the cursor fixed', () => {
+    const t = { x: 10, y: 20, k: 1 };
+    const t2 = zoomAt(t, 100, 100, 2);
+    // world point under (100,100) before: ((100-10)/1, (100-20)/1) = (90, 80); after it must map back to (100,100)
+    expect(90 * t2.k + t2.x).toBeCloseTo(100); expect(80 * t2.k + t2.y).toBeCloseTo(100);
+  });
+  it('zoomAt clamps', () => { expect(zoomAt({ x: 0, y: 0, k: 2.9 }, 0, 0, 2).k).toBe(3); expect(zoomAt({ x: 0, y: 0, k: 0.06 }, 0, 0, 0.5).k).toBe(0.05); });
+  it('fitBounds centres and never exceeds k=1', () => {
+    const t = fitBounds({ x: 0, y: 0, width: 200, height: 100 }, 1000, 1000, 0);
+    expect(t.k).toBe(1); expect(t.x).toBe(400); expect(t.y).toBe(450);
+    expect(fitBounds({ x: 0, y: 0, width: 4000, height: 1000 }, 1000, 500, 0).k).toBe(0.25);
+  });
+  it('visibleWorldRect and intersects', () => {
+    const r = visibleWorldRect({ x: -100, y: -50, k: 2 }, 400, 200);
+    expect(r).toEqual({ x: 50, y: 25, width: 200, height: 100 });
+    expect(intersects(r, { x: 240, y: 120, width: 20, height: 20 })).toBe(true);
+    expect(intersects(r, { x: 260, y: 120, width: 20, height: 20 })).toBe(false);
+  });
+  it('lod thresholds', () => { expect(lod(0.4)).toBe('full'); expect(lod(0.39)).toBe('names'); expect(lod(0.15)).toBe('names'); expect(lod(0.149)).toBe('blocks'); });
+});
