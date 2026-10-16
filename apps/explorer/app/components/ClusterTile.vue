@@ -26,7 +26,7 @@ const label = computed(() => {
   if (leadGlyph.value) chars -= 2;
   if (props.tile.partitions) chars -= 2 + String(props.tile.partitions).length;
   if (props.hub) chars -= 1;
-  if (props.cleanup?.ghost) chars -= 2;
+  if (props.cleanup?.ghost) chars -= 4; // the badge plus a gap, at bold-label widths
   return fitLabel(props.tile.name, chars);
 });
 const tooltip = computed(() => {
@@ -69,6 +69,15 @@ const tooltip = computed(() => {
 .tile { cursor: pointer; }
 .tile .body { fill: var(--surface); stroke: var(--border); }
 .tile.view .body { stroke-dasharray: 4 3; }
+/* Cleanup lens. Band fills are light enough (dark enough in dark mode) that --text keeps 4.5:1 on them, so muted text
+   and glyphs switch to --text on shaded tiles (rules at the end). Declared before the hover, focus and selection rules so those still win. */
+.tile.band-1 .body { fill: var(--cleanup-1); }
+.tile.band-2 .body { fill: var(--cleanup-2); }
+.tile.band-3 .body { fill: var(--cleanup-3); }
+.tile.band-4 .body { fill: var(--cleanup-4); }
+/* A strong candidate reads as fading out: dashed, heavier outline and a see-through fill. */
+.tile.ghost .body { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 4 3; fill-opacity: 0.55; }
+.ghost-badge { fill: var(--text); fill-opacity: 0.8; }
 .tile:hover .body { stroke: var(--accent); }
 .tile:focus { outline: none; }
 .tile:focus-visible .body { stroke: var(--accent); stroke-width: 2.5; }
@@ -81,15 +90,7 @@ const tooltip = computed(() => {
 .parts text { font-size: 10.5px; fill: var(--text-muted); font-variant-numeric: tabular-nums; }
 .kind { fill: none; stroke: var(--text-muted); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
 .hubdot { fill: var(--accent); }
-/* Cleanup lens. Band fills are light enough (dark enough in dark mode) that --text keeps 4.5:1 on them, so muted text
-   and glyphs switch to --text on shaded tiles. */
-.tile.band-1 .body { fill: var(--cleanup-1); }
-.tile.band-2 .body { fill: var(--cleanup-2); }
-.tile.band-3 .body { fill: var(--cleanup-3); }
-.tile.band-4 .body { fill: var(--cleanup-4); }
+/* After the junction, view and glyph rules: muted text does not reach 4.5:1 on the darker bands. */
 .tile.shaded .name, .tile.shaded .parts text { fill: var(--text); }
 .tile.shaded .kind { stroke: var(--text); }
-/* A strong candidate reads as fading out: dashed, heavier outline and a see-through fill. */
-.tile.ghost .body { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 4 3; fill-opacity: 0.55; }
-.ghost-badge { fill: var(--text); fill-opacity: 0.8; }
 </style>

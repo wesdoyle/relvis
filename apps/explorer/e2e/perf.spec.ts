@@ -141,6 +141,18 @@ test('panning the 500-table map at fit has no long tasks', async ({ page }) => {
   expect(r.longTasks).toBe(BUDGET.longTasks);
 });
 
+// The cleanup lens is styling over the same scene; its per-tile data is computed once, so a pan frame costs the same.
+test('panning the 500-table map under the cleanup lens has no long tasks', async ({ page }) => {
+  await open(page, 'synthetic', '?lens=cleanup');
+  await expect(page.locator('[data-cluster]')).toHaveCount(56);
+  await expect(page.locator('g.tile.ghost').first()).toBeAttached();
+  const before = await page.locator('.stage .canvas-svg > g').getAttribute('transform');
+  const r = await measureDrag(page);
+  record('pan map at fit, cleanup lens', r);
+  await expectPanned(page, before);
+  expect(r.longTasks).toBe(BUDGET.longTasks);
+});
+
 test('panning a depth-2 focus view has no long tasks', async ({ page }) => {
   await open(page, 'synthetic', '?view=focus&t=core.tenants&d=2');
   const before = await page.locator('.stage .canvas-svg > g').getAttribute('transform');
