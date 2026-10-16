@@ -1,7 +1,16 @@
 // Queries run inside the extractor's snapshot transaction (see live/index.ts).
 import type { TransactionSql as Sql } from 'postgres';
 
-type Opt = { includeSchemas: string[]; excludeSchemas: string[] };
+/** `locked`: oids (as text) of relations with an ACCESS EXCLUSIVE lock held or requested by another session (see qLocked). */
+type Opt = { includeSchemas: string[]; excludeSchemas: string[]; locked?: string[] };
+
+/**
+ * `expr` unless relation `oidExpr` is locked, else null. pg_get_expr and pg_get_constraintdef take a lock on the
+ * relation; behind a migration's ACCESS EXCLUSIVE lock they would wait (and make later sessions queue behind us).
+ */
+function unlessLocked(sql: Sql, o: Opt, oidExpr: string, expr: string) {
+  return sql`case when ${sql.unsafe(oidExpr)} = any(${o.locked ?? []}::text[]::oid[]) then null else ${sql.unsafe(expr)} end`;
+}
 
 /** Fragment: schema n (alias) passes include/exclude and is not a system schema. */
 function nsFilter(sql: Sql, o: Opt, alias = 'n') {
@@ -21,14 +30,33 @@ export const qSchemas = (sql: Sql, o: Opt) => sql<SchemaRow[]>`
   select n.nspname as name, pg_get_userbyid(n.nspowner) as owner, obj_description(n.oid, 'pg_namespace') as comment
   from pg_namespace n where ${nsFilter(sql, o)} and ${notExt(sql, 'pg_namespace', 'n.oid')} order by 1`;
 
-export interface TableRow { schema: string; name: string; relkind: string; comment: string | null; row_estimate: number | null; size_bytes: number; is_partition: boolean; partition_bound: string | null }
+export interface TableRow { schema: string; name: string; relkind: string; comment: string | null; row_estimate: number | null; is_partition: boolean; partition_bound: string | null }
 export const qTables = (sql: Sql, o: Opt) => sql<TableRow[]>`
   select n.nspname as schema, c.relname as name, c.relkind, obj_description(c.oid, 'pg_class') as comment,
     case when c.reltuples < 0 then null else c.reltuples::bigint::float8 end as row_estimate,
-    pg_total_relation_size(c.oid)::float8 as size_bytes,
-    c.relispartition as is_partition, pg_get_expr(c.relpartbound, c.oid) as partition_bound
+    c.relispartition as is_partition, ${unlessLocked(sql, o, 'c.oid', 'pg_get_expr(c.relpartbound, c.oid)')} as partition_bound
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r','p','v','m','f') and ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')}
+  order by 1, 2`;
+
+/**
+ * Relations with an ACCESS EXCLUSIVE lock granted to, or awaited by, another session (a migration, VACUUM FULL,
+ * REINDEX). Read once, before the other queries, which then skip the lock-taking functions for these relations.
+ */
+export interface LockedRow { oid: string; name: string; relkind: string }
+export const qLocked = (sql: Sql) => sql<LockedRow[]>`
+  select distinct l.relation::text as oid, n.nspname || '.' || c.relname as name, c.relkind
+  from pg_locks l join pg_class c on c.oid = l.relation join pg_namespace n on n.oid = c.relnamespace
+  where l.locktype = 'relation' and l.mode = 'AccessExclusiveLock' and l.pid <> pg_backend_pid()
+    and l.database = (select oid from pg_database where datname = current_database())
+  order by 2`;
+
+/** Sizes are read separately from qTables so that a role without EXECUTE on pg_total_relation_size costs sizes only. */
+export interface SizeRow { schema: string; name: string; size_bytes: number | null }
+export const qSizes = (sql: Sql, o: Opt) => sql<SizeRow[]>`
+  select n.nspname as schema, c.relname as name, ${unlessLocked(sql, o, 'c.oid', 'pg_total_relation_size(c.oid)::float8')} as size_bytes
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where c.relkind in ('r','p','m','f') and ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')}
   order by 1, 2`;
 
 export interface InheritRow { child: string; parent: string; child_is_partition: boolean }
@@ -42,7 +70,7 @@ export interface ColumnRow { schema: string; table: string; ordinal: number; nam
 export const qColumns = (sql: Sql, o: Opt) => sql<ColumnRow[]>`
   select n.nspname as schema, c.relname as table, a.attnum as ordinal, a.attname as name,
     format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as nullable,
-    pg_get_expr(d.adbin, d.adrelid) as default,
+    ${unlessLocked(sql, o, 'c.oid', 'pg_get_expr(d.adbin, d.adrelid)')} as default,
     case a.attidentity when 'a' then 'always' when 'd' then 'by default' else null end as identity,
     a.attgenerated::text as attgenerated, col_description(c.oid, a.attnum) as comment
   from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
@@ -51,7 +79,7 @@ export const qColumns = (sql: Sql, o: Opt) => sql<ColumnRow[]>`
     and ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')}
   order by 1, 2, 3`;
 
-export interface ConstraintRow { schema: string; table: string; name: string; contype: string; columns: string[] | null; ref_schema: string | null; ref_table: string | null; ref_columns: string[] | null; on_delete: string; on_update: string; match: string; deferrable: boolean; initially_deferred: boolean; definition: string }
+export interface ConstraintRow { schema: string; table: string; name: string; contype: string; columns: string[] | null; ref_schema: string | null; ref_table: string | null; ref_columns: string[] | null; on_delete: string; on_update: string; match: string; deferrable: boolean; initially_deferred: boolean; definition: string | null }
 export const qConstraints = (sql: Sql, o: Opt) => sql<ConstraintRow[]>`
   select n.nspname as schema, c.relname as table, con.conname as name, con.contype,
     -- check constraints list their columns in table order (conkey follows expression order, which a dump cannot reproduce)
@@ -61,7 +89,7 @@ export const qConstraints = (sql: Sql, o: Opt) => sql<ConstraintRow[]>`
     (select array_agg(a.attname order by k.ord) from unnest(con.confkey) with ordinality k(attnum, ord)
        join pg_attribute a on a.attrelid = con.confrelid and a.attnum = k.attnum) as ref_columns,
     con.confdeltype as on_delete, con.confupdtype as on_update, con.confmatchtype as match,
-    con.condeferrable as deferrable, con.condeferred as initially_deferred, pg_get_constraintdef(con.oid) as definition
+    con.condeferrable as deferrable, con.condeferred as initially_deferred, ${unlessLocked(sql, o, 'con.conrelid', 'pg_get_constraintdef(con.oid)')} as definition
   from pg_constraint con join pg_class c on c.oid = con.conrelid join pg_namespace n on n.oid = c.relnamespace
   left join pg_class fc on fc.oid = con.confrelid left join pg_namespace fn on fn.oid = fc.relnamespace
   where con.contype in ('p','f','u','c','x') and con.conparentid = 0 and ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')}
@@ -77,6 +105,8 @@ export const qIndexes = (sql: Sql, o: Opt) => sql<IndexRow[]>`
   from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace n on n.oid = c.relnamespace
   join pg_class ic on ic.oid = i.indexrelid join pg_am am on am.oid = ic.relam
   where ${nsFilter(sql, o)} and ${notExt(sql, 'pg_class', 'c.oid')} and not exists (select 1 from pg_inherits h where h.inhrelid = i.indexrelid)
+    -- pg_get_indexdef and pg_get_expr lock the table: indexes of locked tables are left out (see qLocked)
+    and not (i.indrelid = any(${o.locked ?? []}::text[]::oid[]))
   order by 1, 2, 3`;
 
 export interface TypeRow { schema: string; name: string; typtype: string; comment: string | null; labels: string[] | null; base_type: string | null; constraints: string[] | null; fields: Array<{ name: string; type: string }> | null }

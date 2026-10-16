@@ -171,6 +171,7 @@ describe('errors', () => {
     [{ code: 'CONNECT_TIMEOUT', message: 'write CONNECT_TIMEOUT db.example.com:5432' }, /network, VPN.*security group/],
     [{ code: '42501', message: 'permission denied for database app' }, /CONNECT/],
     [{ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }, /refused/],
+    [{ code: '55P03', message: 'canceling statement due to lock timeout' }, /locked by another session/],
     [{ code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND' }, /not found/],
   ])('hints for %o', (err, hint) => {
     expect(connectionHint(Object.assign(new Error(err.message), { code: err.code }), r)).toMatch(hint);

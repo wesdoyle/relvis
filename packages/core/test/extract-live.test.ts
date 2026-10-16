@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
 import { extractLive } from '../src/extract/live/index.ts';
 import { dockerAvailable, usePostgres } from './helpers/docker-pg.ts';
 
@@ -86,5 +87,23 @@ describe.skipIf(!dockerAvailable())('extractLive', () => {
     expect(c.columns.find((x) => x.table === 'public.film' && x.name === 'rating')?.type).toBe('public.mpaa_rating');
     expect(c.constraints.filter((k) => k.kind === 'foreign').length).toBeGreaterThan(10);
     expect(c.sequences.find((s) => s.id === 'public.actor_actor_id_seq')).toMatchObject({ ownedBy: null });
+  });
+
+  it('a table locked by another session is read without waiting: lock-taking details are skipped with one warning', async () => {
+    const url = pg.database([tiny]);
+    const holder = postgres(url, { max: 1, onnotice: () => {} });
+    try {
+      await holder.begin(async (tx) => {
+        await tx`lock table app.users in access exclusive mode`;
+        const started = Date.now();
+        const c = await extractLive(url);
+        expect(Date.now() - started).toBeLessThan(4000);
+        expect(c.tables.find((t) => t.id === 'app.users')?.sizeBytes).toBeNull();
+        expect(c.tables.find((t) => t.id === 'app.teams')?.sizeBytes).toBeGreaterThan(0);
+        expect(c.columns.find((x) => x.table === 'app.users' && x.name === 'id')?.default).toBeNull();
+        expect(c.columns.find((x) => x.table === 'app.memberships' && x.name === 'joined_at')?.default).toBe('now()');
+        expect(c.extraction.warnings).toEqual([{ code: 'table_locked', message: '1 table was locked by another session (app.users): their column defaults, constraint definitions, indexes, partition bounds and sizes were not read.' }]);
+      });
+    } finally { await holder.end({ timeout: 5 }); }
   });
 });

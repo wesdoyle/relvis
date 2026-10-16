@@ -376,6 +376,7 @@ export function connectionHint(e: unknown, r?: ResolvedConnection): string | nul
     return `the role lacks CONNECT on the database: GRANT CONNECT ON DATABASE ${where?.database ?? '<db>'} TO <role>.`;
   }
   if (code === '3D000') return `database ${where?.database ?? ''} does not exist: check --dbname.`.replace('  ', ' ');
+  if (code === '55P03') return 'a table is locked by another session (a migration or VACUUM FULL?): retry when it has finished.';
   if (code === '57014') return 'a catalog query exceeded the statement timeout: raise --statement-timeout.';
   if (/does not support SSL|server does not support/i.test(msg)) return 'the server does not accept TLS: use --sslmode prefer or disable (local servers only).';
   return null;
