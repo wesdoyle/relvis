@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
-import { shouldOfferResume } from '~/utils/viewState';
 import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
-import { ANIMATION_MS } from '~/composables/useCanvas';
 import type { Rect } from '~/utils/viewport';
 import type { NoticeItem } from '~/components/Notices.vue';
 // A static site opened as `…/index.html` (from disk, or a host that does not hide the file name) is the same root view;
@@ -11,7 +9,6 @@ import type { NoticeItem } from '~/components/Notices.vue';
 definePageMeta({ alias: ['/index.html'] });
 const { doc, error, loading, mode, reload } = useSchemaDocument();
 const { state, notices: urlNotices, update, focus, toMap } = useViewState();
-const route = useRoute();
 const router = useRouter();
 const fingerprint = computed(() => doc.value?.catalog.database.fingerprint ?? null);
 const personal = usePersonalState(fingerprint);
@@ -132,41 +129,7 @@ function onArrow(dir: Direction) {
   const n = next ? nodes.find((x) => x.id === next) : undefined;
   if (n) void selectByKey(n);
 }
-/**
- * After a view switch (Enter or double-click into focus, Esc or M back to the map) the element that had focus is gone:
- * focus the selected table once it is drawn, and the stage until then. Focus that has moved elsewhere (rail, inspector,
- * a tile the reader picked) is left alone. The restore ends when the table is focused, when the laid-out scene does not
- * contain it, or shortly after the scene appears if it is still not rendered (off screen), so no later scene or
- * transform change can take focus.
- */
-let restorePending = false;
-let settleTimer: ReturnType<typeof setTimeout> | null = null;
-function endRestore() { restorePending = false; if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; } }
-function restoreFocus() {
-  if (!restorePending) return;
-  const a = document.activeElement;
-  if (a && a !== document.body && a !== stageEl.value) { endRestore(); return; }
-  const d = doc.value; const s = d ? resolveSelection(d, state.value.sel) : null;
-  const id = s?.kind === 'table' || s?.kind === 'column' ? s.table.id : null;
-  const el = id ? navEl(id) : null;
-  if (el) { el.focus(); endRestore(); return; }
-  if (a !== stageEl.value) stageEl.value?.focus();
-  if (!id) { endRestore(); return; } // nothing to wait for
-  const scene = activeView.value?.navScene;
-  if (!scene) return; // still laying out
-  if (!scene.nodes.some((n) => n.id === id)) { endRestore(); return; } // not part of this view
-  // In the scene but not rendered yet: allow the framing or restored transform to bring it into view, then stop.
-  settleTimer ??= setTimeout(endRestore, ANIMATION_MS * 2);
-}
-// Only switches made while the explorer is open: the view a page load starts in (the URL is parsed once the schema has
-// loaded) takes no focus, so a deep link does not open with the stage focused and its focus ring drawn.
-watch([() => state.value.view, doc], ([view, d], [prevView, before]) => {
-  if (!d || !before || view === prevView) return;
-  endRestore(); restorePending = true; void nextTick(restoreFocus);
-});
-// The node appears when the scene is laid out or, on the map, once the restored or framing transform brings its cluster
-// into view (off-screen clusters are not rendered).
-watch([() => activeView.value?.navScene, () => activeView.value?.visibleRect], () => { if (restorePending) void nextTick(restoreFocus); });
+useFocusRestore({ doc, state, stageEl, activeView, navEl });
 function onEnter() {
   const d = doc.value; if (!d) return;
   const s = resolveSelection(d, state.value.sel);
@@ -201,58 +164,22 @@ const openReport = () => { reportOpen.value = true; };
 function reportSelect(id: string) { reportOpen.value = false; update({ sel: id }); }
 
 // Page notices: URL problems, unavailable storage, and the import / resume offers (each dismissible).
+const offers = useStartupOffers(fingerprint, personal);
 const dismissed = ref(new Set<string>());
-const dismissNotice = (id: string) => {
-  dismissed.value = new Set(dismissed.value).add(id);
-  if (id === 'import') importFrom.value = null; else if (id === 'resume') resumeUrl.value = null;
-};
+const dismissNotice = (id: string) => { dismissed.value = new Set(dismissed.value).add(id); offers.dismiss(id); };
 watch(() => personal.saveFailed.value, (failed) => { if (!failed && dismissed.value.has('save-failed')) { const n = new Set(dismissed.value); n.delete('save-failed'); dismissed.value = n; } });
-const importFrom = ref<string | null>(null);
-const resumeUrl = ref<string | null>(null);
-// The view as a root-route URL, whichever alias (`/` or `/index.html`) the page was loaded under.
-const viewUrl = computed(() => router.resolve({ path: '/', query: route.query }).fullPath);
-const startupDone = ref(false);
-// The query the page was opened with: a deep link (any view state in it) gets no resume offer.
-const openedWith = { ...route.query } as Record<string, unknown>;
-// Once the schema (and so its stored state) is known: offer to import from another schema version when this one is new,
-// else offer to resume the last view. Runs once per page load, before the current URL is recorded as the last one.
-watch(fingerprint, (fp) => {
-  if (!fp || startupDone.value) return;
-  if (personal.fresh.value) importFrom.value = personal.previousKeys()[0] ?? null;
-  else if (shouldOfferResume(openedWith, personal.lastUrl.value, viewUrl.value)) resumeUrl.value = personal.lastUrl.value;
-  startupDone.value = true;
-}, { immediate: true });
-// Record the view being left off at, once the startup offers have been decided (resume offer shown or none).
-watch([viewUrl, startupDone, importFrom, resumeUrl], ([url, done, imp, res]) => { if (done && !imp && !res) personal.setLastUrl(url); }, { immediate: true });
 const noticeItems = computed<NoticeItem[]>(() => {
   const out: NoticeItem[] = urlNotices.value.map((text) => ({ id: `url:${text}`, text }));
   if (personal.saveFailed.value) out.push({ id: 'save-failed', text: "Couldn't save changes — browser storage is full." });
   if (!personal.available) out.push({ id: 'storage', text: "Personal notes and hidden tables can't be saved in this browser." });
-  if (importFrom.value) { const fp = importFrom.value; out.push({ id: 'import', text: 'Import notes and hidden tables from the most recent previous version of this schema?', action: { label: 'Import', run: () => { personal.importFrom(fp); importFrom.value = null; } } }); }
-  if (resumeUrl.value) { const u = resumeUrl.value; out.push({ id: 'resume', text: 'Resume where you left off?', action: { label: 'Resume', run: () => { resumeUrl.value = null; void router.replace({ path: route.path, query: router.resolve(u).query }); } } }); }
+  out.push(...offers.notices.value);
   return out.filter((n) => !dismissed.value.has(n.id));
 });
 // Stored hidden ids can name tables this schema version no longer has; counts only include tables that exist.
 const hiddenKnown = computed(() => new Set([...hidden.value].filter((id) => knownTables.value.has(id))));
 // The strip reports what the view on screen draws (map tiles, or the focus scene); nothing while it is laid out.
 const counts = computed(() => activeView.value?.counts ?? null);
-const chips = computed(() => {
-  const out: Array<{ key: string; label: string }> = [];
-  if (!state.value.audit) out.push({ key: 'audit', label: 'audit edges hidden' });
-  if (state.value.junction) out.push({ key: 'junction', label: 'junctions collapsed' });
-  if (state.value.views) out.push({ key: 'views', label: 'views shown' });
-  const n = hiddenKnown.value.size, tables = n === 1 ? 'table' : 'tables';
-  if (n && showHidden.value) out.push({ key: 'show-hidden', label: `${n} hidden ${tables} shown` });
-  else if (n) out.push({ key: 'hidden', label: `${n} ${tables} hidden` });
-  return out;
-});
-function removeChip(key: string) {
-  if (key === 'audit') update({ audit: true });
-  else if (key === 'junction') update({ junction: false });
-  else if (key === 'views') update({ views: false });
-  else if (key === 'hidden') personal.clearHidden();
-  else if (key === 'show-hidden') personal.setShowHidden(false);
-}
+const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden, clearHidden: personal.clearHidden, setShowHidden: personal.setShowHidden });
 </script>
 <template>
   <main class="app">
