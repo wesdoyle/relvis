@@ -29,6 +29,7 @@ import { gridLayout } from '~/utils/layoutClient';
 import type { Rect } from '~/utils/viewport';
 import { clusterNavId, type NavNode, type NavScene, type NavigableViewExpose } from '~/utils/spatialNav';
 import { intersects } from '~/utils/viewport';
+import { placeOverviewLabels, estimateWidth, type LabelInput, type PlacedLabel, type Measure } from '~/utils/overviewLabels';
 import { readMapScene, writeMapScene } from '~/utils/mapSceneCache';
 import { mapCounts, type StatusCounts } from '~/utils/statusCounts';
 
@@ -119,14 +120,26 @@ const notices = computed(() => [
   ...(fallback.value ? [{ id: 'fallback', text: 'Layout worker unavailable: clusters are shown on a grid.' }] : []),
   ...(empty.value ? [{ id: 'empty', text: 'This database has no tables in the extracted schemas.' }] : []),
 ]);
-/**
- * Screen font size for a zoomed-out cluster label: 13px, shrunk so the label spans at most a little over twice the
- * cluster's on-screen width (neighbouring labels then do not collide), and omitted below 9px.
- */
-function overviewPx(c: MapCluster, k: number): number {
-  const chars = Math.max(nameOf(c).length, multiSchema.value ? c.schema.length * 0.85 : 0);
-  const px = Math.min(13, (2.2 * c.width * k) / (0.6 * chars));
-  return px >= 9 ? px : 0;
+/** Label text widths, measured with a canvas in the label font when one is available, else estimated. */
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+const widths = new Map<string, number>();
+const measure: Measure = (text, px) => {
+  const key = `${px}|${text}`; const hit = widths.get(key); if (hit !== undefined) return hit;
+  if (measureCtx === undefined) { try { measureCtx = document.createElement('canvas').getContext('2d'); } catch { measureCtx = null; } }
+  let w = estimateWidth(text, px);
+  if (measureCtx) { measureCtx.font = `650 ${px}px 'Inter Variable', system-ui, sans-serif`; w = measureCtx.measureText(text).width || w; }
+  widths.set(key, w); return w;
+};
+/** Zoomed-out cluster labels with collision handling (see placeOverviewLabels), placed once per scale. */
+const labelInputs = computed<LabelInput[]>(() => (scene.value?.clusters ?? []).filter((c) => drawnCount(c) > 0).map((c) => {
+  const name = nameOf(c);
+  return { id: c.id, x: c.x, y: c.y, width: c.width, height: c.height, name, schema: multiSchema.value && name !== c.schema ? c.schema : null, priority: drawnCount(c) };
+}));
+let placedFor: { k: number; inputs: LabelInput[]; labels: Map<string, PlacedLabel> } | null = null;
+function overviewLabel(c: MapCluster, k: number): PlacedLabel | undefined {
+  const inputs = labelInputs.value;
+  if (!placedFor || placedFor.k !== k || placedFor.inputs !== inputs) placedFor = { k, inputs, labels: new Map(placeOverviewLabels(inputs, k, measure).map((l) => [l.id, l])) };
+  return placedFor.labels.get(c.id);
 }
 const noTables = new Set<string>();
 const hiddenSet = computed(() => props.hidden ?? noTables);
@@ -202,10 +215,12 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
           <!-- Zoomed out, tile text is too small to read: cluster names are drawn at a constant screen size instead. -->
           <g v-if="lod === 'names'" class="overview" aria-hidden="true">
             <template v-for="c in scene.clusters" :key="c.id">
-              <text v-if="isVisible(c) && overviewPx(c, k)" :class="{ dimmed: hoverCluster && !linked.has(c.id) }" :x="c.x + c.width / 2" :y="c.y + c.height / 2" text-anchor="middle" :style="{ fontSize: `${overviewPx(c, k) / k}px` }">
-                <tspan v-if="multiSchema && nameOf(c) !== c.schema" class="schema" :x="c.x + c.width / 2" dy="-0.2em" style="font-size: 0.85em">{{ c.schema }}</tspan>
-                <tspan :x="c.x + c.width / 2" :dy="multiSchema && nameOf(c) !== c.schema ? '1.1em' : '0.35em'">{{ nameOf(c) }}</tspan>
-              </text>
+              <template v-if="isVisible(c) && overviewLabel(c, k)">
+                <text :class="{ dimmed: hoverCluster && !linked.has(c.id) }" :x="c.x + c.width / 2" :y="c.y + c.height / 2" text-anchor="middle" :style="{ fontSize: `${overviewLabel(c, k)!.px / k}px` }" :data-overview-label="c.id">
+                  <tspan v-if="overviewLabel(c, k)!.schema" class="schema" :x="c.x + c.width / 2" dy="-0.2em" style="font-size: 0.85em">{{ overviewLabel(c, k)!.schema }}</tspan>
+                  <tspan :x="c.x + c.width / 2" :dy="overviewLabel(c, k)!.schema ? '1.1em' : '0.35em'">{{ overviewLabel(c, k)!.name }}</tspan>
+                </text>
+              </template>
             </template>
           </g>
         </g>

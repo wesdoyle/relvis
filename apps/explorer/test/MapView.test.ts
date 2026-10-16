@@ -36,6 +36,15 @@ const transform = () => w!.find('svg > g').attributes('transform');
 const mountMap = async (doc: SchemaDocument, extra: Record<string, unknown> = {}) => { w = mount(MapView, { props: { doc, ...extra }, attachTo: document.body }); await flush(); await new Promise((r) => setTimeout(r, 300)); await flush(); };
 
 describe('MapView', () => {
+  it('zoomed out, every drawn cluster has an overview label', async () => {
+    await mountMap(synthetic);
+    expect(w!.find('svg > g').attributes('data-lod')).toBe('names');
+    const clusters = w!.findAll('[data-cluster]').map((c) => c.attributes('data-cluster'));
+    const labelled = w!.findAll('[data-overview-label]').map((t) => t.attributes('data-overview-label'));
+    expect(clusters.length).toBeGreaterThan(10);
+    expect(labelled.sort()).toEqual(clusters.sort());
+    for (const t of w!.findAll('[data-overview-label]')) expect(t.text().length).toBeGreaterThan(0);
+  });
   it('a reload reuses the scene kept in sessionStorage without laying out again', async () => {
     await mountMap(synthetic);
     expect(layoutCalls.length).toBeGreaterThan(0);
