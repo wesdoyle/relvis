@@ -4,7 +4,7 @@ import type { Analysis, SchemaDocument } from './types.ts';
 // Node-free: this module is part of the @flowerd/core/browser entry. buildDocument lives in build.ts.
 
 export function emptyAnalysis(): Analysis {
-  return { relationships: [], junctions: [], hubs: [], clusters: [], clusterEdges: [], importance: {}, tableCluster: {} };
+  return { relationships: [], junctions: [], hubs: [], clusters: [], clusterEdges: [], importance: {}, tableCluster: {}, findings: [], cleanupScore: {} };
 }
 
 export function parseDocument(json: unknown): SchemaDocument {

@@ -15,7 +15,7 @@ export function analyze(catalog: Catalog, options: AnalyzeOptions = {}): Analysi
   const tableIds = catalog.tables.map((t) => t.id).filter((id) => !roots.has(id));
   const hubs = findHubs(relationships, tableIds, options);
   const { clusters, tableCluster } = findClusters(catalog, relationships, hubs, options);
-  return { relationships, junctions: findJunctions(catalog, relationships, options), hubs, clusters, clusterEdges: clusterEdges(relationships, tableCluster), importance: computeImportance(catalog, relationships), tableCluster };
+  return { relationships, junctions: findJunctions(catalog, relationships, options), hubs, clusters, clusterEdges: clusterEdges(relationships, tableCluster), importance: computeImportance(catalog, relationships), tableCluster, findings: [], cleanupScore: {} };
 }
 
 export function buildDocumentFromCatalog(catalog: Catalog, options: AnalyzeOptions = {}): SchemaDocument {

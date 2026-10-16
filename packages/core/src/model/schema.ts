@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { StatsSchema, FindingSchema } from './stats.ts';
+
+export * from './stats.ts';
 
 export const TableKindSchema = z.enum(['table', 'partitioned', 'partition', 'view', 'materialized_view', 'foreign']);
 export const FkActionSchema = z.enum(['no action', 'restrict', 'cascade', 'set null', 'set default']);
@@ -85,9 +88,11 @@ export const AnalysisSchema = z.object({
   clusterEdges: z.array(z.object({ from: z.string(), to: z.string(), count: z.number().int(), auditCount: z.number().int() })),
   importance: z.record(z.string(), z.number()),
   tableCluster: z.record(z.string(), z.string()),
+  findings: z.array(FindingSchema).default([]),
+  cleanupScore: z.record(z.string(), z.number()).default({}),
 });
 
-export const SchemaDocumentSchema = z.object({ version: z.literal(1), catalog: CatalogSchema, analysis: AnalysisSchema })
+export const SchemaDocumentSchema = z.object({ version: z.literal(1), catalog: CatalogSchema, analysis: AnalysisSchema, stats: StatsSchema.optional() })
   .superRefine((doc, ctx) => {
     const tables = new Set(doc.catalog.tables.map((t) => t.id));
     for (const c of doc.catalog.columns) if (!tables.has(c.table)) ctx.addIssue({ code: 'custom', message: `column ${c.name} refers to unknown table ${c.table}` });
