@@ -4,7 +4,12 @@ export { fingerprint, canonicalJson } from './model/fingerprint.ts';
 export { parseDocument, emptyAnalysis } from './model/document.ts';
 export { partitionRoots } from './model/partitions.ts';
 export { buildDocument } from './model/build.ts';
-export { extractLive } from './extract/live/index.ts';
+export { extractLive, LiveExtractError, type LiveExtractOptions } from './extract/live/index.ts';
+export { checkConnection, type CheckReport } from './extract/live/check.ts';
+export {
+  resolveConnection, parseConnectionString, connectionForChild, connectionLabel, connectionHint, sanitizeConnectionError,
+  ConnectionConfigError, type ConnectionOptions, type ResolvedConnection, type SslMode,
+} from './extract/live/connection.ts';
 export { extractDump, DumpParseError } from './extract/dump/index.ts';
 export type { ExtractOptions } from './extract/options.ts';
 export { analyze, buildDocumentFromCatalog } from './analyze/index.ts';
