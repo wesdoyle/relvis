@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SearchHit } from '~/utils/searchIndex';
 const { doc, error, loading, mode, reload } = useSchemaDocument();
 const { state, update, focus } = useViewState();
 // Placeholders until personal state moves to localStorage; replaced (not mutated) so watchers see changes.
@@ -21,8 +22,35 @@ async function refresh() {
   refreshError.value = null;
   await reload();
 }
+const paletteOpen = ref(false);
+const paletteSeed = ref('');
+// Shift-Enter in the palette records a path start; the find-path task consumes it.
+const pendingPathStart = ref<string | null>(null);
+function openPalette() { paletteSeed.value = state.value.q ?? ''; paletteOpen.value = true; }
+function closePalette() { if (!paletteOpen.value) return; paletteOpen.value = false; if (state.value.q !== null) update({ q: null }, { replace: true }); }
+function onPaletteQuery(q: string) { update({ q: q || null }, { replace: true }); }
+function pickHit(hit: SearchHit, mods: { shift: boolean }) {
+  paletteOpen.value = false;
+  if (mods.shift) {
+    // TODO(find-path task): start/extend the path query from this hit instead of only recording it.
+    pendingPathStart.value = hit.kind === 'type' ? null : (hit.table ?? hit.id);
+    update({ q: null }, { replace: true });
+    return;
+  }
+  if (hit.kind === 'table') update({ view: 'focus', t: hit.id, sel: hit.id, c: null, q: null });
+  else if (hit.kind === 'column') update({ view: 'focus', t: hit.table ?? null, sel: hit.id, c: null, q: null });
+  else update({ sel: hit.id, q: null });
+}
+// Temporary global binding; the keyboard task replaces it.
+function onKeydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (paletteOpen.value) closePalette(); else openPalette();
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 // Later tasks wire these up.
-const openPalette = () => console.debug('open-palette');
 const toggleTheme = () => console.debug('toggle-theme');
 const openReport = () => console.debug('open-report');
 
@@ -69,6 +97,7 @@ function removeChip(key: string) {
       <Panel v-model:open="rightOpen" side="right" title="Inspector">
         <p class="placeholder">Select a table, column or relationship.</p>
       </Panel>
+      <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
       <StatusStrip :shown="shownIds.size" :hidden="hidden.size" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
     </template>
   </main>
