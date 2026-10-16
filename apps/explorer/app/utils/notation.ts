@@ -55,3 +55,12 @@ export function edgeD(points: Array<{ x: number; y: number }>, radius = 6): stri
   return `${d} L${last.x} ${last.y}`;
 }
 export const MARK_ROTATION: Record<Dir, number> = { E: 0, W: 180, S: 90, N: -90 };
+
+/** 10x10 kind glyphs for relations that are not plain tables (views, partitions, foreign tables). */
+export const KIND_PATHS: Record<string, string> = {
+  view: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z',
+  materialized_view: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z M5 3 L7 5 L5 7 L3 5 Z',
+  partitioned: 'M0.5 0.5 H9.5 V9.5 H0.5 Z M0.5 3.8 H9.5 M0.5 6.6 H9.5',
+  partition: 'M0.5 0.5 H9.5 V9.5 H0.5 Z M3 3 H7 V7 H3 Z',
+  foreign: 'M1 3 H9 M7 1 L9 3 L7 5 M9 7 H1 M3 5 L1 7 L3 9',
+};

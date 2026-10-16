@@ -2,16 +2,10 @@
 import type { Column, Table } from '@flowerd/core/browser';
 import { HEADER_H, ROW_H } from '~/utils/geometry';
 import type { Lod } from '~/utils/viewport';
+import { KIND_PATHS } from '~/utils/notation';
 const props = defineProps<{ table: Table; columns: Column[]; foldedCount: number; width: number; height: number; hue: string; lod: Lod; selected: boolean; dimmed: boolean;
   pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; x?: number; y?: number; highlightedColumns?: Set<string> }>();
 const emit = defineEmits<{ select: [id: string]; focus: [id: string]; 'select-column': [id: string, column: string]; 'toggle-fold': [id: string]; 'expand-hub': [id: string] }>();
-const KIND_PATHS: Record<string, string> = {
-  view: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z',
-  materialized_view: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z M5 3 L7 5 L5 7 L3 5 Z',
-  partitioned: 'M0.5 0.5 H9.5 V9.5 H0.5 Z M0.5 3.8 H9.5 M0.5 6.6 H9.5',
-  partition: 'M0.5 0.5 H9.5 V9.5 H0.5 Z M3 3 H7 V7 H3 Z',
-  foreign: 'M1 3 H9 M7 1 L9 3 L7 5 M9 7 H1 M3 5 L1 7 L3 9',
-};
 const kindPath = computed(() => KIND_PATHS[props.table.kind] ?? '');
 const nameX = computed(() => (kindPath.value ? 26 : 10));
 // Rows with both PK and FK show two glyphs; shift every row's name so names stay aligned.

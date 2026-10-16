@@ -1,0 +1,124 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import ELK from 'elkjs/lib/elk.bundled.js';
+import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
+import { buildMapGraph, applyMapLayout, layoutMap, separate, fitLabel, hubClusters, TILE_W, TILE_H, CLUSTER_GAP } from '../app/utils/mapLayout';
+import { gridLayout } from '../app/utils/layoutClient';
+import type { LayoutRequest } from '../app/utils/layoutTypes';
+
+const load = (f: string) => parseDocument(JSON.parse(readFileSync(new URL(`../../../packages/core/fixtures/${f}`, import.meta.url), 'utf8')));
+const doc = load('synthetic-500.json');
+const pagila = load('pagila.json');
+
+describe('mapLayout', () => {
+  it('one ELK node per cluster, one edge per cluster edge, tiles ordered by importance', () => {
+    const { graph, tiles } = buildMapGraph(doc);
+    expect(graph.children!.length).toBe(doc.analysis.clusters.length);
+    expect(graph.edges!.length).toBe(doc.analysis.clusterEdges.length);
+    const first = doc.analysis.clusters[0]!; const t = tiles.get(first.id)!;
+    expect(t.length).toBe(first.tables.length);
+    for (let i = 1; i < t.length; i++) expect(doc.analysis.importance[t[i]!.id]!).toBeLessThanOrEqual(doc.analysis.importance[t[i - 1]!.id]!);
+  });
+  it('tiles never overlap inside a cluster and fit the cluster box', () => {
+    const { graph, tiles } = buildMapGraph(doc);
+    for (const c of graph.children!) {
+      const t = tiles.get(c.id)!;
+      for (const a of t) { expect(a.x + TILE_W).toBeLessThanOrEqual(c.width!); expect(a.y + TILE_H).toBeLessThanOrEqual(c.height!); }
+      for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) { const a = t[i]!, b = t[j]!; expect(a.x + TILE_W <= b.x || b.x + TILE_W <= a.x || a.y + TILE_H <= b.y || b.y + TILE_H <= a.y).toBe(true); }
+    }
+  });
+  it('applyMapLayout produces absolute tiles and ribbons', () => {
+    const { graph, tiles } = buildMapGraph(doc);
+    const scene = applyMapLayout(gridLayout(graph), tiles, doc);
+    expect(scene.clusters.flatMap((c) => c.tiles).length).toBe(doc.catalog.tables.length);
+    expect(scene.ribbons.length).toBe(doc.analysis.clusterEdges.length);
+    expect(scene.bounds.width).toBeGreaterThan(0);
+  });
+  it('ribbon endpoints lie on the boundary of their cluster rectangles', () => {
+    const { graph, tiles } = buildMapGraph(doc);
+    const scene = applyMapLayout(gridLayout(graph), tiles, doc);
+    const byId = new Map(scene.clusters.map((c) => [c.id, c]));
+    const onEdge = (px: number, py: number, c: { x: number; y: number; width: number; height: number }) =>
+      (Math.abs(px - c.x) < 1e-6 || Math.abs(px - c.x - c.width) < 1e-6 || Math.abs(py - c.y) < 1e-6 || Math.abs(py - c.y - c.height) < 1e-6)
+      && px >= c.x - 1e-6 && px <= c.x + c.width + 1e-6 && py >= c.y - 1e-6 && py <= c.y + c.height + 1e-6;
+    for (const r of scene.ribbons) { expect(onEdge(r.x1, r.y1, byId.get(r.from)!)).toBe(true); expect(onEdge(r.x2, r.y2, byId.get(r.to)!)).toBe(true); }
+  });
+  it('with the bundled ELK stress layout and overlap pass, clusters do not overlap', async () => {
+    const { graph, tiles } = buildMapGraph(doc);
+    const elk = new ELK();
+    const raw = await elk.layout(graph);
+    const client = { layout: async (r: LayoutRequest) => ({ id: r.id, graph: await elk.layout(r.graph), ms: 0, fallback: false }) };
+    const out = await layoutMap(graph, client, 'map');
+    // The overlap pass, not the final guard, does the work: its output already keeps the gap.
+    const boxes = out.graph.children!.map((c) => ({ x: c.x!, y: c.y!, width: c.width!, height: c.height! }));
+    const before = JSON.stringify(boxes); separate(boxes); expect(JSON.stringify(boxes)).toBe(before);
+    expect(raw.children!.length).toBe(graph.children!.length);
+    const scene = applyMapLayout(out.graph, tiles, doc);
+    const cs = scene.clusters;
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i]!, b = cs[j]!;
+      expect(a.x + a.width + CLUSTER_GAP <= b.x + 1e-6 || b.x + b.width + CLUSTER_GAP <= a.x + 1e-6 || a.y + a.height + CLUSTER_GAP <= b.y + 1e-6 || b.y + b.height + CLUSTER_GAP <= a.y + 1e-6).toBe(true);
+    }
+  }, 120_000); // ELK itself takes well under a second; the margin absorbs rare host scheduling stalls seen locally
+});
+
+describe('mapLayout partitions and edge cases', () => {
+  it('a partitioned parent is one tile carrying its partition count; partitions get no tiles', () => {
+    const { graph, tiles } = buildMapGraph(pagila);
+    const scene = applyMapLayout(gridLayout(graph), tiles, pagila);
+    const all = scene.clusters.flatMap((c) => c.tiles);
+    expect(all.length).toBe(pagila.catalog.tables.filter((t) => !t.partitionOf).length);
+    expect(all.some((t) => t.kind === 'partition')).toBe(false);
+    expect(all.find((t) => t.id === 'public.payment')!.partitions).toBe(55);
+    expect(all.find((t) => t.id === 'public.actor_info')!.kind).toBe('view');
+  });
+  it('a cluster with no tiles is skipped along with its edges', () => {
+    const part = pagila.catalog.tables.find((t) => t.partitionOf)!.id;
+    const d: SchemaDocument = { ...pagila, analysis: { ...pagila.analysis,
+      clusters: [...pagila.analysis.clusters, { id: 'archive', schema: 'archive', name: 'archive', tables: [part] }],
+      clusterEdges: [{ from: 'archive', to: 'public', count: 1, auditCount: 0 }] } };
+    const { graph, tiles } = buildMapGraph(d);
+    expect(graph.children!.map((c) => c.id)).toEqual(['public']);
+    expect(graph.edges).toEqual([]);
+    expect(applyMapLayout(gridLayout(graph), tiles, d).ribbons).toEqual([]);
+  });
+  it('a single cluster is placed at the origin without calling the layout engine', async () => {
+    const calls: LayoutRequest[] = [];
+    const client = { layout: async (r: LayoutRequest) => { calls.push(r); return { id: r.id, graph: gridLayout(r.graph), ms: 1, fallback: false }; } };
+    const { graph } = buildMapGraph(pagila);
+    const out = await layoutMap(graph, client, 'map');
+    expect(calls).toHaveLength(0);
+    expect(out.graph.children![0]).toMatchObject({ x: 0, y: 0 });
+    await layoutMap(buildMapGraph(doc).graph, client, 'map');
+    expect(calls.map((c) => c.graph.layoutOptions?.['elk.algorithm'])).toEqual(['org.eclipse.elk.stress', 'org.eclipse.elk.sporeOverlap']);
+  });
+});
+
+describe('separate', () => {
+  it('pushes overlapping boxes apart to the gap', () => {
+    const boxes = [{ x: 0, y: 0, width: 100, height: 100 }, { x: 50, y: 10, width: 100, height: 100 }, { x: 60, y: 60, width: 50, height: 50 }];
+    separate(boxes, 10);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!, b = boxes[j]!;
+      expect(a.x + a.width + 10 <= b.x + 1e-6 || b.x + b.width + 10 <= a.x + 1e-6 || a.y + a.height + 10 <= b.y + 1e-6 || b.y + b.height + 10 <= a.y + 1e-6).toBe(true);
+    }
+  });
+});
+
+describe('fitLabel', () => {
+  it('keeps short names and middle-truncates long ones to the limit', () => {
+    expect(fitLabel('customer')).toBe('customer');
+    const s = fitLabel('customer_customer_item_25_attachment', 21);
+    expect(s).toHaveLength(21); expect(s.startsWith('customer_c')).toBe(true); expect(s.endsWith('attachment')).toBe(true); expect(s).toContain('…');
+  });
+});
+
+describe('hubClusters', () => {
+  it('marks clusters linked to a large share of the map (synthetic: tenants and users)', () => {
+    expect([...hubClusters(doc.analysis.clusterEdges, doc.analysis.clusters.length)].sort()).toEqual(['core:tenants', 'core:users']);
+  });
+  it('never marks clusters on a small map', () => {
+    const e = [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }, { from: 'a', to: 'd' }];
+    expect(hubClusters(e, 4).size).toBe(0);
+  });
+});

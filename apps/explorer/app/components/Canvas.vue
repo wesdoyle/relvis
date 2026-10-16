@@ -11,7 +11,7 @@ const g = computed(() => `translate(${canvas.transform.value.x} ${canvas.transfo
 <template>
   <div ref="root" class="canvas" @wheel="canvas.onWheel" @pointerdown="canvas.onPointerDown" @pointermove="canvas.onPointerMove" @pointerup="up" @pointercancel="canvas.onPointerCancel" @lostpointercapture="canvas.onLostCapture" @dblclick="dbl">
     <svg class="canvas-svg" :width="canvas.size.value.w" :height="canvas.size.value.h" role="img" aria-label="Schema diagram">
-      <g :transform="g" :data-lod="canvas.lod.value"><slot :lod="canvas.lod.value" :is-visible="canvas.isVisible" /></g>
+      <g :transform="g" :data-lod="canvas.lod.value"><slot :lod="canvas.lod.value" :k="canvas.transform.value.k" :is-visible="canvas.isVisible" /></g>
     </svg>
   </div>
 </template>
