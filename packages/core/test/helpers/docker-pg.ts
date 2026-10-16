@@ -27,7 +27,8 @@ interface Container { id: string; port: number; psql(db: string, input: Buffer |
 async function startContainer(): Promise<Container> {
   const port = await freePort();
   const id = execFileSync('docker', ['run', '-d', '--rm', '-e', 'POSTGRES_PASSWORD=pw', '-p', `127.0.0.1:${port}:5432`, 'postgres:16-alpine']).toString().trim();
-  const stop = () => { spawnSync('docker', ['rm', '-f', id], { stdio: 'ignore' }); };
+  // -v: the image declares a data VOLUME; without it every test container leaves an anonymous volume behind.
+  const stop = () => { spawnSync('docker', ['rm', '-fv', id], { stdio: 'ignore' }); };
   try {
     const ready = () => spawnSync('docker', ['exec', id, 'pg_isready', '-U', 'postgres'], { stdio: 'ignore' }).status === 0;
     let up = false;
