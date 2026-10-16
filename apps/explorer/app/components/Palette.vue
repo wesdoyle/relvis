@@ -24,6 +24,15 @@ watch(() => props.open, (o) => {
 onMounted(() => { if (props.open) { returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null; input.value?.focus(); } });
 watch(cursor, () => { void nextTick(() => list.value?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })); });
 const dialog = ref<HTMLElement | null>(null);
+/** Document-level (capture) containment for when focus has dropped to the body: Esc closes, Tab returns to the input. */
+function outside(e: KeyboardEvent) {
+  if (!props.open || dialog.value?.contains(document.activeElement)) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); emit('close'); }
+  else if (e.key === 'Tab') { e.preventDefault(); input.value?.focus(); }
+}
+watch(() => props.open, (o) => { if (o) document.addEventListener('keydown', outside, true); else document.removeEventListener('keydown', outside, true); });
+onMounted(() => { if (props.open) document.addEventListener('keydown', outside, true); });
+onBeforeUnmount(() => document.removeEventListener('keydown', outside, true));
 function key(e: KeyboardEvent) {
   if (e.key === 'Tab') {
     // The input is the only tab stop; keep focus inside the dialog.

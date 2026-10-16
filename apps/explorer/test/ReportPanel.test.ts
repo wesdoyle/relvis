@@ -82,6 +82,20 @@ describe('ReportPanel', () => {
     expect(w.emitted('close')).toBeTruthy();
     w.unmount();
   });
+  it('contains Esc and Tab when focus has dropped to the body', async () => {
+    const w = mount(ReportPanel, { props: { doc, open: true }, attachTo: document.body });
+    await new Promise((r) => setTimeout(r));
+    (document.activeElement as HTMLElement).blur(); expect(document.activeElement).toBe(document.body);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(w.find('[role="dialog"]').element.contains(document.activeElement)).toBe(true);
+    (document.activeElement as HTMLElement).blur();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(w.emitted('close')).toHaveLength(1);
+    await w.setProps({ open: false });
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(w.emitted('close')).toHaveLength(1);
+    w.unmount();
+  });
   it('copies the warnings as JSON and confirms', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });

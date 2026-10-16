@@ -60,4 +60,15 @@ describe('Palette keyboard and aria details', () => {
     await input.setValue('zzzzqqq'); expect(input.attributes('aria-expanded')).toBe('false');
     w.unmount();
   });
+  it('contains Esc and Tab when focus has dropped to the body', async () => {
+    const w = mount(Palette, { props: { doc, open: true, initialQuery: '' }, attachTo: document.body });
+    await new Promise((r) => setTimeout(r));
+    (document.activeElement as HTMLElement).blur(); expect(document.activeElement).toBe(document.body);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(w.find('input').element);
+    (document.activeElement as HTMLElement).blur();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(w.emitted('close')).toHaveLength(1);
+    w.unmount();
+  });
 });

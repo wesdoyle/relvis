@@ -58,24 +58,33 @@ watch(() => props.open, (o) => {
   else { const el = returnTo; returnTo = null; if (el && el.isConnected) void nextTick(() => el.focus()); }
 });
 onMounted(() => { if (props.open) { remember(); closeBtn.value?.focus(); } });
+const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
+/** Document-level (capture) so Esc and Tab are contained even when focus has dropped to the body. */
 function key(e: KeyboardEvent) {
+  if (!props.open || !dialog.value) return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); emit('close'); return; }
   if (e.key !== 'Tab') return;
-  const els = [...(dialog.value?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [])];
-  if (!els.length) { e.preventDefault(); return; }
+  const els = [...dialog.value.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  e.preventDefault();
+  if (!els.length) { dialog.value.focus(); return; }
   const first = els[0]!; const last = els[els.length - 1]!; const a = document.activeElement;
-  if (e.shiftKey && (a === first || !dialog.value?.contains(a))) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && (a === last || !dialog.value?.contains(a))) { e.preventDefault(); first.focus(); }
+  if (!dialog.value.contains(a)) first.focus();
+  else if (e.shiftKey && a === first) last.focus();
+  else if (!e.shiftKey && a === last) first.focus();
+  else { const i = els.indexOf(a as HTMLElement); (els[i + (e.shiftKey ? -1 : 1)] ?? first).focus(); }
 }
+watch(() => props.open, (o) => { if (o) document.addEventListener('keydown', key, true); else document.removeEventListener('keydown', key, true); });
+onMounted(() => { if (props.open) document.addEventListener('keydown', key, true); });
+onBeforeUnmount(() => document.removeEventListener('keydown', key, true));
 </script>
 <template>
   <div v-if="open" class="report-backdrop" @click.self="emit('close')">
-    <div ref="dialog" class="report" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown="key">
+    <div ref="dialog" class="report" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
       <header>
         <h2 :id="titleId">Extraction report</h2>
         <button ref="closeBtn" type="button" class="close" aria-label="Close" @click="emit('close')">×</button>
       </header>
-      <div class="body">
+      <div class="body" tabindex="0">
         <dl class="summary">
           <dt>Database</dt><dd class="mono">{{ cat.database.name }}</dd>
           <dt>Server version</dt><dd>{{ cat.database.serverVersion ?? '—' }}</dd>
