@@ -1,0 +1,179 @@
+import { test, expect, type Page } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+import { open, settled, table, paletteInput, search, query, selectTable } from './helpers';
+
+const FILM = 'public.film';
+const pathPanel = (page: Page) => page.getByRole('region', { name: 'Path' });
+
+test('map first, then palette, focus, depth, find path, reload, back to the map, dark mode', async ({ page }) => {
+  await open(page, 'pagila');
+  // Map first: pagila's public schema is one cluster, and partitions fold into their root.
+  await expect(page.locator('[data-cluster]')).toHaveCount(1);
+  await expect(table(page, 'public.payment')).toHaveCount(1);
+  await expect(table(page, 'public.payment_p2022_01')).toHaveCount(0);
+  expect(query(page).get('view')).toBeNull();
+
+  // Palette → focus.
+  await search(page, 'film');
+  await expect(page.getByRole('option').first()).toContainText(FILM);
+  await page.keyboard.press('Enter');
+  await expect(paletteInput(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]view=focus&t=public\.film(&|$)/);
+  await settled(page);
+  await expect(table(page, FILM)).toBeVisible();
+  await expect(table(page, 'public.inventory')).toBeVisible();
+  await expect(table(page, 'public.rental')).toHaveCount(0);
+
+  // Depth 2 brings in the tables two hops away.
+  await page.keyboard.press('+');
+  await expect(page).toHaveURL(/[?&]d=2(&|$)/);
+  await settled(page);
+  await expect(table(page, 'public.rental')).toBeVisible();
+
+  // Find path: inspector button, then pick the destination in the palette.
+  await selectTable(page, FILM);
+  await page.getByRole('button', { name: 'Find path from here…' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Finding a path from' })).toBeVisible();
+  await search(page, 'customer');
+  await expect(page.getByRole('option').first()).toContainText('public.customer');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/[?&]path=public\.film(%2C|,)public\.customer(&|$)/);
+  const routes = pathPanel(page).getByRole('button', { name: /^Path \d+, \d+ hops?$/ });
+  await expect(routes.first()).toBeVisible();
+  const routeCount = await routes.count();
+  expect(routeCount).toBeGreaterThan(0);
+
+  // Reload restores the same view: URL, depth, path panel and highlighted path edges.
+  const url = page.url();
+  await page.reload();
+  await settled(page);
+  expect(page.url()).toBe(url);
+  await expect(table(page, 'public.rental')).toBeVisible();
+  await expect(routes).toHaveCount(routeCount);
+
+  // Browser back walks the history to the map.
+  for (let i = 0; i < 8 && query(page).get('view') === 'focus'; i++) await page.goBack();
+  await expect(page.locator('.map')).toBeVisible();
+  expect(query(page).get('view')).toBeNull();
+
+  // Dark mode, remembered across a reload.
+  await page.getByRole('button', { name: /^Theme: system\. Switch to dark/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await settled(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('a hidden table stays hidden across a reload', async ({ page }) => {
+  await open(page, 'pagila', `?view=focus&t=${FILM}`);
+  await expect(table(page, 'public.language')).toBeVisible();
+  await selectTable(page, 'public.language');
+  await page.getByRole('button', { name: 'Hide', exact: true }).click();
+  await expect(table(page, 'public.language')).toHaveCount(0);
+  await expect(page.locator('.status')).toContainText('1 table hidden');
+  // Personal state is saved (debounced) under the schema fingerprint.
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k) && localStorage.getItem(k)!.includes('public.language')).length)).toBe(1);
+  await page.reload();
+  await settled(page);
+  await expect(table(page, FILM)).toBeVisible();
+  await expect(table(page, 'public.language')).toHaveCount(0);
+  await expect(page.locator('.status')).toContainText('1 table hidden');
+  // Removing the chip shows it again.
+  await page.getByRole('button', { name: 'remove 1 table hidden' }).click();
+  await settled(page);
+  await expect(table(page, 'public.language')).toBeVisible();
+});
+
+test('an unknown table in the URL falls back to the map with a dismissible notice', async ({ page }) => {
+  await open(page, 'pagila', '?view=focus&t=public.nope');
+  await expect(page.locator('.map')).toBeVisible();
+  const notice = page.locator('[data-notice]').filter({ hasText: 'public.nope' });
+  await expect(notice).toContainText('is not in this schema; showing the map');
+  await notice.getByRole('button', { name: /^Dismiss/ }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test('synthetic map draws every cluster; a hub focus shows hub badges', async ({ page }) => {
+  await open(page, 'synthetic');
+  // Clusters off screen are not rendered: fit-to-screen shows the whole map, so all 56 are drawn.
+  await expect(page.locator('[data-cluster]')).toHaveCount(56);
+  await open(page, 'synthetic', '?view=focus&t=core.tenants&d=2');
+  await expect(table(page, 'core.tenants')).toBeVisible();
+  // The focus hub carries its truncation label; other hubs in view carry a badge of their undrawn references.
+  await expect(table(page, 'core.tenants').locator('[data-truncated]')).toContainText(/^\+\d+ more$/);
+  const badge = page.locator('.stage [data-table] [data-hub]').first();
+  await expect(badge).toBeVisible();
+  const hub = await badge.locator('xpath=ancestor::*[@data-table][1]').getAttribute('data-table');
+  const hubs = await page.evaluate(() => fetch('./schema.json').then((r) => r.json()).then((d: { analysis: { hubs: { table: string }[] } }) => d.analysis.hubs.map((h) => h.table)));
+  expect(hubs).toContain(hub);
+  expect(hub).not.toBe('core.tenants');
+  // Clicking the badge focuses that hub.
+  await badge.click();
+  await expect(page).toHaveURL(new RegExp(`[?&]t=${hub!.replace('.', '\\.')}(&|$)`));
+});
+
+test('keyboard only: Tab to the map, arrows, Enter into focus, Esc back', async ({ page }) => {
+  await open(page, 'pagila');
+  const activeItem = () => page.evaluate(() => {
+    const el = document.activeElement; if (!el?.closest('.stage')) return null;
+    return el.closest('[data-table]')?.getAttribute('data-table') ?? (el.closest('[data-cluster-header]') ? `cluster:${el.closest('[data-cluster]')!.getAttribute('data-cluster')}` : null);
+  });
+  let item: string | null = null;
+  for (let i = 0; i < 40 && !item; i++) { await page.keyboard.press('Tab'); item = await activeItem(); }
+  expect(item, 'Tab reaches the map').toBe('cluster:public');
+
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(activeItem).not.toBe('cluster:public');
+  const first = (await activeItem())!;
+  await expect(page).toHaveURL(new RegExp(`[?&]sel=${first.replace('.', '\\.')}(&|$)`));
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(activeItem).not.toBe(first);
+  const picked = (await activeItem())!;
+  expect(picked).toMatch(/^public\./);
+  // The selection is a history replace; let it land before Enter pushes the focus view.
+  await expect(page).toHaveURL(new RegExp(`[?&]sel=${picked.replace('.', '\\.')}(&|$)`));
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`[?&]view=focus&t=${picked.replace('.', '\\.')}(&|$)`));
+  await settled(page);
+  await expect.poll(activeItem, { message: 'focus moves to the focus table' }).toBe(picked);
+  await page.keyboard.press('+');
+  await expect(page).toHaveURL(/[?&]d=2(&|$)/);
+
+  // Esc steps back through history: depth 2 → depth 1 → the map.
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/[?&]d=2/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.map')).toBeVisible();
+  expect(query(page).get('view')).toBeNull();
+  await expect.poll(activeItem, { message: 'focus returns to the table on the map' }).toBe(picked);
+});
+
+test('the report panel opens from the top bar and closes with Esc', async ({ page }) => {
+  await open(page, 'pagila');
+  const trigger = page.getByRole('button', { name: /^⚠ 1$/ });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Extraction report' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('dump_no_stats');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.map')).toBeVisible();
+  await expect(trigger).toBeFocused();
+});
+
+test('the pagila build opens from disk (file://)', async ({ page }) => {
+  const index = fileURLToPath(new URL('../e2e-sites/pagila/index.html', import.meta.url));
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`file://${index}`);
+  await settled(page);
+  await expect(page.locator('[data-cluster]')).toHaveCount(1);
+  await table(page, FILM).dblclick();
+  await expect(page).toHaveURL(/index\.html\?view=focus&t=public\.film/);
+  await settled(page);
+  // The ELK worker runs from a Blob on file:// too: a real layout, not the grid fallback.
+  await expect(page.getByText('Layout worker unavailable')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __flowerdLastLayoutMs?: number }).__flowerdLastLayoutMs)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
