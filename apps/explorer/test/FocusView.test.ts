@@ -29,6 +29,19 @@ let w: VueWrapper | null = null;
 afterEach(() => { w?.unmount(); w = null; });
 
 describe('FocusView', () => {
+  it('draws a selected column as a highlighted row and a selected relationship as an accent edge', async () => {
+    view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.teams.owner_id' };
+    w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    expect(w.find('[data-table="app.teams"] [data-column="owner_id"]').classes()).toContain('sel');
+    expect(w.findAll('.column.sel')).toHaveLength(1);
+    expect(w.findAll('.edge.selected')).toHaveLength(0);
+    view.value = { ...view.value, sel: 'rel:app.teams.teams_owner_fk' };
+    await flush();
+    expect(w.findAll('.edge.selected').map((e) => e.attributes('data-edge'))).toEqual(['app.teams.teams_owner_fk']);
+    expect(w.findAll('.column.sel')).toHaveLength(0);
+    view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' };
+  });
   it('hovering an edge shows a tooltip with the constraint name, columns, cardinality and actions', async () => {
     w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
     await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();

@@ -4,7 +4,7 @@ import { HEADER_H, ROW_H } from '~/utils/geometry';
 import type { Lod } from '~/utils/viewport';
 import { KIND_PATHS } from '~/utils/notation';
 const props = defineProps<{ table: Table; columns: Column[]; foldedCount: number; width: number; height: number; hue: string; lod: Lod; selected: boolean; dimmed: boolean;
-  pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; showSchema?: boolean; x?: number; y?: number; highlightedColumns?: Set<string>; tabStop?: boolean }>();
+  pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; showSchema?: boolean; x?: number; y?: number; highlightedColumns?: Set<string>; tabStop?: boolean; selectedColumn?: string | null }>();
 const emit = defineEmits<{ select: [id: string]; focus: [id: string]; 'select-column': [id: string, column: string]; 'toggle-fold': [id: string]; 'expand-hub': [id: string] }>();
 const kindPath = computed(() => KIND_PATHS[props.table.kind] ?? '');
 const nameX = computed(() => (kindPath.value ? 26 : 10));
@@ -26,9 +26,10 @@ const typeX = computed(() => props.width - 10);
     </template>
     <template v-if="lod === 'full'">
       <line v-if="columns.length || foldedCount" class="sep" x1="0" :x2="width" :y1="HEADER_H" :y2="HEADER_H" />
-      <g v-for="(c, i) in columns" :key="c.name" class="column" :class="{ audit: auditColumns.has(c.name), pk: pkColumns.has(c.name), hl: highlightedColumns?.has(c.name) }" :data-column="c.name"
+      <g v-for="(c, i) in columns" :key="c.name" class="column" :class="{ audit: auditColumns.has(c.name), pk: pkColumns.has(c.name), hl: highlightedColumns?.has(c.name), sel: selectedColumn === c.name }" :data-column="c.name"
          :transform="`translate(0 ${HEADER_H + i * ROW_H})`" @click.stop="emit('select-column', table.id, c.name)">
         <rect class="row-hit" :width="width" :height="ROW_H" />
+        <rect v-if="selectedColumn === c.name" class="sel-bar" x="0" y="1" width="3" :height="ROW_H - 2" rx="1.5" />
         <g v-if="pkColumns.has(c.name)" class="glyph" data-glyph="pk" transform="translate(7 6)"><circle cx="3.2" cy="3.2" r="2.4" /><path d="M5 5 L10 10 M8 8 L9.8 6.2" /></g>
         <g v-if="fkColumns.has(c.name)" class="glyph fkg" data-glyph="fk" :transform="`translate(${pkColumns.has(c.name) ? 19 : 7} 6)`"><path d="M0.5 5 H9 M6 2 L9.2 5 L6 8" /></g>
         <text class="colname" :x="colNameX" y="15">{{ c.name }}</text>
@@ -60,6 +61,7 @@ const typeX = computed(() => props.width - 10);
 .sep { stroke: var(--border); }
 .row-hit { fill: transparent; } .column:hover .row-hit, .column.hl .row-hit { fill: var(--accent-soft); }
 .column.hl .colname { fill: var(--accent); font-weight: 600; }
+.column.sel .row-hit { fill: var(--accent-soft); } .column.sel .colname { fill: var(--text); font-weight: 600; } .sel-bar { fill: var(--accent); }
 .colname { font-size: 12px; fill: var(--text); } .type { font-size: 11px; fill: var(--text-muted); }
 .glyph { fill: none; stroke: var(--text-muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .pk .glyph[data-glyph="pk"] { stroke: var(--accent); }
 .audit .colname, .audit .type { fill: var(--text-muted); font-style: italic; }

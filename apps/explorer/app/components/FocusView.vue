@@ -4,6 +4,7 @@ import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { readableFitRect, type Rect } from '~/utils/viewport';
 import type { NavScene, NavigableViewExpose } from '~/utils/spatialNav';
+import { resolveSelection } from '~/utils/selection';
 import { edgeTooltip } from '~/utils/edgeTooltip';
 import { prefersReducedMotion } from '~/utils/motion';
 import { ANIMATION_MS } from '~/composables/useCanvas';
@@ -120,6 +121,20 @@ watch(scene, (s, old) => {
 });
 onBeforeUnmount(() => { if (transitionTimer) clearTimeout(transitionTimer); });
 
+/**
+ * The selection drawn on the canvas: a selected column's row in its box, and a selected relationship's edge. A
+ * relationship of a folded partition is drawn as its root's edge (same folded ends and columns, possibly another id).
+ */
+const selected = computed(() => {
+  const s = resolveSelection(props.doc, state.value.sel);
+  const column = s?.kind === 'column' ? { table: s.table.id, name: s.column.name } : null;
+  let edge: string | null = null;
+  if (s?.kind === 'relationship') {
+    const r = s.rel; const same = (a: string[] | undefined, b: string[]) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);
+    edge = scene.value?.edges.find((e) => e.id === r.id || (e.meta.rel && e.meta.from === r.from && e.meta.to === r.to && same(e.meta.rel.fromColumns, r.fromColumns) && same(e.meta.rel.toColumns, r.toColumns)))?.id ?? null;
+  }
+  return { column, edge };
+});
 /** Hub badge: inbound references to the hub that are not drawn in this view. */
 const drawnInbound = computed(() => {
   const m = new Map<string, number>();
@@ -152,13 +167,13 @@ const notices = computed(() => [
       <template #default="{ lod, isVisible }">
         <g v-if="scene && meta" class="focus-scene" :class="{ busy, animate: !!transition }" :data-busy="busy || undefined">
           <g :key="edgeGeneration" class="edges">
-            <EdgePath v-for="e in scene.edges" :key="e.id" :edge="e" :lod="lod" :highlighted="highlight.edges.has(e.id)" :dimmed="anyHover && !highlight.edges.has(e.id)"
+            <EdgePath v-for="e in scene.edges" :key="e.id" :edge="e" :lod="lod" :highlighted="highlight.edges.has(e.id)" :dimmed="anyHover && !highlight.edges.has(e.id) && selected.edge !== e.id" :selected="selected.edge === e.id"
                       @hover="hoverEdge" @select="onEdgeSelect" />
           </g>
           <template v-for="n in scene.nodes" :key="n.id">
             <TableBox v-if="isVisible(n) && tables.get(n.id) && meta.tables.get(n.id)" :class="{ entering: transition?.entering.has(n.id) }" :table="tables.get(n.id)!" :columns="meta.tables.get(n.id)!.shownColumns" :folded-count="meta.tables.get(n.id)!.foldedCount"
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
-              :selected="state.sel === n.id" :tab-stop="tabStop === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
+              :selected="state.sel === n.id" :tab-stop="tabStop === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)" :selected-column="selected.column?.table === n.id ? selected.column.name : null"
               :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
               :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]" :show-schema="meta.showSchema"
               @select="update({ sel: $event })" @focus="focus($event)" @select-column="(t: string, c: string) => update({ sel: `${t}.${c}` })"

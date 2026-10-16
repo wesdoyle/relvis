@@ -2,7 +2,7 @@
 import type { FocusScene } from '~/utils/focusLayout';
 import { endMarks, edgeD, markPath, segmentDir, MARK_ROTATION } from '~/utils/notation';
 import type { Lod } from '~/utils/viewport';
-const props = defineProps<{ edge: FocusScene['edges'][number]; lod: Lod; highlighted: boolean; dimmed: boolean }>();
+const props = defineProps<{ edge: FocusScene['edges'][number]; lod: Lod; highlighted: boolean; dimmed: boolean; selected?: boolean }>();
 defineEmits<{ hover: [id: string | null]; select: [id: string] }>();
 const pts = computed(() => props.edge.points);
 const d = computed(() => edgeD(pts.value));
@@ -15,7 +15,7 @@ const dashed = computed(() => props.edge.meta.kind === 'view');
 const audit = computed(() => props.edge.meta.rel?.audit ?? false);
 </script>
 <template>
-  <g class="edge" :class="{ highlighted, dimmed, dashed, audit, [edge.meta.kind]: true }" :data-edge="edge.id"
+  <g class="edge" :class="{ highlighted, dimmed, dashed, audit, selected, [edge.meta.kind]: true }" :data-edge="edge.id"
      @pointerenter="$emit('hover', edge.id)" @pointerleave="$emit('hover', null)" @click.stop="$emit('select', edge.id)">
     <path class="hit" :d="d" />
     <path class="line" :d="d" />
@@ -34,4 +34,5 @@ const audit = computed(() => props.edge.meta.rel?.audit ?? false);
 .edge.audit .line, .edge.audit .mark { stroke: var(--text-muted); opacity: 0.7; }
 .edge.highlighted .line, .edge.highlighted .mark { stroke: var(--accent); stroke-width: 2.2; opacity: 1; }
 .edge.dimmed .line, .edge.dimmed .mark { stroke: var(--edge-faded); }
+.edge.selected .line, .edge.selected .mark { stroke: var(--accent); stroke-width: 2.4; opacity: 1; }
 </style>
