@@ -480,7 +480,9 @@ server prints. State:
 - notes per table and per column (plain text)
 - renamed clusters
 - theme, rail and inspector collapsed state
-- last view URL, offered as "resume" on next open
+- last view URL, offered as "resume" on next open; the current view is
+  recorded on every navigation, including while the offer is showing,
+  and navigating anywhere withdraws the offer
 
 Nothing is sent anywhere. localStorage access is wrapped so the page
 works when storage is unavailable.

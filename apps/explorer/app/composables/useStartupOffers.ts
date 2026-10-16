@@ -3,12 +3,18 @@ import { shouldOfferResume } from '~/utils/viewState';
 import type { NoticeItem } from '~/components/Notices.vue';
 import type { usePersonalState } from './usePersonalState';
 
+/** The parts of the route and router the offers use (injectable for tests). */
+export interface StartupNav {
+  route: { path: string; query: Record<string, unknown> };
+  router: { resolve: (to: string | { path: string; query: Record<string, unknown> }) => { fullPath: string; query: Record<string, unknown> }; replace: (to: { path: string; query: Record<string, unknown> }) => unknown };
+}
+
 /**
  * The offers a page load can make once the schema is known (import notes from a previous version of this schema, or
  * resume the last view), and recording the current view as the last one.
  */
-export function useStartupOffers(fingerprint: Ref<string | null>, personal: ReturnType<typeof usePersonalState>) {
-  const route = useRoute(); const router = useRouter();
+export function useStartupOffers(fingerprint: Ref<string | null>, personal: ReturnType<typeof usePersonalState>, nav?: StartupNav) {
+  const { route, router } = nav ?? { route: useRoute(), router: useRouter() } as unknown as StartupNav;
   const importFrom = ref<string | null>(null);
   const resumeUrl = ref<string | null>(null);
   // The view as a root-route URL, whichever alias (`/` or `/index.html`) the page was loaded under.
@@ -24,8 +30,11 @@ export function useStartupOffers(fingerprint: Ref<string | null>, personal: Retu
     else if (shouldOfferResume(openedWith, personal.lastUrl.value, viewUrl.value)) resumeUrl.value = personal.lastUrl.value;
     startupDone.value = true;
   }, { immediate: true });
-  // Record the view being left off at, once the startup offers have been decided (resume offer shown or none).
-  watch([viewUrl, startupDone, importFrom, resumeUrl], ([url, done, imp, res]) => { if (done && !imp && !res) personal.setLastUrl(url); }, { immediate: true });
+  // Record the view being left off at once the startup offers have been decided. An offer on screen keeps its own copy of
+  // what it offers, so recording goes on while it shows: an ignored resume offer must not leave the old view as the last.
+  watch([viewUrl, startupDone], ([url, done]) => { if (done) personal.setLastUrl(url); }, { immediate: true });
+  // Navigating anywhere answers the resume question: the reader has moved on from the view the page opened on.
+  watch(viewUrl, () => { if (startupDone.value) resumeUrl.value = null; });
   /** Withdraws an offer the reader dismissed. */
   function dismiss(id: string) { if (id === 'import') importFrom.value = null; else if (id === 'resume') resumeUrl.value = null; }
   const notices = computed<NoticeItem[]>(() => {

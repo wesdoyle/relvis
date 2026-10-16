@@ -176,3 +176,19 @@ test('the pagila build opens from disk (file://)', async ({ page }) => {
   expect(await page.evaluate(() => (window as { __flowerdLastLayoutMs?: number }).__flowerdLastLayoutMs)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('an ignored resume offer does not keep the old view: the view navigated to is the one offered next time', async ({ page }) => {
+  await open(page, 'pagila', '?view=focus&t=public.rental');
+  await open(page, 'pagila');
+  const resume = page.locator('[data-notice="resume"]');
+  await expect(resume).toBeVisible();
+  // Ignore the offer and go somewhere else.
+  await search(page, FILM);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/[?&]t=public\.film(&|$)/);
+  await settled(page);
+  await expect(resume).toHaveCount(0);
+  await open(page, 'pagila');
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]view=focus&t=public\.film(&|$)/);
+});
