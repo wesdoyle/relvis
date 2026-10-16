@@ -83,7 +83,7 @@ describe('MapView', () => {
     expect(header.attributes('aria-label')).toContain(c.id);
     const tile = w!.find(`[data-cluster="${c.id}"] [data-table]`);
     const id = tile.attributes('data-table')!;
-    expect(tile.attributes('tabindex')).toBe('0'); expect(tile.attributes('role')).toBe('button');
+    expect(tile.attributes('role')).toBe('button'); expect(['0', '-1']).toContain(tile.attributes('tabindex'));
     expect(tile.attributes('aria-label')).toContain(id);
     await tile.trigger('keydown', { key: 'Enter' });
     expect(focused).toEqual([id]);
@@ -102,16 +102,48 @@ describe('MapView', () => {
   });
   it('exposes navigable tiles in world coordinates, limited to the framed cluster', async () => {
     await mountMap(synthetic);
-    const vm = w!.vm as unknown as { scene: { nodes: Array<{ id: string; x: number; y: number }>; bounds: unknown } | null };
-    const all = vm.scene!.nodes.length;
+    const vm = w!.vm as unknown as { navScene: { nodes: Array<{ id: string; x: number; y: number }>; bounds: unknown } | null };
+    const all = vm.navScene!.nodes.length;
     const c = synthetic.analysis.clusters[2]!;
     view.value = { ...view.value, c: c.id }; await flush();
-    const framed = vm.scene!.nodes;
+    const framed = vm.navScene!.nodes;
     expect(framed.length).toBeLessThan(all);
     const cl = w!.find(`[data-cluster="${c.id}"]`).attributes('transform')!.match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)!;
     const first = w!.find(`[data-cluster="${c.id}"] [data-table]`);
     const t = first.attributes('transform')!.match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)!;
     const node = framed.find((n) => n.id === first.attributes('data-table'))!;
     expect(node.x).toBeCloseTo(Number(cl[1]) + Number(t[1])); expect(node.y).toBeCloseTo(Number(cl[2]) + Number(t[2]));
+  });
+  it('tiles use a roving tab stop: at most one per cluster, the selected tile, else the last focused one', async () => {
+    await mountMap(synthetic);
+    const c = synthetic.analysis.clusters[2]!;
+    const stops = () => w!.findAll(`[data-cluster="${c.id}"] [data-table]`).filter((t) => t.attributes('tabindex') === '0').map((t) => t.attributes('data-table'));
+    for (const cl of w!.findAll('[data-cluster]')) expect(cl.findAll('[data-table]').filter((t) => t.attributes('tabindex') === '0').length).toBeLessThanOrEqual(1);
+    expect(stops()).toEqual([]); // nothing selected or focused there yet: Tab goes header to header
+    const ids = w!.findAll(`[data-cluster="${c.id}"] [data-table]`).map((t) => t.attributes('data-table')!);
+    view.value = { ...view.value, sel: ids[0]! }; await flush();
+    expect(stops()).toEqual([ids[0]]);
+    expect(w!.find(`[data-table="${ids[0]}"]`).attributes('aria-current')).toBe('true');
+    expect(w!.find(`[data-table="${ids[1]}"]`).attributes('aria-current')).toBeUndefined();
+    // Arrowing selects the next tile and focuses it: it now holds the stop.
+    view.value = { ...view.value, sel: ids[1]! }; await flush();
+    (w!.find(`[data-table="${ids[1]}"]`).element as SVGElement).focus(); await flush();
+    expect(stops()).toEqual([ids[1]]);
+    // With the selection elsewhere, the last focused tile keeps the stop.
+    (w!.find(`[data-table="${ids[2]}"]`).element as SVGElement).focus(); view.value = { ...view.value, sel: null }; await flush();
+    expect(stops()).toEqual([ids[2]]);
+  });
+  it('cluster headers count only the drawn (not hidden) tables', async () => {
+    const c = synthetic.analysis.clusters[2]!;
+    await mountMap(synthetic);
+    const ids = w!.findAll(`[data-cluster="${c.id}"] [data-table]`).map((t) => t.attributes('data-table')!);
+    w!.unmount(); w = null;
+    await mountMap(synthetic, { hidden: new Set([ids[0]!]) });
+    view.value = { ...view.value, c: c.id }; await new Promise((r) => setTimeout(r, 400)); await flush(); // framed: header text is drawn
+    const header = w!.find(`[data-cluster="${c.id}"] [data-cluster-header]`);
+    const n = String(ids.length - 1);
+    expect(header.find('.count').text()).toBe(n);
+    expect(header.attributes('aria-label')).toContain(`${n} tables`);
+    expect(header.find('title').text()).toContain(`${n} tables`);
   });
 });

@@ -3,13 +3,14 @@ import type { SchemaDocument } from '@flowerd/core/browser';
 import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { readableFitRect, type Rect } from '~/utils/viewport';
+import type { NavScene, NavigableViewExpose } from '~/utils/spatialNav';
 
 const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
 const emit = defineEmits<{ toggleFold: [id: string] }>();
 const noPins = new Set<string>();
 const { state, update, focus } = useViewState();
 const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded'), pinned: computed(() => props.pinned ?? noPins) });
-const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; centerOn: (x: number, y: number, animate?: boolean) => void; size: { w: number; h: number }; visibleRect: Rect } | null>(null);
+const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; size: { w: number; h: number }; visibleRect: Rect } | null>(null);
 // A new scene opens on the focus table at a readable scale; a background double-click fits the whole scene.
 function showScene(s: FocusScene) {
   const c = canvas.value; if (!c) return;
@@ -29,8 +30,11 @@ const visibleRect = computed<Rect>(() => canvas.value?.visibleRect ?? { x: 0, y:
 const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
 // The minimap is only useful when part of the scene is out of view.
 const showMinimap = computed(() => !!scene.value && scene.value.nodes.length > 1 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
-const centerOn = (x: number, y: number, animate = true) => canvas.value?.centerOn(x, y, animate);
-defineExpose({ scene, fit: refit, centerOn, visibleRect });
+const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas.value?.centerOn(x, y, animate) ?? Promise.resolve();
+const navScene = computed<NavScene | null>(() => (scene.value ? { nodes: scene.value.nodes, bounds: scene.value.bounds } : null));
+defineExpose({ navScene, fit: refit, centerOn, visibleRect } satisfies NavigableViewExpose);
+// One tab stop among the tables: the selected table when it is drawn, else the focus table.
+const tabStop = computed(() => { const ids = new Set(scene.value?.nodes.map((n) => n.id) ?? []); return state.value.sel && ids.has(state.value.sel) ? state.value.sel : state.value.t; });
 
 const byTable = computed(() => {
   const d = props.doc;
@@ -109,7 +113,7 @@ const notices = computed(() => [
           <template v-for="n in scene.nodes" :key="n.id">
             <TableBox v-if="isVisible(n) && tables.get(n.id) && meta.tables.get(n.id)" :table="tables.get(n.id)!" :columns="meta.tables.get(n.id)!.shownColumns" :folded-count="meta.tables.get(n.id)!.foldedCount"
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
-              :selected="state.sel === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
+              :selected="state.sel === n.id" :tab-stop="tabStop === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
               :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
               :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]" :show-schema="meta.showSchema"
               @select="update({ sel: $event })" @focus="focus($event)" @select-column="(t: string, c: string) => update({ sel: `${t}.${c}` })"

@@ -13,8 +13,10 @@ const len = (v: number, min: number) => r2(Math.max(min, v * k.value));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 // A click in the margin around the scene jumps to the nearest point of the scene, never into empty space beyond it.
 function click(e: MouseEvent) {
-  const r = (e.currentTarget as SVGElement).getBoundingClientRect(); const b = props.bounds;
-  emit('jump', clamp(b.x + (e.clientX - r.left - ox.value) / k.value, b.x, b.x + b.width), clamp(b.y + (e.clientY - r.top - oy.value) / k.value, b.y, b.y + b.height));
+  const el = e.currentTarget as SVGSVGElement; const r = el.getBoundingClientRect(); const b = props.bounds;
+  // The bounding rect includes the border; the drawing's origin is inside it.
+  const px = e.clientX - r.left - (el.clientLeft || 0), py = e.clientY - r.top - (el.clientTop || 0);
+  emit('jump', clamp(b.x + (px - ox.value) / k.value, b.x, b.x + b.width), clamp(b.y + (py - oy.value) / k.value, b.y, b.y + b.height));
 }
 </script>
 <template>

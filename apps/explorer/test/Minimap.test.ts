@@ -25,6 +25,11 @@ describe('Minimap', () => {
     svg.dispatchEvent(new MouseEvent('click', { clientX: 90, clientY: 70, bubbles: true }));
     const [[x, y]] = w.emitted('jump') as [[number, number]];
     expect(x).toBeCloseTo(800); expect(y).toBeCloseTo(500);
+    // The bounding rect includes the 1px border; the drawing starts inside it.
+    Object.defineProperty(svg, 'clientLeft', { value: 1, configurable: true }); Object.defineProperty(svg, 'clientTop', { value: 1, configurable: true });
+    svg.dispatchEvent(new MouseEvent('click', { clientX: 91, clientY: 71, bubbles: true }));
+    const [, [x2, y2]] = w.emitted('jump') as [[number, number], [number, number]];
+    expect(x2).toBeCloseTo(800); expect(y2).toBeCloseTo(500);
   });
   it('centres a scene whose shape does not match the minimap', () => {
     w = mount(Minimap, { props: { bounds: { x: 0, y: 0, width: 1000, height: 1000 }, nodes: [{ x: 0, y: 0, width: 1000, height: 1000 }], viewport: { x: 0, y: 0, width: 10, height: 10 } } });

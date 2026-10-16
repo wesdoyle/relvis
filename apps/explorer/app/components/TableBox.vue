@@ -4,7 +4,7 @@ import { HEADER_H, ROW_H } from '~/utils/geometry';
 import type { Lod } from '~/utils/viewport';
 import { KIND_PATHS } from '~/utils/notation';
 const props = defineProps<{ table: Table; columns: Column[]; foldedCount: number; width: number; height: number; hue: string; lod: Lod; selected: boolean; dimmed: boolean;
-  pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; showSchema?: boolean; x?: number; y?: number; highlightedColumns?: Set<string> }>();
+  pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; showSchema?: boolean; x?: number; y?: number; highlightedColumns?: Set<string>; tabStop?: boolean }>();
 const emit = defineEmits<{ select: [id: string]; focus: [id: string]; 'select-column': [id: string, column: string]; 'toggle-fold': [id: string]; 'expand-hub': [id: string] }>();
 const kindPath = computed(() => KIND_PATHS[props.table.kind] ?? '');
 const nameX = computed(() => (kindPath.value ? 26 : 10));
@@ -13,8 +13,10 @@ const colNameX = computed(() => (props.columns.some((c) => props.pkColumns.has(c
 const typeX = computed(() => props.width - 10);
 </script>
 <template>
+  <!-- Focusable (one tab stop per scene, chosen by the view; arrows move focus between tables): Enter focuses the table. -->
   <g class="table" :class="{ selected, dimmed }" :transform="`translate(${x ?? 0} ${y ?? 0})`" :data-table="table.id"
-     @click.stop="emit('select', table.id)" @dblclick.stop="emit('focus', table.id)">
+     :tabindex="tabStop ? 0 : -1" role="button" :aria-label="table.id" :aria-current="selected ? 'true' : undefined"
+     @click.stop="emit('select', table.id)" @dblclick.stop="emit('focus', table.id)" @keydown.enter.prevent.stop="emit('focus', table.id)">
     <rect class="body" :width="width" :height="height" rx="8" />
     <rect class="stripe" :width="width" :height="4" rx="2" :style="{ fill: hue }" />
     <template v-if="lod !== 'blocks'">
@@ -49,6 +51,8 @@ const typeX = computed(() => props.width - 10);
 .table { cursor: pointer; }
 .body { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
 .table.selected .body { stroke: var(--accent); stroke-width: 2; }
+.table:focus { outline: none; }
+.table:focus-visible .body { stroke: var(--accent); stroke-width: 3; }
 .table.dimmed { opacity: 0.35; }
 .name { font-weight: 600; font-size: 13px; fill: var(--text); } .name .schema { font-weight: 400; fill: var(--text-muted); }
 .kind { fill: none; stroke: var(--text-muted); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }

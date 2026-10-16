@@ -107,6 +107,13 @@ describe('Canvas', () => {
       vm.centerOn(1000, 2000, false); await nextTick();
       expect(w.find('svg > g').attributes('transform')).toBe('translate(-600 -1700) scale(1)');
       expect(vm.visibleRect).toEqual({ x: 600, y: 1700, width: 800, height: 600 });
+      // Animated, the promise resolves once the pan has arrived.
+      await (vm.centerOn as (x: number, y: number) => Promise<void>)(0, 0);
+      expect(w.find('svg > g').attributes('transform')).toBe('translate(400 300) scale(1)');
+      // A superseded animation resolves too (no caller is left waiting).
+      const first = (vm.centerOn as (x: number, y: number) => Promise<void>)(100, 100);
+      vm.centerOn(0, 0, false);
+      await first;
       w.unmount();
     } finally { HTMLElement.prototype.getBoundingClientRect = orig; }
   });

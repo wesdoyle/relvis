@@ -53,12 +53,23 @@ describe('FocusView', () => {
   it('exposes the scene for keyboard navigation, and shows the minimap only while part of the scene is out of view', async () => {
     w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
     await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
-    const vm = w.vm as unknown as { scene: { nodes: Array<{ id: string }> } | null; centerOn: (x: number, y: number, animate?: boolean) => void; fit: () => void };
-    expect(vm.scene!.nodes.map((n) => n.id)).toContain('app.users');
+    const vm = w.vm as unknown as { navScene: { nodes: Array<{ id: string }> } | null; centerOn: (x: number, y: number, animate?: boolean) => void; fit: () => void };
+    expect(vm.navScene!.nodes.map((n) => n.id)).toContain('app.users');
     expect(w.find('[data-minimap]').exists()).toBe(false); // 4000×3000 viewport: everything fits
     vm.centerOn(20000, 20000, false); await flush();
     expect(w.find('[data-minimap]').exists()).toBe(true);
     vm.fit(); await new Promise((r) => setTimeout(r, 300)); await flush();
     expect(w.find('[data-minimap]').exists()).toBe(false);
+  });
+  it('tables are focusable with one tab stop: the selected table, else the focus table', async () => {
+    view.value = { ...view.value, sel: 'app.teams' };
+    w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    const stops = () => w!.findAll('.table').filter((t) => t.attributes('tabindex') === '0').map((t) => t.attributes('data-table'));
+    expect(stops()).toEqual(['app.teams']);
+    expect(w.find('[data-table="app.teams"]').attributes('role')).toBe('button');
+    view.value = { ...view.value, sel: 'app.teams.name' }; await flush();
+    expect(stops()).toEqual(['app.users']);
+    view.value = { ...view.value, sel: 'app.users' };
   });
 });

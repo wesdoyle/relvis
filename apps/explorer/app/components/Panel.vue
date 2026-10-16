@@ -3,9 +3,11 @@ import { useId } from 'vue';
 const contentId = useId();
 defineProps<{ side: 'left' | 'right'; open: boolean; title: string }>();
 defineEmits<{ 'update:open': [v: boolean] }>();
+// Arrow keys in a panel belong to its controls (lists, text, the rail); they must not also move the canvas selection.
+function keepArrows(e: KeyboardEvent) { if (e.key.startsWith('Arrow')) e.stopPropagation(); }
 </script>
 <template>
-  <aside class="panel" :class="[side, { open }]" :aria-label="title">
+  <aside class="panel" :class="[side, { open }]" :aria-label="title" @keydown="keepArrows">
     <button class="toggle" :aria-label="`Toggle ${title}`" :aria-expanded="open" :aria-controls="contentId" @click="$emit('update:open', !open)">{{ open ? (side === 'left' ? '‹' : '›') : (side === 'left' ? '›' : '‹') }}</button>
     <div v-if="open" :id="contentId" class="content"><h2>{{ title }}</h2><slot /></div>
   </aside>

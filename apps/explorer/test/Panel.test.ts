@@ -13,4 +13,14 @@ describe('Panel', () => {
     await w.setProps({ open: false });
     expect(btn.attributes('aria-label')).toBe('Toggle Tables'); expect(btn.attributes('aria-expanded')).toBe('false');
   });
+  it('arrow keys inside a panel do not reach the window (canvas) bindings', async () => {
+    const w = mount(Panel, { props: { side: 'right', open: true, title: 'Inspector' }, slots: { default: '<button class="inner">x</button>' }, attachTo: document.body });
+    const seen: string[] = []; const spy = (e: KeyboardEvent) => seen.push(e.key);
+    window.addEventListener('keydown', spy);
+    try {
+      await w.find('.inner').trigger('keydown', { key: 'ArrowDown' });
+      await w.find('.inner').trigger('keydown', { key: 'Escape' });
+      expect(seen).toEqual(['Escape']);
+    } finally { window.removeEventListener('keydown', spy); w.unmount(); }
+  });
 });

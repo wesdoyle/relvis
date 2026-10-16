@@ -1,5 +1,7 @@
 import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, type Transform, type Rect } from '~/utils/viewport';
 
+/** Duration of animated fits and pans, in milliseconds. */
+export const ANIMATION_MS = 250;
 const NON_BACKGROUND = '[data-table],[data-cluster],[data-edge],[data-node]';
 
 export function useCanvas(el: Ref<HTMLElement | null>) {
@@ -25,27 +27,37 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
   });
   onBeforeUnmount(() => { ro?.disconnect(); cancelAnimation(); });
 
-  function cancelAnimation() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
-  function animateTo(target: Transform, ms = 250) {
+  // Resolves the promise of the running animation; called when it finishes or is cancelled (superseded, a pan, unmount).
+  let settle: (() => void) | null = null;
+  function cancelAnimation() {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    const s = settle; settle = null; s?.();
+  }
+  function animateTo(target: Transform, ms = ANIMATION_MS): Promise<void> {
     cancelAnimation();
     const from = { ...transform.value }; const t0 = performance.now();
+    const done = new Promise<void>((resolve) => { settle = resolve; });
     const step = (now: number) => {
       const p = Math.min(1, (now - t0) / ms); const e = 1 - Math.pow(1 - p, 3);
       transform.value = { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, k: from.k + (target.k - from.k) * e };
-      raf = p < 1 ? requestAnimationFrame(step) : 0;
+      if (p < 1) raf = requestAnimationFrame(step);
+      else { raf = 0; const s = settle; settle = null; s?.(); }
     };
     raf = requestAnimationFrame(step);
+    return done;
   }
   function fit(bounds: Rect, animate = true) {
     if (!ready.value) { pendingFit = { bounds, animate }; return; }
     const t = fitBounds(bounds, size.value.w, size.value.h);
-    if (animate) animateTo(t); else { cancelAnimation(); transform.value = t; }
+    if (animate) void animateTo(t); else { cancelAnimation(); transform.value = t; }
   }
   /** Pans so the world point (x, y) is at the middle of the viewport, keeping the scale. */
-  function centerOn(x: number, y: number, animate = true) {
+  /** Resolves when the pan has finished (at once without animation; early if the animation is cancelled). */
+  function centerOn(x: number, y: number, animate = true): Promise<void> {
     const k = transform.value.k;
     const t = { k, x: size.value.w / 2 - x * k, y: size.value.h / 2 - y * k };
-    if (animate) animateTo(t); else { cancelAnimation(); transform.value = t; }
+    if (animate) return animateTo(t);
+    cancelAnimation(); transform.value = t; return Promise.resolve();
   }
   function zoomBy(factor: number) { cancelAnimation(); transform.value = zoomAt(transform.value, size.value.w / 2, size.value.h / 2, factor); }
   function onWheel(e: WheelEvent) {

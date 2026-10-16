@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
-import { nextInDirection, nearestTo, type Direction, type NavNode } from '~/utils/spatialNav';
+import { nextInDirection, nearestTo, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
 import type { Rect } from '~/utils/viewport';
 import type { NoticeItem } from '~/components/Notices.vue';
 const { doc, error, loading, mode, reload } = useSchemaDocument();
@@ -72,27 +72,31 @@ function pickHit(hit: SearchHit, mods: { shift: boolean }) {
 let qChecked = false;
 watch(doc, (d) => { if (d && !qChecked) { qChecked = true; if (state.value.q && !paletteOpen.value) openPalette(); } }, { immediate: true });
 
-/** The canvas view on screen: its navigable nodes (world rectangles), whole-scene fit, centring and visible area. */
-interface ActiveView { scene: { nodes: NavNode[]; bounds: Rect } | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => void; visibleRect: Rect }
-const activeView = ref<ActiveView | null>(null);
+/** The canvas view on screen (its navigable nodes, whole-scene fit, centring and visible area). */
+const activeView = ref<NavigableView | null>(null);
+const stageEl = ref<HTMLElement | null>(null);
 const within = (outer: Rect, r: Rect) => outer.x <= r.x && outer.y <= r.y && outer.x + outer.width >= r.x + r.width && outer.y + outer.height >= r.y + r.height;
-/** The table under keyboard focus on the canvas, if any (a map tile reached with Tab). */
+const nodeEl = (id: string) => stageEl.value?.querySelector<SVGElement>(`[data-table="${CSS.escape(id)}"]`) ?? null;
+/** The table under keyboard focus on the canvas, if any (a tile or table box reached with Tab or arrows). */
 function domFocusedTable(): string | null {
   const el = document.activeElement;
-  return el instanceof Element && el.closest('.stage') ? el.closest('[data-table]')?.getAttribute('data-table') ?? null : null;
+  return el instanceof Element && stageEl.value?.contains(el) ? el.closest('[data-table]')?.getAttribute('data-table') ?? null : null;
 }
-/** Selects a node by keyboard: pans it into view, and moves DOM focus with it when a tile had focus. */
-function selectByKey(n: NavNode, moveFocus: boolean) {
+/** Selects a node by keyboard and pans it into view; when focus is on the canvas, focus moves with the selection. */
+async function selectByKey(n: NavNode) {
+  const moveFocus = !!stageEl.value && stageEl.value.contains(document.activeElement);
   update({ sel: n.id }, { replace: true });
   const v = activeView.value;
-  if (v && !within(v.visibleRect, n)) v.centerOn(n.x + n.width / 2, n.y + n.height / 2);
+  const pan = v && !within(v.visibleRect, n) ? v.centerOn(n.x + n.width / 2, n.y + n.height / 2) : Promise.resolve();
   if (!moveFocus) return;
-  const focusEl = () => { const el = document.querySelector<SVGElement>(`.stage [data-table="${CSS.escape(n.id)}"]`); el?.focus(); return !!el; };
-  // A tile scrolled in from off screen is only rendered once its cluster is in view (after the pan animation).
-  void nextTick(() => { if (!focusEl()) setTimeout(focusEl, 300); });
+  await nextTick();
+  if (nodeEl(n.id)) { nodeEl(n.id)!.focus(); return; }
+  // A node panned in from off screen is only rendered once it is in view, after the pan.
+  await pan; await nextTick();
+  nodeEl(n.id)?.focus();
 }
 function onArrow(dir: Direction) {
-  const v = activeView.value; const nodes = v?.scene?.nodes; const d = doc.value;
+  const v = activeView.value; const nodes = v?.navScene?.nodes; const d = doc.value;
   if (!v || !nodes?.length || !d) return;
   const ids = new Set(nodes.map((n) => n.id));
   const domFocus = domFocusedTable();
@@ -105,13 +109,34 @@ function onArrow(dir: Direction) {
   if (!from) {
     // Nothing to move from (map with no selected tile here): start at the tile nearest the middle of the view.
     const r = v.visibleRect; const id = nearestTo(nodes, r.x + r.width / 2, r.y + r.height / 2);
-    const n = nodes.find((x) => x.id === id); if (n) selectByKey(n, false);
+    const n = nodes.find((x) => x.id === id); if (n) void selectByKey(n);
     return;
   }
   const next = nextInDirection(nodes, from, dir);
   const n = next ? nodes.find((x) => x.id === next) : undefined;
-  if (n) selectByKey(n, !!domFocus);
+  if (n) void selectByKey(n);
 }
+/**
+ * After a view switch (Enter or double-click into focus, Esc or M back to the map) the element that had focus is gone:
+ * focus the selected table once it is drawn, and the stage until then. Focus that has moved elsewhere (rail, inspector,
+ * a tile the reader picked) is left alone.
+ */
+let restorePending = false;
+function restoreFocus() {
+  if (!restorePending) return;
+  const a = document.activeElement;
+  if (a && a !== document.body && a !== stageEl.value) { restorePending = false; return; }
+  const d = doc.value; const s = d ? resolveSelection(d, state.value.sel) : null;
+  const id = s?.kind === 'table' || s?.kind === 'column' ? s.table.id : null;
+  const el = id ? nodeEl(id) : null;
+  if (el) { el.focus(); restorePending = false; return; }
+  if (a !== stageEl.value) stageEl.value?.focus();
+  if (!id) restorePending = false; // nothing to wait for
+}
+watch(() => state.value.view, () => { restorePending = true; void nextTick(restoreFocus); });
+// The node appears when the scene is laid out or, on the map, once the restored or framing transform brings its cluster
+// into view (off-screen clusters are not rendered).
+watch([() => activeView.value?.navScene, () => activeView.value?.visibleRect], () => { if (restorePending) void nextTick(restoreFocus); });
 function onEnter() {
   const d = doc.value; if (!d) return;
   const s = resolveSelection(d, state.value.sel);
@@ -210,7 +235,7 @@ function removeChip(key: string) {
         <Rail :doc="doc" :selected="state.sel" :focused="state.view === 'focus' ? state.t : null" :collapsed="railCollapsed" :cluster-names="clusterNames"
               @select="(id) => update({ sel: id })" @focus="focus" @frame-cluster="frameCluster" @toggle="personal.toggleRailCluster" @rename="renameCluster" />
       </Panel>
-      <section class="stage">
+      <section ref="stageEl" class="stage" tabindex="-1" aria-label="Diagram">
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
         <Notices :items="noticeItems" @dismiss="dismissNotice" />
         <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :cluster-names="clusterNames" />
@@ -239,6 +264,9 @@ function removeChip(key: string) {
 .path-hint code { font-size: 11px; overflow-wrap: anywhere; }
 .path-hint button { font: inherit; font-size: 12px; margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); cursor: pointer; }
 .stage { grid-row: 2; grid-column: 2; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.stage:focus { outline: none; }
+/* The canvas covers the whole stage, so the ring is drawn on top of it rather than as an outline underneath. */
+.stage:focus-visible::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); pointer-events: none; z-index: 6; }
 .banner { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); font-size: 13px; }
 .banner button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 4px; border-radius: 4px; }
 .banner button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -73,7 +73,8 @@ describe('installKeyboard', () => {
     const h = handlers();
     off = installKeyboard(h);
     const b = document.createElement('button'); const g = document.createElement('div'); g.setAttribute('role', 'button');
-    document.body.append(b, g);
+    const stage = document.createElement('section'); stage.className = 'stage'; stage.appendChild(g);
+    document.body.append(b, stage);
     press('Enter', {}, b); press('Enter', {}, g);
     expect(h.enter).not.toHaveBeenCalled();
     press('ArrowLeft', {}, g); expect(h.arrow).toHaveBeenCalledWith('left');
@@ -82,5 +83,29 @@ describe('installKeyboard', () => {
     const h = handlers();
     installKeyboard(h)();
     press('f'); expect(h.fit).not.toHaveBeenCalled();
+  });
+  it('falls back to the physical key for letters when the layout produces a non-ASCII character', () => {
+    const h = handlers();
+    off = installKeyboard(h);
+    press('ф', { code: 'KeyA' }); press('é', { code: 'KeyF' }); press('ь', { code: 'KeyM' }); press('р', { code: 'KeyH' }); press('о', { code: 'KeyJ' });
+    expect(h.toggleAudit).toHaveBeenCalledTimes(1); expect(h.fit).toHaveBeenCalledTimes(1); expect(h.map).toHaveBeenCalledTimes(1);
+    expect(h.toggleHidden).toHaveBeenCalledTimes(1); expect(h.toggleJunction).toHaveBeenCalledTimes(1);
+    press('q', { code: 'KeyA' }); // ASCII keys keep their layout meaning (AZERTY q on the A key)
+    expect(h.toggleAudit).toHaveBeenCalledTimes(1);
+  });
+  it('arrows and letters act only from the page body or the canvas stage; Enter, Esc and Cmd-K act anywhere', () => {
+    const h = handlers();
+    off = installKeyboard(h);
+    const stage = document.createElement('section'); stage.className = 'stage';
+    const inStage = document.createElement('div'); inStage.tabIndex = 0; stage.appendChild(inStage);
+    const aside = document.createElement('aside'); const btn = document.createElement('div'); btn.tabIndex = 0; aside.appendChild(btn);
+    document.body.append(stage, aside);
+    press('ArrowLeft', {}, document.body); press('f', {}, document.body);
+    press('ArrowLeft', {}, inStage); press('f', {}, inStage);
+    expect(h.arrow).toHaveBeenCalledTimes(2); expect(h.fit).toHaveBeenCalledTimes(2);
+    press('ArrowLeft', {}, btn); press('f', {}, btn); press('a', {}, btn);
+    expect(h.arrow).toHaveBeenCalledTimes(2); expect(h.fit).toHaveBeenCalledTimes(2); expect(h.toggleAudit).not.toHaveBeenCalled();
+    press('Escape', {}, btn); press('Enter', {}, btn); press('k', { metaKey: true }, btn);
+    expect(h.escape).toHaveBeenCalledTimes(1); expect(h.enter).toHaveBeenCalledTimes(1); expect(h.palette).toHaveBeenCalledTimes(1);
   });
 });

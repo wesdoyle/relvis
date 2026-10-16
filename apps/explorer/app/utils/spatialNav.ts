@@ -1,5 +1,23 @@
+import type { Ref } from 'vue';
+import type { Rect } from './viewport';
+
 export type Direction = 'left' | 'right' | 'up' | 'down';
 export interface NavNode { id: string; x: number; y: number; width: number; height: number }
+/** What keyboard navigation moves among in a view: node rectangles in world coordinates, and the scene bounds. */
+export interface NavScene { nodes: NavNode[]; bounds: Rect }
+/**
+ * The contract the page's keyboard handling relies on, as a canvas view exposes it (`defineExpose({ ... } satisfies
+ * NavigableViewExpose)`). Through a template ref the refs are unwrapped, which is `NavigableView`.
+ */
+export interface NavigableViewExpose {
+  navScene: Readonly<Ref<NavScene | null>>;
+  /** Fits the whole scene. */
+  fit: () => void;
+  /** Pans so the world point is in the middle of the viewport; resolves when the pan has finished. */
+  centerOn: (x: number, y: number, animate?: boolean) => Promise<void>;
+  visibleRect: Readonly<Ref<Rect>>;
+}
+export interface NavigableView { navScene: NavScene | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; visibleRect: Rect }
 
 /**
  * The node to move to from `currentId` in direction `dir`: among nodes whose centre lies in the 90° cone opening that

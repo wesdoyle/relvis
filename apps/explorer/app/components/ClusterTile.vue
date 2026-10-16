@@ -2,7 +2,7 @@
 import { TILE_W, TILE_H, TILE_LABEL_CHARS, fitLabel, type MapTile } from '~/utils/mapLayout';
 import { KIND_PATHS } from '~/utils/notation';
 import type { Lod } from '~/utils/viewport';
-const props = defineProps<{ tile: MapTile; lod: Lod; hue: string; selected: boolean; hub: boolean; junction: boolean; dimmed?: boolean }>();
+const props = defineProps<{ tile: MapTile; lod: Lod; hue: string; selected: boolean; hub: boolean; junction: boolean; dimmed?: boolean; tabStop?: boolean }>();
 defineEmits<{ select: [id: string]; focus: [id: string] }>();
 // Partitioned parents show their glyph and partition count on the right instead of a leading kind glyph.
 const leadGlyph = computed(() => (props.tile.partitions ? '' : KIND_PATHS[props.tile.kind] ?? ''));
@@ -24,9 +24,9 @@ const tooltip = computed(() => {
 });
 </script>
 <template>
-  <!-- A focusable button: Enter focuses the table, Space selects it (as click and double-click do). -->
+  <!-- A focusable button (one tab stop per cluster, chosen by the map): Enter focuses the table, Space selects it. -->
   <g class="tile" :class="{ selected, hub, junction, dimmed, view: isView }" :transform="`translate(${tile.x} ${tile.y})`" :data-table="tile.id" :data-kind="tile.kind"
-     tabindex="0" role="button" :aria-label="tooltip" :aria-pressed="selected ? 'true' : 'false'"
+     :tabindex="tabStop ? 0 : -1" role="button" :aria-label="tooltip" :aria-current="selected ? 'true' : undefined"
      @click.stop="$emit('select', tile.id)" @dblclick.stop="$emit('focus', tile.id)"
      @keydown.enter.prevent.stop="$emit('focus', tile.id)" @keydown.space.prevent.stop="$emit('select', tile.id)">
     <title>{{ tooltip }}</title>
