@@ -90,6 +90,28 @@ describe('flowerd build output handling', { timeout: 60_000 }, () => {
     expect(readFileSync(join(explorer, 'public', 'schema.json'), 'utf8')).toBe('committed sample');
     expect(existsSync(out)).toBe(false);
   });
+  it('reports another running Nuxt build of the explorer instead of a generic failure, without building', () => {
+    for (const where of [['.nuxt', 'nuxt.lock'], ['node_modules', '.cache', 'nuxt', 'output-1a2b3c4d.lock']]) {
+      const explorer = fakeExplorer('generate');
+      mkdirSync(join(explorer, ...where.slice(0, -1)), { recursive: true });
+      // This test process stands in for the live holder.
+      writeFileSync(join(explorer, ...where), JSON.stringify({ pid: process.pid, startedAt: Date.now(), command: 'build', cwd: explorer }));
+      const out = join(mkdtempSync(join(tmpdir(), 'flowerd-build-')), 'dist');
+      const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { encoding: 'utf8', env: fakeEnv(explorer) });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(`another flowerd/nuxt build is running in ${explorer}; wait for it and retry`);
+      expect(existsSync(join(explorer, '.output'))).toBe(false); expect(existsSync(out)).toBe(false);
+    }
+  });
+  it('ignores a lock left by a process that has exited', () => {
+    const explorer = fakeExplorer('generate');
+    mkdirSync(join(explorer, '.nuxt'));
+    const gone = spawnSync('node', ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }).stdout;
+    writeFileSync(join(explorer, '.nuxt', 'nuxt.lock'), JSON.stringify({ pid: Number(gone), startedAt: Date.now(), command: 'build', cwd: explorer }));
+    const out = join(mkdtempSync(join(tmpdir(), 'flowerd-build-')), 'dist');
+    const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { encoding: 'utf8', env: fakeEnv(explorer) });
+    expect(r.status, r.stderr).toBe(0);
+  });
   it('refuses a non-empty directory without a marker, even one shaped like a site, and leaves it untouched', () => {
     const explorer = fakeExplorer('generate');
     const dir = mkdtempSync(join(tmpdir(), 'flowerd-build-'));
