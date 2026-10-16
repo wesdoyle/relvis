@@ -14,3 +14,18 @@ export function visibleWorldRect(t: Transform, w: number, h: number): Rect { ret
 export function intersects(a: Rect, b: Rect): boolean { return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height; }
 export type Lod = 'full' | 'names' | 'blocks';
 export function lod(k: number): Lod { return k >= 0.4 ? 'full' : k >= 0.15 ? 'names' : 'blocks'; }
+export const K_READABLE = 0.4; // the 'full' level-of-detail threshold
+
+/**
+ * The rectangle to fit when a scene is shown. If the whole scene fits at a readable scale, that is the scene bounds.
+ * Otherwise a window the size of the viewport at K_READABLE, placed around the focus table and clamped inside the
+ * scene, so the focus and its nearest neighbours are legible; fitting the whole scene stays available on request.
+ */
+export function readableFitRect(bounds: Rect, focus: Rect, w: number, h: number, padding = 40): Rect {
+  if (fitBounds(bounds, w, h, padding).k >= K_READABLE) return bounds;
+  const width = Math.min(bounds.width, (w - 2 * padding) / K_READABLE), height = Math.min(bounds.height, (h - 2 * padding) / K_READABLE);
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const cx = clamp(focus.x + focus.width / 2, bounds.x + width / 2, bounds.x + bounds.width - width / 2);
+  const cy = clamp(focus.y + focus.height / 2, bounds.y + height / 2, bounds.y + bounds.height - height / 2);
+  return { x: cx - width / 2, y: cy - height / 2, width, height };
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { zoomAt, fitBounds, visibleWorldRect, intersects, lod } from '../app/utils/viewport';
+import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, readableFitRect } from '../app/utils/viewport';
 
 describe('viewport', () => {
   it('zoomAt keeps the point under the cursor fixed', () => {
@@ -26,4 +26,22 @@ describe('viewport', () => {
     expect(intersects(r, { x: 260, y: 120, width: 20, height: 20 })).toBe(false);
   });
   it('lod thresholds', () => { expect(lod(0.4)).toBe('full'); expect(lod(0.39)).toBe('names'); expect(lod(0.15)).toBe('names'); expect(lod(0.149)).toBe('blocks'); });
+});
+
+describe('readableFitRect', () => {
+  const view = { w: 1180, h: 820 };
+  it('returns the scene bounds when the whole scene fits at a readable scale', () => {
+    const b = { x: 0, y: 0, width: 1500, height: 900 };
+    expect(readableFitRect(b, { x: 600, y: 0, width: 200, height: 300 }, view.w, view.h)).toEqual(b);
+  });
+  it('for a scene too large to read, returns a window around the focus that fits at the full-detail scale', () => {
+    const b = { x: -24, y: -24, width: 1450, height: 10280 };
+    const focus = { x: 0, y: 4800, width: 230, height: 300 };
+    const r = readableFitRect(b, focus, view.w, view.h);
+    expect(lod(fitBounds(r, view.w, view.h).k)).toBe('full');
+    // window stays inside the scene and contains the focus table
+    expect(r.x).toBeGreaterThanOrEqual(b.x); expect(r.y).toBeGreaterThanOrEqual(b.y);
+    expect(r.x + r.width).toBeLessThanOrEqual(b.x + b.width + 1e-6); expect(r.y + r.height).toBeLessThanOrEqual(b.y + b.height + 1e-6);
+    expect(r.x).toBeLessThanOrEqual(focus.x); expect(r.y).toBeLessThanOrEqual(focus.y); expect(r.y + r.height).toBeGreaterThanOrEqual(focus.y + focus.height);
+  });
 });

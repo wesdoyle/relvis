@@ -32,6 +32,6 @@ const audit = computed(() => props.edge.meta.rel?.audit ?? false);
 .edge.dashed .line { stroke-dasharray: 5 4; }
 .edge.view .line { stroke: var(--text-muted); }
 .edge.audit .line, .edge.audit .mark { stroke: var(--text-muted); opacity: 0.7; }
-.edge.highlighted .line, .edge.highlighted .mark { stroke: var(--accent); stroke-width: 2.2; }
+.edge.highlighted .line, .edge.highlighted .mark { stroke: var(--accent); stroke-width: 2.2; opacity: 1; }
 .edge.dimmed .line, .edge.dimmed .mark { stroke: var(--edge-faded); }
 </style>

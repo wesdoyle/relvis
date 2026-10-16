@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import type { SchemaDocument } from '@flowerd/core/browser';
+import { clusterHue } from '~/utils/palette';
+import type { FocusScene } from '~/utils/focusLayout';
+import { readableFitRect } from '~/utils/viewport';
+
+const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string> }>();
+const emit = defineEmits<{ toggleFold: [id: string] }>();
+const { state, update, focus } = useViewState();
+const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded') });
+const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; size: { w: number; h: number } } | null>(null);
+// A new scene opens on the focus table at a readable scale; a background double-click fits the whole scene.
+function showScene(s: FocusScene) {
+  const c = canvas.value; if (!c) return;
+  const focusNode = s.nodes.find((n) => n.id === state.value.t);
+  c.fit(focusNode && c.size.w > 1 ? readableFitRect(s.bounds, focusNode, c.size.w, c.size.h) : s.bounds);
+}
+watch(scene, (s) => { if (s) nextTick(() => showScene(s)); });
+function refit() { if (scene.value) canvas.value?.fit(scene.value.bounds); }
+
+const byTable = computed(() => {
+  const d = props.doc;
+  const pk = new Map<string, Set<string>>(), fk = new Map<string, Set<string>>(), idx = new Map<string, Set<string>>(), audit = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, t: string, c: string) => m.set(t, (m.get(t) ?? new Set()).add(c));
+  for (const k of d.catalog.constraints) {
+    if (k.kind === 'primary') k.columns.forEach((c) => add(pk, k.table, c));
+    if (k.kind === 'foreign') k.columns.forEach((c) => add(fk, k.table, c));
+  }
+  // Index mark only when the column leads the index; with expressions the leading key element may not be a column.
+  for (const i of d.catalog.indexes) if (!i.expressions && i.columns[0]) add(idx, i.table, i.columns[0]);
+  for (const r of d.analysis.relationships) if (r.audit) r.fromColumns.forEach((c) => add(audit, r.from, c));
+  return { pk, fk, idx, audit };
+});
+const hubs = computed(() => new Map(props.doc.analysis.hubs.map((h) => [h.table, h.inbound])));
+const tables = computed(() => new Map(props.doc.catalog.tables.map((t) => [t.id, t])));
+const clusterIds = computed(() => props.doc.analysis.clusters.map((c) => c.id));
+const empty = new Set<string>();
+
+// Hover: a table highlights its edges; an edge highlights itself. Both ends' tables and columns are highlighted.
+const hover = ref<{ kind: 'table' | 'edge'; id: string } | null>(null);
+function hoverEdge(id: string | null) { hover.value = id ? { kind: 'edge', id } : null; }
+const highlight = computed(() => {
+  const s = scene.value; const h = hover.value;
+  const edges = new Set<string>(), tbls = new Set<string>(), cols = new Map<string, Set<string>>();
+  if (!s || !h) return { edges, tables: tbls, cols };
+  if (h.kind === 'table') tbls.add(h.id);
+  const addCols = (t: string, cs: string[] | undefined) => { if (cs?.length) cols.set(t, new Set([...(cols.get(t) ?? []), ...cs])); };
+  for (const e of s.edges) {
+    if (h.kind === 'edge' ? e.id !== h.id : e.meta.from !== h.id && e.meta.to !== h.id) continue;
+    edges.add(e.id); tbls.add(e.meta.from); tbls.add(e.meta.to);
+    addCols(e.meta.from, e.meta.rel?.fromColumns); addCols(e.meta.to, e.meta.rel?.toColumns);
+  }
+  return { edges, tables: tbls, cols };
+});
+const anyHover = computed(() => hover.value !== null);
+// The scene can change under the pointer (re-layout), leaving a stale hover on a table that is gone.
+watch(scene, () => { hover.value = null; });
+
+/** Hub badge: inbound references to the hub that are not drawn in this view. */
+const drawnInbound = computed(() => {
+  const m = new Map<string, number>();
+  for (const e of scene.value?.edges ?? []) if (e.meta.kind === 'fk') m.set(e.meta.to, (m.get(e.meta.to) ?? 0) + 1);
+  return m;
+});
+function hubBadge(id: string): number | undefined {
+  // On the focus table the badge would expand to the view already shown; its "+k more" truncation label carries the count.
+  if (id === state.value.t) return undefined;
+  const total = hubs.value.get(id); if (!total) return undefined;
+  const rest = total - (drawnInbound.value.get(id) ?? 0);
+  return rest > 0 ? rest : undefined;
+}
+function onExpandHub(id: string) { update({ view: 'focus', t: id, d: 1, sel: id }); }
+const alone = computed(() => !!scene.value && scene.value.nodes.length === 1 && scene.value.edges.length === 0);
+</script>
+<template>
+  <div class="focus-view">
+    <Canvas ref="canvas" @background-click="update({ sel: null })" @fit-request="refit">
+      <template #default="{ lod, isVisible }">
+        <g v-if="scene && meta" class="focus-scene" :class="{ busy }" :data-busy="busy || undefined">
+          <EdgePath v-for="e in scene.edges" :key="e.id" :edge="e" :lod="lod" :highlighted="highlight.edges.has(e.id)" :dimmed="anyHover && !highlight.edges.has(e.id)"
+                    @hover="hoverEdge" @select="update({ sel: $event })" />
+          <template v-for="n in scene.nodes" :key="n.id">
+            <TableBox v-if="isVisible(n) && tables.get(n.id) && meta.tables.get(n.id)" :table="tables.get(n.id)!" :columns="meta.tables.get(n.id)!.shownColumns" :folded-count="meta.tables.get(n.id)!.foldedCount"
+              :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
+              :selected="state.sel === n.id" :dimmed="anyHover && !highlight.tables.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
+              :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
+              :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]"
+              @select="update({ sel: $event })" @focus="focus($event)" @select-column="(t: string, c: string) => update({ sel: `${t}.${c}` })"
+              @toggle-fold="emit('toggleFold', $event)" @expand-hub="onExpandHub"
+              @pointerenter="hover = { kind: 'table', id: n.id }" @pointerleave="hover = null" />
+          </template>
+        </g>
+      </template>
+    </Canvas>
+    <div class="notices" aria-live="polite">
+      <p v-if="fallback" class="notice" data-notice="fallback">Layout worker unavailable: showing a grid layout with straight edges.</p>
+      <p v-if="alone" class="notice" data-notice="alone">This table has no relationships to draw.</p>
+    </div>
+  </div>
+</template>
+<style scoped>
+.focus-view { position: relative; width: 100%; height: 100%; min-height: 0; }
+.focus-scene { transition: opacity 120ms; }
+.focus-scene.busy { opacity: 0.6; }
+.notices { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.notice { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+</style>

@@ -1,0 +1,89 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { ref, computed, nextTick, type Ref } from 'vue';
+import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
+import { useFocusScene, focusViewKey } from '../app/composables/useFocusScene';
+import { gridLayout } from '../app/utils/layoutClient';
+import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
+import type { LayoutRequest, LayoutResult } from '../app/utils/layoutTypes';
+
+const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
+const flush = async () => { for (let i = 0; i < 5; i++) { await Promise.resolve(); await nextTick(); } };
+
+function fakeClient(opts: { hold?: boolean } = {}) {
+  const calls: LayoutRequest[] = []; const held: Array<() => void> = [];
+  return {
+    calls, release: () => held.splice(0).forEach((f) => f()),
+    layout(req: LayoutRequest): Promise<LayoutResult> {
+      calls.push(req);
+      const r = { id: req.id, graph: gridLayout(req.graph), ms: 42, fallback: false };
+      return opts.hold ? new Promise((res) => held.push(() => res(r))) : Promise.resolve(r);
+    },
+  };
+}
+function setup(initial: Partial<ViewState>, client: ReturnType<typeof fakeClient>) {
+  const st = ref<ViewState>({ ...DEFAULT_VIEW, view: 'focus', ...initial });
+  const personal = { hidden: ref(new Set<string>()), unfolded: ref(new Set<string>()) };
+  const docRef = ref(doc) as Ref<SchemaDocument | null>;
+  const r = useFocusScene(docRef, computed(() => st.value), personal, client);
+  return { st, personal, ...r };
+}
+
+describe('focusViewKey', () => {
+  it('sorts hidden and unfolded sets so the key is order independent', () => {
+    const s = { t: 'a.b', d: 1 as const, audit: true, junction: false, views: true };
+    expect(focusViewKey(s, new Set(['y', 'x']), new Set())).toBe(focusViewKey(s, new Set(['x', 'y']), new Set()));
+  });
+});
+
+describe('useFocusScene', () => {
+  it('lays out the neighbourhood, records layout ms and exposes the scene', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
+    await flush();
+    expect(c.calls).toHaveLength(1);
+    expect(f.scene.value?.nodes.map((n) => n.id)).toContain('app.users');
+    expect(f.layoutMs.value).toBe(42); expect(f.busy.value).toBe(false);
+  });
+  it('selection changes do not trigger a new layout; revisiting a view key hits the cache', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
+    await flush();
+    f.st.value = { ...f.st.value, sel: 'app.teams' }; await flush();
+    expect(c.calls).toHaveLength(1);
+    f.st.value = { ...f.st.value, d: 2 }; await flush();
+    expect(c.calls).toHaveLength(2);
+    f.st.value = { ...f.st.value, d: 1 }; await flush();
+    expect(c.calls).toHaveLength(2);
+  });
+  it('passes previous positions when the focus table is unchanged, not when it changes', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
+    await flush();
+    f.st.value = { ...f.st.value, d: 2 }; await flush();
+    expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBe('INTERACTIVE');
+    f.st.value = { ...f.st.value, t: 'app.teams', d: 1 }; await flush();
+    expect(c.calls[2]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBeUndefined();
+  });
+  it('a superseded layout result is discarded', async () => {
+    const c = fakeClient({ hold: true }); const f = setup({ t: 'app.users' }, c);
+    await flush();
+    f.st.value = { ...f.st.value, t: 'app.teams' }; await flush();
+    c.release(); await flush();
+    expect(c.calls).toHaveLength(2);
+    expect(f.scene.value?.nodes.map((n) => n.id)).toContain('app.teams');
+    expect(f.busy.value).toBe(false);
+  });
+  it('view dependencies are traversed and drawn only when views are on', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.tasks' }, c);
+    await flush();
+    expect(f.scene.value?.edges.some((e) => e.meta.kind === 'view')).toBe(true);
+    f.st.value = { ...f.st.value, views: false }; await flush();
+    expect(f.scene.value?.edges.some((e) => e.meta.kind === 'view')).toBe(false);
+  });
+  it('unfolding a table re-lays out; hiding a table drops it', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
+    await flush();
+    f.personal.unfolded.value = new Set(['app.users']); await flush();
+    expect(c.calls).toHaveLength(2);
+    f.personal.hidden.value = new Set(['app.teams']); await flush();
+    expect(f.scene.value?.nodes.map((n) => n.id)).not.toContain('app.teams');
+  });
+});

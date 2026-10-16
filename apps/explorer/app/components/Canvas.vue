@@ -4,7 +4,7 @@ const canvas = useCanvas(root);
 const emit = defineEmits<{ backgroundClick: []; fitRequest: [] }>();
 function up(e: PointerEvent) { if (canvas.onPointerUp(e)) emit('backgroundClick'); }
 function dbl(e: MouseEvent) { if (!(e.target as Element).closest('[data-table],[data-cluster],[data-edge],[data-node]')) emit('fitRequest'); }
-defineExpose({ fit: canvas.fit, zoomBy: canvas.zoomBy, transform: canvas.transform, isVisible: canvas.isVisible, lod: canvas.lod });
+defineExpose({ size: canvas.size, fit: canvas.fit, zoomBy: canvas.zoomBy, transform: canvas.transform, isVisible: canvas.isVisible, lod: canvas.lod });
 provide('canvas', canvas);
 const g = computed(() => `translate(${canvas.transform.value.x} ${canvas.transform.value.y}) scale(${canvas.transform.value.k})`);
 </script>

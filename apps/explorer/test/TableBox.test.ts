@@ -42,4 +42,24 @@ describe('TableBox', () => {
     expect(w.findAll('[data-column="id"] [data-glyph]').length).toBe(2);
     expect(w.find('[data-column="email"] .colname').attributes('x')).toBe('34');
   });
+  it('highlighted columns get the hl class', () => {
+    const w = mountSvg({ ...base, lod: 'full', highlightedColumns: new Set(['created_by']) });
+    expect(w.find('[data-column="created_by"]').classes()).toContain('hl');
+    expect(w.find('[data-column="email"]').classes()).not.toContain('hl');
+  });
+  it('pointerenter/pointerleave listeners fall through to the root data-table group', async () => {
+    let enters = 0, leaves = 0;
+    const w = mountSvg({ ...base, lod: 'full', onPointerenter: () => enters++, onPointerleave: () => leaves++ });
+    await w.find('[data-table]').trigger('pointerenter'); await w.find('[data-table]').trigger('pointerleave');
+    expect([enters, leaves]).toEqual([1, 1]);
+  });
+  it('a header-only box draws no header separator (it would overhang the rounded bottom corners)', () => {
+    expect(mountSvg({ ...base, lod: 'full', columns: [], height: 34 }).find('.sep').exists()).toBe(false);
+    expect(mountSvg({ ...base, lod: 'full' }).find('.sep').exists()).toBe(true);
+  });
+  it('truncated label is right-aligned inside the box width so edges beside the box do not cross it', () => {
+    const t = mountSvg({ ...base, lod: 'full', truncated: 136 }).find('[data-truncated] text');
+    expect(t.attributes('text-anchor')).toBe('end');
+    expect(mountSvg({ ...base, lod: 'full', truncated: 136 }).find('[data-truncated]').attributes('transform')).toBe('translate(218 114)');
+  });
 });
