@@ -72,7 +72,7 @@ describe('useFocusScene', () => {
     expect(f.busy.value).toBe(false);
   });
   it('view dependencies are traversed and drawn only when views are on', async () => {
-    const c = fakeClient(); const f = setup({ t: 'app.tasks' }, c);
+    const c = fakeClient(); const f = setup({ t: 'app.tasks', views: true }, c);
     await flush();
     expect(f.scene.value?.edges.some((e) => e.meta.kind === 'view')).toBe(true);
     f.st.value = { ...f.st.value, views: false }; await flush();

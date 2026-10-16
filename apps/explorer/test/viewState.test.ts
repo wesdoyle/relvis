@@ -31,6 +31,15 @@ describe('viewState', () => {
     expect(q).toEqual({ view: 'focus', t: 'app.users', d: '2', audit: '0' });
     expect(parseViewState(q, known).state).toEqual(s);
   });
+  it('views default off; only views=1 turns them on', () => {
+    expect(DEFAULT_VIEW.views).toBe(false);
+    expect(parseViewState({}, known).state.views).toBe(false);
+    expect(parseViewState({ views: '1' }, known).state.views).toBe(true);
+    expect(parseViewState({ views: '0' }, known).state.views).toBe(false);
+    expect(parseViewState({ views: 'yes' }, known).state.views).toBe(false);
+    expect(serializeViewState({ ...DEFAULT_VIEW, views: true })).toEqual({ views: '1' });
+    expect(serializeViewState(DEFAULT_VIEW)).toEqual({});
+  });
   it('treats an empty array element as absent', () => {
     expect(parseViewState({ t: ['', 'app.users'] }, known).state.t).toBeNull();
   });

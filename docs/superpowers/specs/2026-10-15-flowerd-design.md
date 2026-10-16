@@ -396,7 +396,8 @@ Query parameters on `/`:
 - `path`: two table ids separated by a comma, plus `pi` for the chosen
   path index.
 - `audit`, `junction`, `views`: `0` or `1` toggles for audit edges,
-  junction collapse, and showing views.
+  junction collapse, and showing views. View dependencies are off by
+  default; only `views=1` turns them on.
 - `q`: palette query when the palette is open.
 
 Changing state pushes history entries, so browser back and forward
