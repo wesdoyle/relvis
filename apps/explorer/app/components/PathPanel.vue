@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Relationship } from '@flowerd/core/browser';
-const props = defineProps<{ endpoints: [string, string]; paths: Relationship[][]; pi: number; audit: boolean; known: Set<string> }>();
+const props = defineProps<{ endpoints: [string, string]; paths: Relationship[][]; pi: number; audit: boolean; known: Set<string>; samePartition?: boolean; hidden?: Set<string> }>();
 defineEmits<{ choose: [i: number]; show: []; clear: []; focus: [id: string]; enableAudit: [] }>();
 interface Hop { from: string; to: string; fromColumns: string[]; toColumns: string[]; id: string }
 /** Hops oriented along the walk from the first endpoint. */
@@ -14,6 +14,8 @@ function hops(p: Relationship[]): Hop[] {
   return out;
 }
 const short = (id: string) => id.split('.').pop() ?? id;
+/** A table name in a chain; hidden tables still count in paths and are marked. */
+const label = (id: string) => `${short(id)}${props.hidden?.has(id) ? ' (hidden)' : ''}`;
 const chain = (p: Relationship[]) => [props.endpoints[0], ...hops(p).map((h) => h.to)];
 const cols = (t: string, cs: string[]) => `${short(t)}.${cs.length > 1 ? `(${cs.join(', ')})` : cs[0]}`;
 const chosenIndex = computed(() => Math.min(props.pi, props.paths.length - 1));
@@ -24,14 +26,15 @@ const long = computed(() => !!chosen.value && chosen.value.length > 3);
   <section class="inspector path" aria-label="Path">
     <h3>Path</h3>
     <p class="ends mono"><span :title="endpoints[0]">{{ short(endpoints[0]) }}</span> → <span :title="endpoints[1]">{{ short(endpoints[1]) }}</span></p>
-    <template v-if="!paths.length">
+    <p v-if="samePartition" class="muted">Both tables are partitions of the same table.</p>
+    <template v-else-if="!paths.length">
       <p class="muted">{{ audit ? 'No foreign-key path.' : 'No foreign-key path without audit edges. Turn audit edges on to include them.' }}</p>
       <div v-if="!audit" class="actions"><button type="button" @click="$emit('enableAudit')">Turn audit edges on</button></div>
     </template>
     <ol v-else class="routes">
       <li v-for="(p, i) in paths" :key="i" :class="{ active: i === chosenIndex }">
         <button type="button" class="route" :aria-pressed="i === chosenIndex" :aria-label="`Path ${i + 1}, ${p.length} ${p.length === 1 ? 'hop' : 'hops'}`" @click="$emit('choose', i)">
-          <span class="mono chain">{{ chain(p).map(short).join(' → ') }}</span>
+          <span class="mono chain">{{ chain(p).map(label).join(' → ') }}</span>
           <span class="muted hopcount">{{ p.length }} {{ p.length === 1 ? 'hop' : 'hops' }}</span>
         </button>
         <ul v-if="i === chosenIndex" class="hops">
@@ -41,7 +44,7 @@ const long = computed(() => !!chosen.value && chosen.value.length > 3);
     </ol>
     <template v-if="chosen && long">
       <p class="muted">This path has {{ chosen.length }} hops; the canvas shows the first 3. Step through the chain by focusing each table.</p>
-      <p class="links"><template v-for="(t, i) in chain(chosen)" :key="i"><span v-if="i" class="muted"> → </span><TableLink :id="t" :known="known" @focus="$emit('focus', $event)">{{ short(t) }}</TableLink></template></p>
+      <p class="links"><template v-for="(t, i) in chain(chosen)" :key="i"><span v-if="i" class="muted"> → </span><TableLink :id="t" :known="known" @focus="$emit('focus', $event)">{{ label(t) }}</TableLink></template></p>
     </template>
     <div class="actions">
       <button v-if="paths.length" type="button" @click="$emit('show')">Show on canvas</button>

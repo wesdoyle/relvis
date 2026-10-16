@@ -31,4 +31,15 @@ describe('computePaths', () => {
     expect(r.endpoints).toEqual(['public.payment', 'public.customer']);
     expect(r.chosen?.length).toBe(1);
   });
+  it('reports when both ends are partitions of the same table, instead of searching', () => {
+    const r = computePaths(pagila, ['public.payment_p2022_01', 'public.payment_p2022_02'], 0, true);
+    expect(r.samePartition).toBe(true); expect(r.paths).toEqual([]);
+    expect(computePaths(pagila, ['public.payment_p2022_01', 'public.customer'], 0, true).samePartition).toBe(false);
+  });
+  it('with junctions collapsed, a hop pair through a junction table also lights the synthetic junction edge', () => {
+    const r = computePaths(doc, ['app.users', 'app.teams'], 0, false, { collapseJunctions: true });
+    expect(r.chosen?.map((x) => x.from)).toEqual(['app.memberships', 'app.memberships']);
+    expect(r.pathEdges.has('junction:app.memberships')).toBe(true);
+    expect(computePaths(doc, ['app.users', 'app.teams'], 0, false).pathEdges.has('junction:app.memberships')).toBe(false);
+  });
 });

@@ -36,7 +36,7 @@ const paletteOpen = ref(false);
 const paletteSeed = ref('');
 // The inspector's "Find path from here…" or Shift-Enter in the palette records a start; the next table pick completes the path.
 const pendingPathStart = ref<string | null>(null);
-const { endpoints: pathEndpoints, paths: pathList, pathTables, pathEdges } = usePathQuery(doc, state);
+const { endpoints: pathEndpoints, paths: pathList, pathTables, pathEdges, samePartition } = usePathQuery(doc, state);
 const knownTables = computed(() => new Set(doc.value?.catalog.tables.map((t) => t.id) ?? []));
 function completePath(picked: string) {
   const start = pendingPathStart.value;
@@ -268,7 +268,7 @@ function removeChip(key: string) {
             Finding a path from <code>{{ pendingPathStart }}</code>. Pick the destination table — search with ⌘K/Ctrl K or click a table.
             <button type="button" @click="pendingPathStart = null">Cancel</button>
           </p>
-          <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables"
+          <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables" :same-partition="samePartition" :hidden="hiddenKnown"
                      @choose="(i) => update({ pi: i })" @show="showPath" @clear="update({ path: null, pi: 0 })" @focus="focus" @enable-audit="update({ audit: true })" />
           <Inspector :doc="doc" :cluster-names="clusterNames" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
                      @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"
