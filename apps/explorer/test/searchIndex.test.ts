@@ -72,7 +72,17 @@ describe('search', () => {
     const bidx = buildSearchIndex(big);
     search(bidx, 'id');
     const t0 = performance.now(); const hits = search(bidx, 'id'); const ms = performance.now() - t0;
-    console.log(`search("id") on synthetic-500: ${ms.toFixed(1)} ms`);
     expect(hits.length).toBe(50); expect(ms).toBeLessThan(150);
+  });
+  it('drops scattered-letter matches: `users` finds the users table, not customer_customer_item_25', () => {
+    const bidx = buildSearchIndex(big);
+    const hits = search(bidx, 'users');
+    expect(hits[0]?.id).toBe('core.users');
+    expect(hits.some((h) => /customer_customer_item_25|warehouse_warehouse_note_67/.test(h.id))).toBe(false);
+    // Short scattered matches go too, while contiguous and word-initial matches stay.
+    expect(search(bidx, 'usr').some((h) => h.id.endsWith('.customer_id'))).toBe(false);
+    expect(search(bidx, 'custid')[0]?.id).toMatch(/\.customer_id$/);
+    expect(search(bidx, 'core.us')[0]?.id).toBe('core.users');
+    expect(search(bidx, 'core.us').some((h) => h.id.startsWith('core.customer'))).toBe(false);
   });
 });

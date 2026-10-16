@@ -31,6 +31,14 @@ export function buildSearchIndex(doc: SchemaDocument): SearchIndex {
 }
 
 const EXACT = 10_000; const TABLE_BONUS = 100; const PREFIX = 50; const COMMENT = -2000;
+/**
+ * The lowest fuzzysort score (0 to 1) kept for a query of `n` characters. Letters picked out one by one across a long
+ * name (`users` in `customer_customer_item_25`) score about 0.3, contiguous or word-initial matches (`cust_id`,
+ * `custid`, `core.us`) 0.7 and up. Longer queries need a higher score: a short query has few ways to match, a long one
+ * matched letter by letter is almost never what was meant. A typo that leaves the query a scattered subsequence
+ * (`rentl`) is dropped with them.
+ */
+export const fuzzyThreshold = (n: number) => Math.min(0.45, 0.25 + 0.05 * n);
 
 export function search(index: SearchIndex, raw: string, limit = 50): SearchHit[] {
   let q = raw.trim(); if (!q) return [];
@@ -56,7 +64,7 @@ export function search(index: SearchIndex, raw: string, limit = 50): SearchHit[]
     }
     const pool = kinds ? index.pool.filter(inKind) : index.pool;
     for (const e of pool) if (e.lowerComment.includes(ql)) offer(e, COMMENT);
-    for (const r of fuzzysort.go(q, pool, { key: q.includes('.') ? 'full' : 'short', limit: limit * 4, threshold: -5000 })) offer(r.obj, r.score);
+    for (const r of fuzzysort.go(q, pool, { key: q.includes('.') ? 'full' : 'short', limit: limit * 4, threshold: fuzzyThreshold(q.length) })) offer(r.obj, r.score);
   }
   return [...scored.values()]
     .sort((a, b) => b.s - a.s || b.e.importance - a.e.importance || compareStrings(a.e.label, b.e.label))
