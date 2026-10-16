@@ -1,10 +1,10 @@
 import type { ELK as ElkInstance } from 'elkjs/lib/elk-api';
 import type { ElkNode } from '../utils/layoutTypes';
 
-// The elkjs 0.12.0 bundled build detects a worker context via typeof document. elk.bundled.js embeds the ELK engine, which checks `typeof document === 'undefined'` to decide
-// whether it is itself running as the worker. If so it takes over self.onmessage and exports no
-// FakeWorker, so `new ELK()` throws "_Worker is not a constructor". Define a stub `document`
-// while the bundle evaluates so it takes its in-process (FakeWorker) path, then remove it.
+// elkjs 0.12.0's bundled build decides whether it is itself the worker by checking `typeof document === 'undefined'`.
+// Inside our module worker that check is true, so it would take over self.onmessage and export no FakeWorker, and
+// `new ELK()` would throw "_Worker is not a constructor". A stub `document` while the bundle evaluates sends it down
+// the in-process (FakeWorker) path; the stub is removed straight after.
 async function loadElk(): Promise<ElkInstance> {
   const g = globalThis as { document?: unknown };
   g.document = {};

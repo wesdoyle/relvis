@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# nuxt generate leaves a dist symlink; `dist/` only matches directories
+apps/explorer/dist
 .nuxt/
 .output/
 .env
