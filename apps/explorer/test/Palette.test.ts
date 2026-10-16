@@ -48,3 +48,16 @@ describe('Palette', () => {
     w.unmount(); opener.remove();
   });
 });
+
+describe('Palette keyboard and aria details', () => {
+  it('handles Esc on the dialog container, traps Tab, ignores IME Enter, and passes shift on click', async () => {
+    const w = mount(Palette, { props: { doc, open: true, initialQuery: 'te' }, attachTo: document.body });
+    await w.find('[role="dialog"]').trigger('keydown', { key: 'Escape' }); expect(w.emitted('close')).toBeTruthy();
+    const input = w.find('input'); (input.element as HTMLInputElement).blur();
+    await w.find('[role="dialog"]').trigger('keydown', { key: 'Tab' }); expect(document.activeElement).toBe(input.element);
+    await input.trigger('keydown', { key: 'Enter', isComposing: true }); expect(w.emitted('pick')).toBeUndefined();
+    await w.find('[role="option"]').trigger('click', { shiftKey: true }); expect(w.emitted('pick')?.[0]?.[1]).toEqual({ shift: true });
+    await input.setValue('zzzzqqq'); expect(input.attributes('aria-expanded')).toBe('false');
+    w.unmount();
+  });
+});

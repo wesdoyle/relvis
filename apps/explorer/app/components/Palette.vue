@@ -23,7 +23,13 @@ watch(() => props.open, (o) => {
 });
 onMounted(() => { if (props.open) { returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null; input.value?.focus(); } });
 watch(cursor, () => { void nextTick(() => list.value?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })); });
+const dialog = ref<HTMLElement | null>(null);
 function key(e: KeyboardEvent) {
+  if (e.key === 'Tab') {
+    // The input is the only tab stop; keep focus inside the dialog.
+    e.preventDefault(); input.value?.focus(); return;
+  }
+  if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); cursor.value = Math.min(hits.value.length - 1, cursor.value + 1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); cursor.value = Math.max(0, cursor.value - 1); }
   else if (e.key === 'Enter') { e.preventDefault(); const h = hits.value[cursor.value]; if (h) emit('pick', h, { shift: e.shiftKey }); }
@@ -32,13 +38,13 @@ function key(e: KeyboardEvent) {
 </script>
 <template>
   <div v-if="open" class="palette-backdrop" @click.self="emit('close')">
-    <div class="palette" role="dialog" aria-modal="true" aria-label="Search">
+    <div ref="dialog" class="palette" role="dialog" aria-modal="true" aria-label="Search" @keydown="key">
       <input ref="input" v-model="q" role="combobox" type="text" autocomplete="off" spellcheck="false" aria-label="Search tables, columns and types"
-             aria-autocomplete="list" aria-expanded="true" :aria-controls="listId" :aria-activedescendant="hits.length ? optId(cursor) : undefined"
-             placeholder="table, table.column, col:name, type:jsonb, or words from comments" @keydown="key" />
+             aria-autocomplete="list" :aria-expanded="hits.length > 0 ? 'true' : 'false'" :aria-controls="listId" :aria-activedescendant="hits.length ? optId(cursor) : undefined"
+             placeholder="table, table.column, col:name, type:jsonb, or words from comments" />
       <ul :id="listId" ref="list" role="listbox" aria-label="Results">
         <li v-for="(h, i) in hits" :id="optId(i)" :key="h.id" role="option" data-hit :aria-selected="i === cursor ? 'true' : 'false'" :class="{ active: i === cursor, [h.kind]: true }"
-            @mouseenter="cursor = i" @click="emit('pick', h, { shift: false })" @mousedown.prevent>
+            @mouseenter="cursor = i" @click="(e: MouseEvent) => emit('pick', h, { shift: e.shiftKey })" @mousedown.prevent>
           <span class="kind">{{ h.kind }}</span><span class="label mono">{{ h.label }}</span><span class="detail">{{ h.detail }}</span>
         </li>
       </ul>

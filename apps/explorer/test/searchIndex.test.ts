@@ -33,6 +33,41 @@ describe('search', () => {
     expect(search(pidx, 'tasks_p2')[0]?.id).toBe('app.tasks_p2');
     expect(search(pidx, 'tasks_p2.title')[0]?.id).toBe('app.tasks_p2.title');
   });
+  it('does not let partitions push real hits out of the fuzzy window', () => {
+    const d = structuredClone(tiny);
+    const base = d.catalog.tables.find((t) => t.id === 'app.tasks')!;
+    const real = { ...base, id: 'app.tasks_archive', name: 'tasks_archive', kind: 'table' as const, partitionOf: null };
+    d.catalog.tables.push(real);
+    const col = (table: string, name: string) => ({ ...d.catalog.columns[0]!, table, name });
+    for (let c = 0; c < 5; c++) d.catalog.columns.push(col('app.tasks_archive', `tasks_col${c}`));
+    for (let n = 0; n < 60; n++) {
+      const id = `app.tasks_p${String(n).padStart(2, '0')}`;
+      d.catalog.tables.push({ ...base, id, name: id.slice(4), kind: 'partition', partitionOf: 'app.tasks' });
+      for (let c = 0; c < 5; c++) d.catalog.columns.push(col(id, `tasks_col${c}`));
+    }
+    const pidx = buildSearchIndex(d);
+    expect(search(pidx, 'tasks', 10).map((h) => h.id)).toContain('app.tasks_archive');
+    const cols = search(pidx, 'col:tasks_col', 10);
+    expect(cols.length).toBe(5); expect(cols.every((h) => h.table === 'app.tasks_archive')).toBe(true);
+  });
+  it('ranks the table first and does not drown it in its own columns', () => {
+    const hits = search(idx, 'users');
+    expect(hits[0]?.id).toBe('app.users');
+    expect(hits.slice(0, 5).filter((h) => h.kind === 'column').length).toBeLessThanOrEqual(2);
+  });
+  it('prefers a table over a same-named column on exact match', () => {
+    const d = structuredClone(tiny);
+    d.catalog.columns.push({ ...d.catalog.columns[0]!, table: 'app.teams', name: 'users' });
+    const hits = search(buildSearchIndex(d), 'users');
+    expect(hits[0]?.id).toBe('app.users');
+  });
+  it('accepts upper-case prefixes and ranks type prefix matches above substrings', () => {
+    expect(search(idx, 'COL:email')[0]?.id).toBe('app.users.email');
+    const d = structuredClone(tiny);
+    d.catalog.columns.push({ ...d.catalog.columns[0]!, table: 'app.teams', name: 'a1', type: 'xnumeric' }, { ...d.catalog.columns[0]!, table: 'app.teams', name: 'a2', type: 'numeric(9,2)' });
+    const ids = search(buildSearchIndex(d), 'TYPE:numeric').map((h) => h.id);
+    expect(ids.indexOf('app.teams.a2')).toBeLessThan(ids.indexOf('app.teams.a1'));
+  });
   it('caps results and stays fast on the big fixture (Review Focus 1)', () => {
     const bidx = buildSearchIndex(big);
     search(bidx, 'id');

@@ -51,9 +51,13 @@ function pickHit(hit: SearchHit, mods: { shift: boolean }) {
 function onKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
     e.preventDefault();
+    if (e.repeat) return;
     if (paletteOpen.value) closePalette(); else openPalette();
   }
 }
+// A page loaded with `q` in the URL reopens the palette with that query once the schema is available.
+let qChecked = false;
+watch(doc, (d) => { if (d && !qChecked) { qChecked = true; if (state.value.q && !paletteOpen.value) openPalette(); } }, { immediate: true });
 onMounted(() => window.addEventListener('keydown', onKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 // Later tasks wire these up.
