@@ -44,4 +44,9 @@ describe('connectionTarget', () => {
     expect(out).toEqual({ host: 'real', database: 'd' });
     expect(JSON.stringify(connectionTarget("password='a host=leak'"))).not.toContain('leak');
   });
+  it('decodes percent-encoded socket hosts and reads JDBC URLs', () => {
+    expect(connectionTarget('postgres://u:pw@%2Fvar%2Frun%2Fpostgresql/app')).toEqual({ host: '/var/run/postgresql', database: 'app' });
+    expect(connectionTarget('jdbc:postgresql://db.example.com:5433/app?user=u&password=p')).toEqual({ host: 'db.example.com:5433', database: 'app' });
+  });
 });
+

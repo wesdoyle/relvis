@@ -233,3 +233,40 @@ describe('fix round 1: ambiguous URLs, notices, query decoding', () => {
   });
 });
 
+describe('fix round 2: ambiguous ?k=v passwords, counted notices', () => {
+  const pws = ['12?b=c', '12/a?b=c', '?dbname=x', '9?host=evil', '/x?y=z', '12?k=v&k2=v2'];
+  const forms: [string, (p: string) => string][] = [
+    ['postgres', (p) => `postgres://ro:${p}@db.example.com:5432/app?sslmode=require`],
+    ['jdbc', (p) => `jdbc:postgresql://ro:${p}@db.example.com:5432/app?sslmode=require`],
+  ];
+  for (const [form, f] of forms) {
+    it.each(pws)(`${form}: rejects password %s without echoing it`, (pw) => {
+      let err: unknown;
+      try { resolveConnection({ url: f(pw) }, noPgpass); } catch (e) { err = e; }
+      expect(err).toBeInstanceOf(ConnectionConfigError);
+      const msg = (err as Error).message;
+      expect(msg).toMatch(/percent-encode it/);
+      for (const frag of ['evil', 'dbname', 'db.example.com', 'k2', '12']) expect(msg).not.toContain(frag);
+    });
+  }
+  it('rejects the review\'s CLI example', () => {
+    expect(() => parseConnectionString('postgres://127.0.0.1:12?b=c@db.example.invalid/app')).toThrow(ConnectionConfigError);
+  });
+  it.each([
+    'postgres://h/db?user=me@corp',
+    'postgres://h/db?user=me@corp&sslmode=require',
+    'postgres://h/db?user=me@corp&sslrootcert=/ca.pem&password=x',
+    'jdbc:postgresql://h/db?user=me@corp&sslmode=require',
+  ])('keeps @ in a user value working: %s', (url) => {
+    expect(parseConnectionString(url).fields.user).toBe('me@corp');
+  });
+  it('counts unsupported parameters instead of naming them when the string carries a password', () => {
+    const withPw = resolveConnection({ url: 'postgres://h/app?user=ro&password=Ab&Zq9tail&other=1' }, noPgpass);
+    expect(withPw.notices.join('\n')).toMatch(/ignoring 2 unsupported connection parameter\(s\)/);
+    expect(withPw.notices.join('\n')).not.toContain('Zq9tail');
+    const userinfo = resolveConnection({ url: 'jdbc:postgresql://h/app?user=ro&password=Ab&Zq9tail' }, noPgpass);
+    expect(userinfo.notices.join('\n')).not.toContain('Zq9tail');
+    expect(resolveConnection({ url: 'postgres://h/app?user=ro&Zq9tail=1' }, noPgpass).notices.join('\n')).toMatch(/: Zq9tail/);
+  });
+});
+

@@ -115,7 +115,7 @@ const AMBIGUOUS = 'the password appears to contain an unencoded / ? or #; percen
 /**
  * An unencoded `/`, `?` or `#` in the password ends the URL authority early, so the rest of the password would be read
  * as host, port, database or parameter names (and could then appear in messages). Detects an `@` after the authority
- * (in the path, or in a query parameter before its `=`) and any `#`: connection URLs have no fragment, so a `#` can
+ * (in the path, in a query parameter before its `=`, or in a value when a host-with-path follows it) and any `#`: connection URLs have no fragment, so a `#` can
  * only be part of a password (otherwise everything after it would be silently dropped).
  */
 function rejectAmbiguousAuthority(conn: string): void {
@@ -126,7 +126,14 @@ function rejectAmbiguousAuthority(conn: string): void {
   const qAt = beforeHash.indexOf('?');
   const path = qAt >= 0 ? beforeHash.slice(0, qAt) : beforeHash;
   const query = qAt >= 0 ? beforeHash.slice(qAt + 1) : '';
-  const queryAmbiguous = query.split('&').some((part) => { const at = part.indexOf('@'); const eq = part.indexOf('='); return at >= 0 && (eq < 0 || at < eq); });
+  // An '@' inside a parameter value is fine (Azure's user=me@server), unless what follows it, up to the next '&', has
+  // a '/' or '?': that is a host followed by a path or query, so the password held '?k=v' and the real host follows.
+  const queryAmbiguous = query.split('&').some((part) => {
+    const at = part.indexOf('@'); const eq = part.indexOf('=');
+    if (at < 0) return false;
+    if (eq < 0 || at < eq) return true;
+    return /[/?]/.test(part.slice(at + 1));
+  });
   if (hashAt >= 0 || path.includes('@') || queryAmbiguous) throw new ConnectionConfigError(AMBIGUOUS);
 }
 
@@ -278,7 +285,12 @@ function pgpassLookup(file: string, r: { host: string; port: number; database: s
 export function resolveConnection(opts: ConnectionOptions, env: NodeJS.ProcessEnv = process.env): ResolvedConnection {
   const notices: string[] = [];
   const fromUrl: ParsedConnection = opts.url ? parseConnectionString(opts.url) : { fields: {}, ignored: [], notes: [] };
-  if (fromUrl.ignored.length) notices.push(`ignoring unsupported connection parameter(s): ${fromUrl.ignored.join(', ')}`);
+  if (fromUrl.ignored.length) {
+    // With a password in the string, an unencoded '&' in it would turn its tail into a parameter name: give a count only.
+    notices.push(fromUrl.fields.password
+      ? `ignoring ${fromUrl.ignored.length} unsupported connection parameter(s)`
+      : `ignoring unsupported connection parameter(s): ${fromUrl.ignored.join(', ')}`);
+  }
   notices.push(...fromUrl.notes);
   const u = fromUrl.fields;
   const e = (k: string) => (env[k] === undefined || env[k] === '' ? undefined : env[k]);

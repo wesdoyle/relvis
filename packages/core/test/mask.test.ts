@@ -25,6 +25,13 @@ describe('maskCredentials', () => {
   it('does not swallow the host when there is no userinfo', () => {
     expect(maskCredentials('postgres://host:5432/db failed for user x@corp')).toBe('postgres://host:5432/db failed for user x@corp');
   });
+  it('masks a bare backslash-escaped value whole', () => {
+    expect(maskCredentials('host=h password=Se\\ cr dbname=d')).toBe('host=h password=*** dbname=d');
+  });
+  it('does not over-mask a URL without userinfo followed later by an @', () => {
+    const m = 'could not connect to postgres://db.example.com:5432 (user ro@corp)';
+    expect(maskCredentials(m)).toBe(m);
+  });
   it('leaves other messages unchanged', () => {
     expect(maskCredentials('relation "x" does not exist')).toBe('relation "x" does not exist');
   });

@@ -8,7 +8,8 @@ export interface ConnectionTarget { host: string | null; database: string | null
  * not parse gives nulls.
  */
 export function connectionTarget(conn: string): ConnectionTarget {
-  const c = conn.trim();
+  // jdbc:postgresql://host:port/db reads like postgresql://host:port/db for these two fields.
+  const c = conn.trim().replace(/^jdbc:(?=postgresql:\/\/)/i, '');
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(c) ? fromUrl(c) : fromKeywords(c);
 }
 
@@ -18,7 +19,8 @@ function fromUrl(conn: string): ConnectionTarget {
   try { url = new URL(conn); } catch { return { host: null, database: null }; }
   const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
   const libpq = /^postgres(ql)?:$/i.test(url.protocol);
-  const host = (libpq ? url.searchParams.get('host') : null) || (url.hostname ? url.host : '') || null;
+  // Percent-encoded socket directories (%2Fvar%2Frun%2Fpostgresql) are shown decoded.
+  const host = (libpq ? url.searchParams.get('host') : null) || (url.hostname ? decode(url.host) : '') || null;
   const first = decode(url.pathname.replace(/^\//, '').split('/')[0] ?? '');
   const database = (libpq ? url.searchParams.get('dbname') : null) || first || null;
   return { host, database };
