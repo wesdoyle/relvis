@@ -5,6 +5,9 @@ import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Dire
 import { ANIMATION_MS } from '~/composables/useCanvas';
 import type { Rect } from '~/utils/viewport';
 import type { NoticeItem } from '~/components/Notices.vue';
+// A static site opened as `…/index.html` (from disk, or a host that does not hide the file name) is the same root view;
+// navigation keeps the path it was loaded under (see useViewState).
+definePageMeta({ alias: ['/index.html'] });
 const { doc, error, loading, mode, reload } = useSchemaDocument();
 const { state, notices: urlNotices, update, focus, toMap } = useViewState();
 const route = useRoute();
@@ -200,23 +203,25 @@ const dismissNotice = (id: string) => {
 watch(() => personal.saveFailed.value, (failed) => { if (!failed && dismissed.value.has('save-failed')) { const n = new Set(dismissed.value); n.delete('save-failed'); dismissed.value = n; } });
 const importFrom = ref<string | null>(null);
 const resumeUrl = ref<string | null>(null);
+// The view as a root-route URL, whichever alias (`/` or `/index.html`) the page was loaded under.
+const viewUrl = computed(() => router.resolve({ path: '/', query: route.query }).fullPath);
 const startupDone = ref(false);
 // Once the schema (and so its stored state) is known: offer to import from another schema version when this one is new,
 // else offer to resume the last view. Runs once per page load, before the current URL is recorded as the last one.
 watch(fingerprint, (fp) => {
   if (!fp || startupDone.value) return;
   if (personal.fresh.value) importFrom.value = personal.previousKeys()[0] ?? null;
-  else if (personal.lastUrl.value && personal.lastUrl.value !== route.fullPath) resumeUrl.value = personal.lastUrl.value;
+  else if (personal.lastUrl.value && personal.lastUrl.value !== viewUrl.value) resumeUrl.value = personal.lastUrl.value;
   startupDone.value = true;
 }, { immediate: true });
 // Record the view being left off at, once the startup offers have been decided (resume offer shown or none).
-watch([() => route.fullPath, startupDone, importFrom, resumeUrl], ([url, done, imp, res]) => { if (done && !imp && !res) personal.setLastUrl(url); }, { immediate: true });
+watch([viewUrl, startupDone, importFrom, resumeUrl], ([url, done, imp, res]) => { if (done && !imp && !res) personal.setLastUrl(url); }, { immediate: true });
 const noticeItems = computed<NoticeItem[]>(() => {
   const out: NoticeItem[] = urlNotices.value.map((text) => ({ id: `url:${text}`, text }));
   if (personal.saveFailed.value) out.push({ id: 'save-failed', text: "Couldn't save changes — browser storage is full." });
   if (!personal.available) out.push({ id: 'storage', text: "Personal notes and hidden tables can't be saved in this browser." });
   if (importFrom.value) { const fp = importFrom.value; out.push({ id: 'import', text: 'Import notes and hidden tables from the most recent previous version of this schema?', action: { label: 'Import', run: () => { personal.importFrom(fp); importFrom.value = null; } } }); }
-  if (resumeUrl.value) { const u = resumeUrl.value; out.push({ id: 'resume', text: 'Resume where you left off?', action: { label: 'Resume', run: () => { resumeUrl.value = null; void router.replace(u); } } }); }
+  if (resumeUrl.value) { const u = resumeUrl.value; out.push({ id: 'resume', text: 'Resume where you left off?', action: { label: 'Resume', run: () => { resumeUrl.value = null; void router.replace({ path: route.path, query: router.resolve(u).query }); } } }); }
   return out.filter((n) => !dismissed.value.has(n.id));
 });
 // Stored hidden ids can name tables this schema version no longer has; counts only include tables that exist.

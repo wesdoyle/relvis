@@ -12,6 +12,20 @@ describe('loadDocument', () => {
     const doc = await loadDocument(f, 'static');
     expect(url).toBe('./schema.json'); expect(doc.catalog.tables).toHaveLength(7);
   });
+  it('static mode uses the embedded schema.js global without fetching (file:// pages cannot fetch)', async () => {
+    let called = false;
+    const f = (async () => { called = true; return new Response('{}'); }) as unknown as typeof fetch;
+    const doc = await loadDocument(f, 'static', tiny);
+    expect(called).toBe(false); expect(doc.catalog.tables).toHaveLength(7);
+  });
+  it('validates the embedded schema like a fetched one', async () => {
+    await expect(loadDocument(fetchWith(200, tiny), 'static', { version: 2 })).rejects.toMatchObject({ kind: 'invalid', message: 'schema.js is not a flowerd schema document' });
+  });
+  it('live mode ignores an embedded schema', async () => {
+    let url = '';
+    const f = (async (u: string) => { url = u; return new Response(JSON.stringify(tiny)); }) as unknown as typeof fetch;
+    await loadDocument(f, 'live', { version: 2 }); expect(url).toBe('/api/schema');
+  });
   it('live mode fetches /api/schema', async () => {
     let url = '';
     const f = (async (u: string) => { url = u; return new Response(JSON.stringify(tiny)); }) as unknown as typeof fetch;

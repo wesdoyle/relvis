@@ -1,4 +1,5 @@
 import type { ElkNode, LayoutRequest, LayoutResult } from './layoutTypes';
+import LayoutWorker from '../workers/layout.worker.ts?worker&inline';
 
 export function gridLayout(graph: ElkNode): ElkNode {
   const children = graph.children ?? [];
@@ -50,7 +51,11 @@ export function createLayoutClient(makeWorker: () => Worker, fallback: (g: ElkNo
   };
 }
 
-/** Production factory: Vite bundles the module worker. */
+/**
+ * Production factory. Vite bundles the worker (ELK included) as one classic script embedded in the app and starts it
+ * from a Blob URL: a worker loaded by URL cannot start on a static site opened from disk (file:// origins may not load
+ * module or same-directory worker scripts in Chromium), and the Blob needs no fetch.
+ */
 export function makeLayoutWorker(): Worker {
-  return new Worker(new URL('../workers/layout.worker.ts', import.meta.url), { type: 'module' });
+  return new LayoutWorker({ name: 'flowerd-layout' });
 }

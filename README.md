@@ -2,7 +2,7 @@
 
 flowerd turns a PostgreSQL schema into an interactive ERD explorer. See docs/superpowers/specs.
 
-This repository currently contains the schema extraction and analysis core and the `flowerd extract` and `flowerd analyze` commands. The explorer UI (`build`, `serve`) is not included yet.
+The repository holds the schema extraction and analysis core (`packages/core`), the `flowerd` command (`packages/cli`) and the explorer UI (`apps/explorer`).
 
 ## Install
 
@@ -11,6 +11,18 @@ Requires Node 24 and pnpm 10.
 ```
 pnpm install
 ```
+
+## CLI
+
+```
+flowerd extract --url postgres://...      -o schema.json
+flowerd extract --dump schema.sql         -o schema.json
+flowerd build   --schema schema.json      -o dist/
+flowerd serve   --url postgres://...      [--port 3000] [--prod]
+flowerd analyze --schema schema.json
+```
+
+From a checkout, run `flowerd` as `node packages/cli/bin/flowerd.mjs` from the repository root.
 
 ## Extract
 
@@ -30,6 +42,31 @@ Print clusters, hubs, junction tables, audit relationships and extraction warnin
 ```
 node packages/cli/bin/flowerd.mjs analyze --schema schema.json
 ```
+
+## Static site
+
+Build a static explorer for a schema document:
+
+```
+node packages/cli/bin/flowerd.mjs build --schema schema.json -o dist/
+```
+
+`dist/` holds `index.html`, `schema.json`, `schema.js` and `assets/`. Every reference in it is relative, so the folder works when opened directly from disk (`dist/index.html`), hosted at the root of a site, or hosted under any subpath (for example `https://example.com/docs/schema/`). No server or database is needed at runtime. Deep links are query parameters on the page, such as `index.html?view=focus&t=public.film`.
+
+`-o` is emptied before the new site is copied in, so no stale files from an earlier build remain. To protect other files, `build` refuses an output directory that is not empty and has no `index.html` and `schema.json` from a previous build, and refuses the working directory, its parents, the home directory and the explorer package. An invalid schema document exits with code 2 before anything is built; a failed Nuxt build exits with code 1.
+
+Opening from disk (`file://`): browsers block `fetch()` and JavaScript modules on `file://` pages. The build therefore emits the app as one classic script, embeds the document in `schema.js` (`window.__FLOWERD_SCHEMA__`, used instead of fetching `schema.json`), and runs the ELK layout worker from a Blob URL created from code embedded in the app script. Checked in Chromium: the map and focus views use the ELK layout from `file://`, with no grid fallback. If a browser still cannot start the worker, the explorer falls back to a grid layout and says so in a notice. Per-browser state (theme, hidden tables) is stored in `localStorage`, which browsers may share across all `file://` pages or not persist at all.
+
+## Live mode
+
+Run the explorer against a database:
+
+```
+node packages/cli/bin/flowerd.mjs serve --url postgres://user:pass@host/db --port 3000
+DATABASE_URL=postgres://... node packages/cli/bin/flowerd.mjs serve --prod
+```
+
+`serve` runs `nuxt dev`; `--prod` builds the explorer once and runs the production server (`.output/server/index.mjs`). The explorer reads the schema from `GET /api/schema`. The connection URL is passed to the server process through its environment (`NUXT_DATABASE_URL`), never on a command line; prefer `DATABASE_URL` over `--url` so the password does not appear in your own shell's process listing either. The server binds to `localhost` unless `HOST` is set. Ctrl-C stops the server.
 
 ## Fixtures
 

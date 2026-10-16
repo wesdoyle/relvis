@@ -11,7 +11,10 @@ export function useViewState() {
     if (!doc.value) return;
     const next = { ...state.value, ...patch };
     const query = serializeViewState(next);
-    void (opts.replace ? router.replace({ query }) : router.push({ query }));
+    // The explicit path keeps whichever alias the page was loaded under (`/` or `/index.html`): a static site opened
+    // from disk must stay on index.html, and a query-only location would resolve to the route's primary path `/`.
+    const to = { path: route.path, query };
+    void (opts.replace ? router.replace(to) : router.push(to));
   }
   function focus(tableId: string) { update({ view: 'focus', t: tableId, sel: tableId, c: null }); }
   function toMap() { update({ view: 'map', t: null, sel: null }); }

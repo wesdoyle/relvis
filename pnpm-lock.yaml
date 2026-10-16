@@ -72,6 +72,9 @@ importers:
       '@flowerd/core':
         specifier: workspace:*
         version: link:../core
+      '@flowerd/explorer':
+        specifier: workspace:*
+        version: link:../../apps/explorer
       citty:
         specifier: ^0.1.6
         version: 0.1.6
