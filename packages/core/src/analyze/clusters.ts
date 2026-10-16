@@ -19,6 +19,24 @@ export function commonPrefix(names: string[]): string | null {
   return ok[0]?.[0] ?? null;
 }
 
+/** Drops trailing `_<digits>` groups (`campaign_note_37` → `campaign_note`), unless nothing would be left. */
+const stripNumericSuffix = (name: string) => name.replace(/(?:_\d+)+$/, '') || name;
+
+/**
+ * Spec §7 cluster name: the longest common prefix shared by at least 60% of member names; else the most frequent
+ * leading name token if at least 40% of members share it (ties: code-unit order); else the highest-degree member's
+ * name. Trailing numeric suffixes are stripped from the result.
+ */
+export function clusterName(names: string[], topName: string): string {
+  const prefix = commonPrefix(names);
+  if (prefix) return stripNumericSuffix(prefix);
+  const counts = new Map<string, number>();
+  for (const n of names) { const tok = n.split('_')[0]!; if (tok && !/^\d+$/.test(tok)) counts.set(tok, (counts.get(tok) ?? 0) + 1); }
+  const lead = [...counts].sort((a, b) => b[1] - a[1] || compareStrings(a[0], b[0]))[0];
+  if (lead && names.length >= 2 && lead[1] >= Math.ceil(names.length * 0.4)) return lead[0];
+  return stripNumericSuffix(topName);
+}
+
 const isViewKind = (k: string) => k === 'view' || k === 'materialized_view';
 
 /**
@@ -92,7 +110,7 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       members.sort(compareStrings);
       const names = members.map((id) => id.slice(schema.length + 1));
       const top = [...members].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || compareStrings(a, b))[0]!;
-      const name = commonPrefix(names) ?? top.slice(schema.length + 1);
+      const name = clusterName(names, top.slice(schema.length + 1));
       let id = `${schema}:${slug(name)}`; let n = 2;
       while (used.has(id)) { id = `${schema}:${slug(name)}-${n++}`; }
       used.add(id);

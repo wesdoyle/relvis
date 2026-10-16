@@ -159,8 +159,9 @@ describe('fitLabel', () => {
 });
 
 describe('hubClusters', () => {
-  it('marks clusters linked to a large share of the map (synthetic: tenants and users)', () => {
-    expect([...hubClusters(doc.analysis.clusterEdges, doc.analysis.clusters.length)].sort()).toEqual(['core:tenants', 'core:users']);
+  it('marks clusters linked to a large share of the map (synthetic: the clusters of the tenants and users hubs)', () => {
+    const hubHomes = ['core.tenants', 'core.users'].map((t) => doc.analysis.tableCluster[t]!).sort();
+    expect([...hubClusters(doc.analysis.clusterEdges, doc.analysis.clusters.length)].sort()).toEqual(hubHomes);
   });
   it('never marks clusters on a small map', () => {
     const e = [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }, { from: 'a', to: 'd' }];

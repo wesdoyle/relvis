@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { makeCatalog } from './helpers/catalog.ts';
 import { deriveRelationships } from '../src/analyze/relationships.ts';
 import { findHubs } from '../src/analyze/hubs.ts';
-import { findClusters, clusterEdges, commonPrefix } from '../src/analyze/clusters.ts';
+import { findClusters, clusterEdges, commonPrefix, clusterName } from '../src/analyze/clusters.ts';
 
 function chainSchema(prefixes: string[], perGroup: number, hubCount: number) {
   const tables: Record<string, { columns: string[]; pk: string[] }> = {}; const fks: Array<[string, string]> = [];
@@ -106,6 +106,24 @@ describe('clusterEdges', () => {
 describe('commonPrefix', () => {
   it('finds a prefix shared by 60%', () => { expect(commonPrefix(['order_item', 'order_line', 'order_note', 'invoice', 'ship'])).toBe('order'); });
   it('returns null when no prefix dominates', () => { expect(commonPrefix(['a_b', 'c_d', 'e_f'])).toBeNull(); });
+});
+
+describe('clusterName', () => {
+  it('uses the 60% common prefix first', () => { expect(clusterName(['order_item', 'order_line', 'order_note', 'invoice', 'ship'], 'invoice')).toBe('order'); });
+  it('else the most frequent leading name token when at least 40% of members share it', () => {
+    expect(clusterName(['campaign_note_37', 'campaign_item_2', 'device_x', 'order_y', 'report_z'], 'device_x')).toBe('campaign');
+  });
+  it('a leading token counts whole names too (a member named just the token)', () => {
+    expect(clusterName(['campaign', 'campaign_note_3', 'device_x', 'order_y', 'report_z'], 'device_x')).toBe('campaign');
+  });
+  it('else the highest-degree member, without a trailing numeric suffix', () => {
+    expect(clusterName(['campaign_note_37', 'device_x', 'order_y', 'report_z', 'ticket_a'], 'campaign_note_37')).toBe('campaign_note');
+    expect(clusterName(['a_1', 'b_2', 'c_3'], 'invoice_78')).toBe('invoice');
+  });
+  it('strips numeric suffixes from a prefix name too, but never to nothing', () => {
+    expect(clusterName(['order_3_a', 'order_3_b', 'order_3_c'], 'order_3_a')).toBe('order');
+    expect(clusterName(['x'], '2024')).toBe('2024');
+  });
 });
 
 describe('findClusters on Pagila: partitions and views', () => {

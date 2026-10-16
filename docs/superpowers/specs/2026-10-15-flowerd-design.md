@@ -271,7 +271,11 @@ Runs in `packages/core` after extraction, in both modes, and writes the
   cluster id in code-unit order), and go to "unlinked" only when they
   reference nothing clustered. Each
   cluster is named by the longest common table-name prefix shared by
-  at least 60% of its members, else by its highest-degree member.
+  at least 60% of its members, else by the most frequent leading
+  name token (the part before the first underscore) when at least 40%
+  of members share it, else by its highest-degree member. Trailing
+  numeric suffixes are stripped from the name (`campaign_note_37`
+  becomes `campaign_note`).
   Clusters smaller than 3 tables merge into their best-connected
   neighbour. Output is stable across runs on the same input because
   the seed is fixed and nodes are inserted in sorted order.
