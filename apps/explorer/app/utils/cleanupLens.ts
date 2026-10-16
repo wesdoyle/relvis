@@ -1,4 +1,4 @@
-import { cleanupScores, partitionRoots, type Finding, type SchemaDocument } from '@flowerd/core/browser';
+import { cleanupScores, partitionRoots, rolledUpTableStats, statsWindow, type Finding, type SchemaDocument } from '@flowerd/core/browser';
 
 export type ScoreBand = 0 | 1 | 2 | 3 | 4;
 export interface CleanupView {
@@ -47,4 +47,43 @@ export function cleanupView(doc: SchemaDocument, dismissed: ReadonlySet<string>)
   const hasStats = new Set<string>();
   if (doc.stats) for (const id of Object.keys(doc.stats.tables)) hasStats.add(root(id));
   return { score, ghost, byTable, hasStats };
+}
+
+const SEV = { high: 0, medium: 1, low: 2 } as const;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const later = (a: string | null, b: string | null) => (a === null ? b : b === null ? a : Date.parse(b) > Date.parse(a) ? b : a);
+
+/**
+ * A short phrase for the table's strongest cleanup finding (severity, then confidence), written to fit on one line of a
+ * table box: "no reads since 14 Mar 2025", "writes, no reads in 212 days", "empty". It is built from the finding's rule
+ * and the usage statistics, not cut from the long evidence text. Tables whose findings are all unused indexes get an
+ * index count. Returns null when there is nothing to say.
+ */
+export function cleanupSubtitle(doc: SchemaDocument, findings: readonly Finding[]): string | null {
+  const rank = (f: Finding) => SEV[f.severity] * 3 + SEV[f.confidence];
+  const strongest = (fs: Finding[]) => fs.reduce<Finding | null>((best, f) => (best === null || rank(f) < rank(best) ? f : best), null);
+  const f = strongest(findings.filter((x) => x.rule !== 'unused-index'));
+  if (!f) {
+    const n = findings.filter((x) => x.rule === 'unused-index').length;
+    return n === 0 ? null : n === 1 ? '1 unused index' : `${n} unused indexes`;
+  }
+  const stats = doc.stats;
+  const w = stats ? statsWindow(stats.context) : null;
+  const span = w && w.days !== null ? ` in ${w.lowerBound ? 'at least ' : ''}${w.days} days` : '';
+  switch (f.rule) {
+    case 'unused-table': {
+      const s = stats ? rolledUpTableStats(doc.catalog, stats).get(f.subject.table) : undefined;
+      const reads = (s?.seqScan ?? 0) + (s?.idxScan ?? 0);
+      const last = s ? later(s.lastSeqScan, s.lastIdxScan) : null;
+      return reads > 0 && last ? `no reads since ${shortDate(last)}` : `no reads${span}`;
+    }
+    case 'write-only-table': return `writes, no reads${span}`;
+    case 'static-table': return `no writes${span}`;
+    case 'empty-table': return 'empty';
+    case 'orphan-table': return 'no relationships';
+    case 'backup-named-table': return 'name looks like a backup';
+    case 'dead-view': return 'reads only unused tables';
+    default: return null;
+  }
 }

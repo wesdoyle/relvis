@@ -2,31 +2,30 @@
 import type { Column, Table } from '@flowerd/core/browser';
 import { HEADER_H, ROW_H } from '~/utils/geometry';
 import type { Lod } from '~/utils/viewport';
-import { KIND_PATHS } from '~/utils/notation';
+import { GHOST_PATH, KIND_PATHS } from '~/utils/notation';
 const props = defineProps<{ table: Table; columns: Column[]; foldedCount: number; width: number; height: number; hue: string; lod: Lod; selected: boolean; dimmed: boolean;
   pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; showSchema?: boolean; x?: number; y?: number; highlightedColumns?: Set<string>; tabStop?: boolean; selectedColumn?: string | null;
   /** Cleanup lens: draw as a candidate, show the strongest evidence in the header, mark rows that lead an unused index. Never changes the box size. */
-  ghost?: boolean; subtitle?: string | null; unusedIndexColumns?: Set<string> }>();
+  ghost?: boolean; subtitle?: string | null; subtitleTitle?: string | null; unusedIndexColumns?: Set<string>; unusedIndexFolded?: string[] }>();
 const emit = defineEmits<{ select: [id: string]; focus: [id: string]; 'select-column': [id: string, column: string]; 'toggle-fold': [id: string]; 'expand-hub': [id: string] }>();
-const GHOST_PATH = 'M0 9V4a4 4 0 0 1 8 0v5l-1.33-1.2L5.33 9 4 7.8 2.67 9 1.33 7.8Z';
 const kindPath = computed(() => KIND_PATHS[props.table.kind] ?? '');
 const nameX = computed(() => (kindPath.value ? 26 : 10));
 // Rows with both PK and FK show two glyphs; shift every row's name so names stay aligned.
 const colNameX = computed(() => (props.columns.some((c) => props.pkColumns.has(c.name) && props.fkColumns.has(c.name)) ? 34 : 24));
 const typeX = computed(() => props.width - 10);
-// The subtitle sits where the row estimate would, so the header (and the box) keeps its size. It gets the room the name
-// leaves, with the ghost badge at the right edge, and is cut with an ellipsis; the full text is in its tooltip. Widths are
-// per-character estimates (13px semibold name, 10px subtitle), the same approach the map tiles use for labels.
-const subtitleRight = computed(() => props.width - 10 - (props.ghost ? 16 : 0));
+// The subtitle is a second line inside the existing header (the box does not grow, so layout is the same under both
+// lenses): the name and kind glyph move up to make room. It is a short phrase made to fit; a measured cut with an
+// ellipsis (character-width estimate for 10px text, full evidence in the tooltip) is only the fallback.
+const hasSubtitle = computed(() => !!props.subtitle && props.lod === 'full');
+const headY = computed(() => (hasSubtitle.value ? 5 : 0));
 const subtitleText = computed(() => {
   const t = props.subtitle; if (!t) return null;
-  const nameW = (props.showSchema ? props.table.schema.length + 1 : 0) * 7 + props.table.name.length * 7.4;
-  const chars = Math.floor((subtitleRight.value - (nameX.value + nameW + 12)) / 5.2);
-  if (chars < 8) return null;
+  const chars = Math.floor((props.width - 20) / 5.2);
   return t.length <= chars ? t : t.slice(0, chars - 1).trimEnd() + '\u2026';
 });
-// Left of the type text, whose width is estimated from the monospace 11px glyph advance.
-const markX = (type: string) => typeX.value - type.length * 6.6 - 10;
+// The unused-index mark sits just after the column name, so it can never reach the right-aligned type text: the box
+// width reserves 7.4px per character of name and type, more than the 6.2 and 6.6 they take.
+const markX = (name: string) => colNameX.value + name.length * 6.4 + 9;
 </script>
 <template>
   <!-- Focusable (one tab stop per scene, chosen by the view; arrows move focus between tables): Enter focuses the table, Space selects it, as on map tiles. -->
@@ -36,11 +35,11 @@ const markX = (type: string) => typeX.value - type.length * 6.6 - 10;
     <rect class="body" :width="width" :height="height" rx="8" />
     <rect class="stripe" :width="width" :height="4" rx="2" :style="{ fill: hue }" />
     <template v-if="lod !== 'blocks'">
-      <g v-if="kindPath" class="kind" :data-kind="table.kind" :transform="`translate(10 ${HEADER_H / 2 - 5})`"><title>{{ table.kind.replace('_', ' ') }}</title><path :d="kindPath" /></g>
-      <text class="name" :x="nameX" :y="HEADER_H / 2 + 5"><tspan v-if="showSchema" class="schema">{{ table.schema }}.</tspan>{{ table.name }}</text>
-      <text v-if="subtitleText && lod === 'full'" class="subtitle" data-subtitle :x="subtitleRight" :y="HEADER_H / 2 + 4" text-anchor="end"><title>{{ subtitle }}</title>{{ subtitleText }}</text>
-      <path v-if="ghost" class="ghost-badge" data-badge="ghost" :d="GHOST_PATH" :transform="`translate(${width - 19} ${HEADER_H / 2 - 4.5})`"><title>Cleanup candidate</title></path>
-      <text v-if="!subtitle && table.rowEstimate !== null && lod === 'full'" class="rows" :x="typeX" :y="HEADER_H / 2 + 5" text-anchor="end">{{ table.rowEstimate.toLocaleString() }}</text>
+      <g v-if="kindPath" class="kind" :data-kind="table.kind" :transform="`translate(10 ${HEADER_H / 2 - 5 - headY})`"><title>{{ table.kind.replace('_', ' ') }}</title><path :d="kindPath" /></g>
+      <text class="name" :x="nameX" :y="HEADER_H / 2 + 5 - headY"><tspan v-if="showSchema" class="schema">{{ table.schema }}.</tspan>{{ table.name }}</text>
+      <text v-if="hasSubtitle" class="subtitle" data-subtitle :x="nameX" :y="HEADER_H - 6"><title>{{ subtitleTitle || subtitle }}</title>{{ subtitleText }}</text>
+      <path v-if="ghost" class="ghost-badge" data-badge="ghost" :d="GHOST_PATH" :transform="`translate(${width - 19} ${HEADER_H / 2 - 4.5 - headY})`"><title>Cleanup candidate</title></path>
+      <text v-if="table.rowEstimate !== null && lod === 'full'" class="rows" :x="typeX - (ghost ? 16 : 0)" :y="HEADER_H / 2 + 5 - headY" text-anchor="end">{{ table.rowEstimate.toLocaleString() }}</text>
     </template>
     <template v-if="lod === 'full'">
       <line v-if="columns.length || foldedCount" class="sep" x1="0" :x2="width" :y1="HEADER_H" :y2="HEADER_H" />
@@ -52,13 +51,14 @@ const markX = (type: string) => typeX.value - type.length * 6.6 - 10;
         <g v-if="fkColumns.has(c.name)" class="glyph fkg" data-glyph="fk" :transform="`translate(${pkColumns.has(c.name) ? 19 : 7} 6)`"><path d="M0.5 5 H9 M6 2 L9.2 5 L6 8" /></g>
         <text class="colname" :x="colNameX" y="15">{{ c.name }}</text>
         <text class="type mono" :x="typeX" y="15" text-anchor="end">{{ c.type }}</text>
-        <g v-if="unusedIndexColumns?.has(c.name)" class="unused-mark" data-mark="unused-index" :transform="`translate(${markX(c.type)} 11)`"><title>Unused index</title><circle r="3.6" /><path d="M-2.5 2.5 L2.5 -2.5" /></g>
+        <g v-if="unusedIndexColumns?.has(c.name)" class="unused-mark" data-mark="unused-index" :transform="`translate(${markX(c.name)} 11)`"><title>Unused index</title><circle r="3.6" /><path d="M-2.5 2.5 L2.5 -2.5" /></g>
         <circle v-if="!c.nullable" class="notnull" data-notnull :cx="width - 4" cy="11" r="1.8" />
         <rect v-if="indexedColumns.has(c.name)" class="idx" x="0" y="4" width="2" :height="ROW_H - 8" />
       </g>
       <g v-if="foldedCount" class="fold" data-fold :transform="`translate(0 ${HEADER_H + columns.length * ROW_H})`" @click.stop="emit('toggle-fold', table.id)" @dblclick.stop>
         <rect class="row-hit" :width="width" :height="ROW_H" />
         <text class="colname muted" :x="colNameX" y="15">+{{ foldedCount }} columns</text>
+        <g v-if="unusedIndexFolded?.length" class="unused-mark" data-mark="unused-index" data-folded :transform="`translate(${markX(`+${foldedCount} columns`) - 2} 11)`"><title>{{ unusedIndexFolded.length === 1 ? 'Unused index' : 'Unused indexes' }} on a hidden column: {{ unusedIndexFolded.join(', ') }}</title><circle r="3.6" /><path d="M-2.5 2.5 L2.5 -2.5" /></g>
       </g>
     </template>
     <g v-if="hubBadge" class="badge" data-hub :transform="`translate(${width - 6} -8)`" @click.stop="emit('expand-hub', table.id)" @dblclick.stop>

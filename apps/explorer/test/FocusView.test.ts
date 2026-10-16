@@ -179,9 +179,10 @@ describe('FocusView', () => {
     await w.setProps({ lens: 'cleanup' }); await flush();
     const teams = w.find('[data-table="app.teams"]');
     expect(teams.classes()).toContain('ghost');
-    expect(teams.find('[data-subtitle]').text()).toContain(ev[0]);
+    expect(teams.find('[data-subtitle]').text()).toContain('no reads');
     expect(w.find('[data-table="app.users"]').classes()).not.toContain('ghost');
     expect(w.find('[data-table="app.users"] [data-column="email"] [data-mark="unused-index"]').exists()).toBe(true);
+    expect(w.find('[data-table="app.users"] [data-subtitle]').text()).toContain('1 unused index');
     expect(snap(w)).toEqual(structure);
     await w.setProps({ dismissed: new Set(['unused-table:app.teams', 'unused-index:app.users.users_email_key']) }); await flush();
     expect(w.findAll('.ghost')).toHaveLength(0); expect(w.findAll('[data-subtitle]')).toHaveLength(0); expect(w.findAll('[data-mark]')).toHaveLength(0);
@@ -210,5 +211,18 @@ describe('FocusView', () => {
       for (const c of expected) expect(marked.has(c), `${table}.${c}`).toBe(true);
       w.unmount(); w = null;
     }
+  });
+  it('an unused index led by a column folded out of the box is marked on the fold row', async () => {
+    const raw = JSON.parse(JSON.stringify(doc)) as typeof doc;
+    const proto = raw.catalog.columns.find((c) => c.table === 'app.users')!;
+    for (let k = 0; k < 24; k++) raw.catalog.columns.push({ ...proto, name: `extra_${k}`, ordinal: 100 + k });
+    raw.catalog.indexes.push({ ...raw.catalog.indexes.find((i) => i.id === 'app.users.users_email_key')!, id: 'app.users.ix_extra', name: 'ix_extra', columns: ['extra_23'] });
+    raw.analysis.findings = [{ id: 'ui', rule: 'unused-index', category: 'cleanup', subject: { kind: 'index', id: 'app.users.ix_extra', table: 'app.users' }, severity: 'high', confidence: 'medium', summary: 's', evidence: ['e'] }] as typeof doc.analysis.findings;
+    view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' };
+    w = mount(FocusView, { props: { doc: parseDocument(raw), hidden: new Set<string>(), unfolded: new Set<string>(), lens: 'cleanup' }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 400)); await flush();
+    const mark = w.find('[data-table="app.users"] [data-fold] [data-mark]');
+    expect(mark.exists()).toBe(true); expect(mark.find('title').text()).toContain('ix_extra');
+    expect(w.findAll('[data-table="app.users"] .column [data-mark]')).toHaveLength(0);
   });
 });

@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import TableBox from '../app/components/TableBox.vue';
+import { tableSize } from '../app/utils/geometry';
 
 const table = { id: 'app.users', schema: 'app', name: 'users', kind: 'table' as const, comment: 'People', rowEstimate: 1200, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] };
 const col = (name: string, type: string, nullable = true) => ({ table: 'app.users', ordinal: 1, name, type, nullable, default: null, identity: null, generated: null, comment: null, sequence: null });
@@ -84,12 +85,15 @@ describe('TableBox', () => {
     expect(w.find('[data-badge="ghost"]').exists()).toBe(true);
     expect(mountSvg({ ...base, lod: 'full' }).find('g.table').classes()).not.toContain('ghost');
   });
-  it('a subtitle replaces the row estimate in the header', () => {
-    const w = mountSvg({ ...base, lod: 'full', subtitle: 'No reads since 2025-03-14' });
-    expect(w.find('[data-subtitle]').text()).toContain('No reads since 2025-03-14');
-    expect(w.find('.rows').exists()).toBe(false);
+  it('a subtitle is a second line in the header, next to the row estimate; the box size props are untouched', () => {
+    const w = mountSvg({ ...base, lod: 'full', subtitle: 'no reads in 212 days', subtitleTitle: 'No reads in 212 days (counters since 2026-03-18).' });
+    expect(w.find('[data-subtitle]').text()).toContain('no reads in 212 days');
+    expect(w.find('[data-subtitle] title').text()).toBe('No reads in 212 days (counters since 2026-03-18).');
+    expect(w.find('.rows').exists()).toBe(true);
+    expect(w.find('rect.body').attributes('height')).toBe('100');
     const plain = mountSvg({ ...base, lod: 'full' });
     expect(plain.find('[data-subtitle]').exists()).toBe(false); expect(plain.find('.rows').exists()).toBe(true);
+    expect(mountSvg({ ...base, lod: 'names', subtitle: 'empty' }).find('[data-subtitle]').exists()).toBe(false);
   });
   it('marks the rows of columns that lead an unused index', () => {
     const w = mountSvg({ ...base, lod: 'full', unusedIndexColumns: new Set(['email']) });
@@ -97,11 +101,21 @@ describe('TableBox', () => {
     expect(mark.exists()).toBe(true); expect(mark.find('title').text()).toBe('Unused index');
     expect(w.findAll('[data-mark="unused-index"]')).toHaveLength(1);
   });
-  it('a long subtitle is cut with an ellipsis inside the header and keeps the full text in its tooltip', () => {
-    const long = 'No reads in 212 days (counters since 2026-03-18) and more';
+  it('a subtitle too long for the box is cut with an ellipsis as a fallback', () => {
+    const long = 'writes, no reads in at least 212 days and then some more words';
     const t = mountSvg({ ...base, lod: 'full', subtitle: long }).find('[data-subtitle]');
-    expect(t.find('title').text()).toBe(long);
     const shown = t.text().slice(long.length);
     expect(shown.endsWith('\u2026')).toBe(true); expect(shown.length).toBeLessThan(long.length);
+  });
+  it('the unused-index mark sits after the column name and clear of a long type; a folded leading column marks the fold row', () => {
+    const type = 'timestamp with time zone';
+    const cols = [col('id', 'integer', false), col('last_login_at_something', type)];
+    const { width } = tableSize(table, cols, { folded: false });
+    const w = mountSvg({ ...base, columns: cols, width, lod: 'full', unusedIndexColumns: new Set(['last_login_at_something']) });
+    const x = Number(/translate\(([\d.]+)/.exec(w.find('[data-mark]').attributes('transform'))![1]);
+    expect(x + 4).toBeLessThan(width - 10 - type.length * 6.6);
+    const f = mountSvg({ ...base, foldedCount: 3, lod: 'full', unusedIndexFolded: ['idx_a', 'idx_b'] });
+    const mark = f.find('[data-fold] [data-mark="unused-index"]');
+    expect(mark.exists()).toBe(true); expect(mark.find('title').text()).toContain('idx_a, idx_b');
   });
 });

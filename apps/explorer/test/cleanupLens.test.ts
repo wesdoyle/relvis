@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseDocument } from '@flowerd/core/browser';
-import { cleanupView, clusterBand, scoreBand } from '../app/utils/cleanupLens';
+import { cleanupSubtitle, cleanupView, clusterBand, scoreBand } from '../app/utils/cleanupLens';
 import { mapSceneKey } from '../app/utils/mapSceneCache';
 
 const load = (f: string) => parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), `../../packages/core/fixtures/${f}`), 'utf8')));
@@ -40,5 +40,23 @@ describe('cleanupView', () => {
     const { stats: _s, ...rest } = doc;
     const bare = { ...rest, analysis: { ...doc.analysis, findings: [], cleanupScore: {} } } as typeof doc;
     expect(mapSceneKey(bare)).toBe(mapSceneKey(doc));
+  });
+});
+
+describe('cleanupSubtitle', () => {
+  const f = (rule: string, severity: string, confidence: string, table = 't') => ({ id: `${rule}:${severity}${confidence}`, rule, category: 'cleanup', subject: { kind: 'table', id: table, table }, severity, confidence, summary: '', evidence: [] }) as never;
+  it('uses the strongest finding (severity, then confidence) of a table with several', () => {
+    const d = load('pagila.json');
+    expect(cleanupSubtitle(d, [f('static-table', 'low', 'high'), f('empty-table', 'medium', 'low'), f('backup-named-table', 'medium', 'high')])).toBe('name looks like a backup');
+    expect(cleanupSubtitle(d, [f('backup-named-table', 'medium', 'medium'), f('orphan-table', 'low', 'high'), f('write-only-table', 'high', 'low')])).toBe('writes, no reads in 212 days');
+  });
+  it('shows an index count when every finding is an unused index, and short phrases with the window length otherwise', () => {
+    const d = load('pagila.json');
+    const ui = { ...f('unused-index', 'high', 'medium'), id: 'a' } as never;
+    expect(cleanupSubtitle(d, [ui])).toBe('1 unused index');
+    expect(cleanupSubtitle(d, [ui, { ...(ui as object), id: 'b' } as never])).toBe('2 unused indexes');
+    const actor = d.analysis.findings.filter((x) => x.subject.table === 'public.actor');
+    expect(cleanupSubtitle(d, actor)).toBe('no reads in 212 days');
+    expect(cleanupSubtitle(d, [])).toBeNull();
   });
 });

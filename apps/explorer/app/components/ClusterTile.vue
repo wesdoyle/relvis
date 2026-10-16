@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { TILE_W, TILE_H, TILE_LABEL_CHARS, fitLabel, type MapTile } from '~/utils/mapLayout';
-import { KIND_PATHS } from '~/utils/notation';
+import { GHOST_PATH, KIND_PATHS } from '~/utils/notation';
 import type { Lod } from '~/utils/viewport';
 import type { ScoreBand } from '~/utils/cleanupLens';
 const props = defineProps<{ tile: MapTile; lod: Lod; hue: string; selected: boolean; hub: boolean; junction: boolean; dimmed?: boolean; tabStop?: boolean;
@@ -23,7 +23,6 @@ const bodyStyle = computed(() => {
 // Right-hand items from the edge inwards: hub dot, ghost badge, partition count.
 const ghostX = computed(() => TILE_W - (props.hub ? 16 : 8) - 9);
 const partsRight = computed(() => TILE_W - (props.hub ? 16 : 8) - (props.cleanup?.ghost ? 13 : 0));
-const GHOST_PATH = 'M0 9V4a4 4 0 0 1 8 0v5l-1.33-1.2L5.33 9 4 7.8 2.67 9 1.33 7.8Z';
 const isView = computed(() => props.tile.kind === 'view' || props.tile.kind === 'materialized_view');
 const label = computed(() => {
   let chars = TILE_LABEL_CHARS;

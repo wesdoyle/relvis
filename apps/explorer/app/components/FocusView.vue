@@ -9,7 +9,7 @@ import { edgeTooltip } from '~/utils/edgeTooltip';
 import { prefersReducedMotion } from '~/utils/motion';
 import { ANIMATION_MS } from '~/composables/useCanvas';
 import { FOCUS_CAP } from '~/composables/useFocusScene';
-import { cleanupView } from '~/utils/cleanupLens';
+import { cleanupSubtitle, cleanupView } from '~/utils/cleanupLens';
 import { focusCounts, hiddenNearby, type StatusCounts } from '~/utils/statusCounts';
 
 const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
@@ -81,13 +81,27 @@ const cleanup = computed(() => {
   // The unused-index finding's subject is the index (its table may be a partition root); the leading column comes from
   // the catalog, and expression indexes have no leading column to mark.
   const indexes = new Map(props.doc.catalog.indexes.map((i) => [i.id, i]));
-  const unusedIndex = new Map<string, Set<string>>();
+  const unusedIndex = new Map<string, Array<{ column: string; name: string }>>();
   for (const [t, fs] of cv.byTable) for (const f of fs) {
     if (f.rule !== 'unused-index') continue;
     const i = indexes.get(f.subject.id); const c = i && !i.expressions ? i.columns[0] : undefined;
-    if (c) unusedIndex.set(t, (unusedIndex.get(t) ?? new Set<string>()).add(c));
+    if (c) unusedIndex.set(t, [...(unusedIndex.get(t) ?? []), { column: c, name: i!.name }]);
   }
   return { cv, unusedIndex };
+});
+/** Per-box cleanup props: the marks go on the rows drawn; indexes led by a folded-away column are named on the fold row. */
+const cleanupByNode = computed(() => {
+  const c = cleanup.value; const m = meta.value;
+  const out = new Map<string, { ghost: boolean; subtitle: string | null; subtitleTitle: string | null; columns: Set<string>; folded: string[] }>();
+  if (!c || !m || !scene.value) return out;
+  for (const n of scene.value.nodes) {
+    const drawn = new Set((m.tables.get(n.id)?.shownColumns ?? []).map((x) => x.name));
+    const idx = c.unusedIndex.get(n.id) ?? [];
+    const fs = c.cv.byTable.get(n.id) ?? [];
+    out.set(n.id, { ghost: c.cv.ghost.has(n.id), subtitle: fs.length ? cleanupSubtitle(props.doc, fs) : null, subtitleTitle: fs[0]?.evidence[0] ?? null,
+      columns: new Set(idx.filter((x) => drawn.has(x.column)).map((x) => x.column)), folded: idx.filter((x) => !drawn.has(x.column)).map((x) => x.name) });
+  }
+  return out;
 });
 
 // Hover: a table highlights its edges; an edge highlights itself. Both ends' tables and columns are highlighted.
@@ -201,7 +215,8 @@ const notices = computed(() => [
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
               :selected="state.sel === n.id" :tab-stop="tabStop === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)" :selected-column="selected.column?.table === n.id ? selected.column.name : null"
               :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
-              :ghost="cleanup?.cv.ghost.has(n.id)" :subtitle="cleanup?.cv.byTable.get(n.id)?.[0]?.evidence[0] ?? null" :unused-index-columns="cleanup?.unusedIndex.get(n.id)"
+              :ghost="cleanupByNode.get(n.id)?.ghost" :subtitle="cleanupByNode.get(n.id)?.subtitle" :subtitle-title="cleanupByNode.get(n.id)?.subtitleTitle"
+              :unused-index-columns="cleanupByNode.get(n.id)?.columns" :unused-index-folded="cleanupByNode.get(n.id)?.folded"
               :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]" :show-schema="meta.showSchema"
               @select="update({ sel: $event })" @focus="focus($event)" @select-column="(t: string, c: string) => update({ sel: `${t}.${c}` })"
               @toggle-fold="emit('toggleFold', $event)" @expand-hub="onExpandHub"
