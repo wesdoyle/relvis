@@ -1,5 +1,6 @@
 import { buildDocumentFromCatalog, extractLive } from '@flowerd/core';
 import { getCachedDocument, sanitizeDbError } from '../utils/schemaCache';
+import { connectionTarget } from '../utils/connectionTarget';
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event);
@@ -10,6 +11,6 @@ export default defineEventHandler(async (event) => {
   try {
     return await getCachedDocument(async () => buildDocumentFromCatalog(await extractLive(url)), ttlSeconds * 1000);
   } catch (e) {
-    throw createError({ statusCode: 500, message: sanitizeDbError(e), data: { hint: 'Check the connection string, network access, and that the role can read pg_catalog.' } });
+    throw createError({ statusCode: 500, message: sanitizeDbError(e), data: { hint: 'Check the connection string, network access, and that the role can read pg_catalog.', ...connectionTarget(url) } });
   }
 });

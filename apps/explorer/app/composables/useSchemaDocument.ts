@@ -1,6 +1,7 @@
 import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
 
-export interface LoadError { kind: 'network' | 'invalid' | 'server'; message: string; details?: string[]; hint?: string }
+/** `host`/`database`: the live-mode connection target, when the server could read it (never credentials). */
+export interface LoadError { kind: 'network' | 'invalid' | 'server'; message: string; details?: string[]; hint?: string; host?: string; database?: string }
 
 const isZodError = (e: unknown): e is { issues: { path: (string | number)[]; message: string }[] } =>
   !!e && typeof e === 'object' && (e as { name?: string }).name === 'ZodError' && Array.isArray((e as { issues?: unknown }).issues);
@@ -13,10 +14,12 @@ export async function loadDocument(fetchImpl: typeof fetch, mode: 'static' | 'li
   if (!res.ok) {
     let raw: unknown = {};
     try { raw = await res.json(); } catch { /* non-JSON error body */ }
-    const body = (raw && typeof raw === 'object' ? raw : {}) as { message?: unknown; hint?: unknown; data?: { hint?: unknown } | null };
+    const body = (raw && typeof raw === 'object' ? raw : {}) as { message?: unknown; hint?: unknown; data?: { hint?: unknown; host?: unknown; database?: unknown } | null };
     const hint = body.hint ?? body.data?.hint;
     const err: LoadError = { kind: 'server', message: body.message != null ? String(body.message) : `${url} returned ${res.status}` };
     if (hint != null) err.hint = String(hint);
+    if (body.data?.host != null) err.host = String(body.data.host);
+    if (body.data?.database != null) err.database = String(body.data.database);
     else if (mode === 'static' && res.status === 404) err.hint = 'schema.json was not found next to index.html. Generate it with `flowerd extract` and rebuild.';
     throw err;
   }
