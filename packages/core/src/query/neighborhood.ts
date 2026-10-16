@@ -1,7 +1,7 @@
 import type { Relationship, SchemaDocument } from '../model/types.ts';
 import { compareStrings } from '../util/compare.ts';
 
-export interface NeighborhoodOptions { depth: 1 | 2 | 3; cap: number; hidden: Set<string>; includeAudit: boolean; collapseJunctions: boolean }
+export interface NeighborhoodOptions { depth: 1 | 2 | 3; cap: number; hidden: Set<string>; includeAudit: boolean; collapseJunctions: boolean; includeViews?: boolean }
 export interface Neighborhood { tables: string[]; relationships: Relationship[]; truncated: Record<string, number>; junctionEdges: Array<{ junction: string; left: string; right: string }> }
 
 /**
@@ -22,6 +22,7 @@ export function neighborhood(doc: SchemaDocument, focus: string, o: Neighborhood
     link(r.from, r.to);
   }
   for (const j of collapsed) if (!hidden.has(j.table) && !hidden.has(j.left) && !hidden.has(j.right)) { link(j.left, j.right); junctionEdges.push({ junction: j.table, left: j.left, right: j.right }); }
+  if (o.includeViews) for (const v of doc.catalog.viewDependencies) if (!hidden.has(v.view) && !hidden.has(v.references)) link(v.view, v.references);
   const imp = doc.analysis.importance;
   const visited = new Set([focus]); let frontier = [focus]; const truncated: Record<string, number> = {};
   for (let d = 0; d < o.depth; d++) {

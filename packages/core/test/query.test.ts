@@ -59,6 +59,21 @@ describe('neighborhood', () => {
   });
 });
 
+describe('neighborhood views', () => {
+  it('includeViews links views and the tables they reference', async () => {
+    const doc = await docP;
+    const sorted = (n: { tables: string[] }) => [...n.tables].sort();
+    expect(neighborhood(doc, 'app.tasks', { ...base, depth: 1, includeViews: true }).tables).toContain('app.open_tasks');
+    const v = sorted(neighborhood(doc, 'app.open_tasks', { ...base, depth: 1, includeViews: true }));
+    expect(v).toContain('app.tasks'); expect(v).toContain('app.projects');
+  });
+  it('ignores view dependencies by default', async () => {
+    const doc = await docP;
+    expect(neighborhood(doc, 'app.tasks', { ...base, depth: 1 }).tables).not.toContain('app.open_tasks');
+    expect(neighborhood(doc, 'app.open_tasks', { ...base, depth: 1 }).tables).toEqual(['app.open_tasks']);
+  });
+});
+
 describe('shortestPaths', () => {
   it('without audit edges users → projects has one two-hop route via tasks', async () => {
     const paths = shortestPaths(await docP, 'app.users', 'app.projects', { includeAudit: false, max: 5 });
