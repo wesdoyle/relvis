@@ -4,6 +4,13 @@ flowerd turns a PostgreSQL schema into an interactive ERD explorer. See docs/sup
 
 The repository holds the schema extraction and analysis core (`packages/core`), the `flowerd` command (`packages/cli`) and the explorer UI (`apps/explorer`).
 
+The explorer opens on a map of the schema: tables grouped into clusters by schema and by their foreign keys. Pick a table (click, the rail, or the ⌘K/Ctrl-K palette) to focus it with its neighbours, drawn in crow's-foot notation.
+
+| | Light | Dark |
+|---|---|---|
+| Map (Pagila) | ![Pagila map, light theme](docs/images/pagila-map-light.png) | ![Pagila map, dark theme](docs/images/pagila-map-dark.png) |
+| Focus on `film` | ![film focus view, light theme](docs/images/film-focus-light.png) | ![film focus view, dark theme](docs/images/film-focus-dark.png) |
+
 ## Install
 
 Requires Node 24 and pnpm 10.
@@ -15,14 +22,15 @@ pnpm install
 ## CLI
 
 ```
-flowerd extract --url postgres://...      -o schema.json
-flowerd extract --dump schema.sql         -o schema.json
-flowerd build   --schema schema.json      -o dist/
-flowerd serve   --url postgres://...      [--port 3000] [--prod]
+flowerd extract (--url postgres://... | --dump schema.sql) [-o schema.json]
+                [--include-schema s]... [--exclude-schema s]... [--audit-pattern regex]...
+                [--hub-threshold 8] [--name db]
+flowerd build   --schema schema.json [-o dist]
+flowerd serve   [--url postgres://...] [--port 3000] [--prod]
 flowerd analyze --schema schema.json
 ```
 
-From a checkout, run `flowerd` as `node packages/cli/bin/flowerd.mjs` from the repository root.
+From a checkout, run `flowerd` as `node packages/cli/bin/flowerd.mjs` from the repository root. `flowerd <command> --help` lists each command's options. Exit codes: 0 on success; 2 for invalid input (arguments, schema document, refused output directory) and extraction errors; 1 when the explorer build fails; 130 when interrupted with Ctrl-C.
 
 ## Extract
 
