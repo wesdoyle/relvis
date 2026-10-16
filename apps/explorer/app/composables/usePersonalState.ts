@@ -1,5 +1,6 @@
-import { ref, watch, type Ref } from 'vue';
+import { onScopeDispose, getCurrentScope, ref, watch, type Ref } from 'vue';
 import { safeStorage } from '../utils/storage';
+import { NOTE_MAX } from '../utils/notes';
 
 export interface PersonalState {
   hidden: string[]; pinned: string[]; notes: Record<string, string>; clusterNames: Record<string, string>; unfolded: string[]; lastUrl: string | null;
@@ -44,29 +45,50 @@ export function usePersonalState(fingerprint: Ref<string | null>) {
     apply(s); lastUrl.value = s.lastUrl; showHidden.value = s.showHidden ?? false; railCollapsed.value = new Set(s.railCollapsed);
     leftOpen.value = s.leftOpen ?? true; rightOpen.value = s.rightOpen ?? true; fresh.value = !found;
   }
+  const saveFailed = ref(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
-  function save() {
-    if (!key()) return;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null; const k = key(); if (!k) return;
-      const s: PersonalState = {
-        hidden: [...hidden.value], pinned: [...pinned.value], notes: notes.value, clusterNames: clusterNames.value, unfolded: [...unfolded.value], lastUrl: lastUrl.value,
-        showHidden: showHidden.value, railCollapsed: [...railCollapsed.value], leftOpen: leftOpen.value, rightOpen: rightOpen.value, updatedAt: Date.now(),
-      };
-      if (storage.set(k, JSON.stringify(s))) fresh.value = false;
-    }, 200);
+  let pendingKey: string | null = null;
+  function write(k: string) {
+    const s: PersonalState = {
+      hidden: [...hidden.value], pinned: [...pinned.value], notes: notes.value, clusterNames: clusterNames.value, unfolded: [...unfolded.value], lastUrl: lastUrl.value,
+      showHidden: showHidden.value, railCollapsed: [...railCollapsed.value], leftOpen: leftOpen.value, rightOpen: rightOpen.value, updatedAt: Date.now(),
+    };
+    if (storage.set(k, JSON.stringify(s))) { fresh.value = false; saveFailed.value = false; } else if (storage.available) saveFailed.value = true;
   }
-  watch(fingerprint, () => { if (timer) { clearTimeout(timer); timer = null; } load(); }, { immediate: true });
+  /** Performs a pending write now (page hide, fingerprint change). */
+  function flush() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    const k = pendingKey; pendingKey = null;
+    if (k) write(k);
+  }
+  // The key is taken when the edit is made, so a write queued under one fingerprint never lands under another.
+  function save() {
+    const k = key(); if (!k) return;
+    if (pendingKey && pendingKey !== k) flush();
+    pendingKey = k;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(flush, 200);
+  }
+  watch(fingerprint, (_n, old) => {
+    // Flush the old schema's edits to the old key before the new state loads (its state is still in memory here).
+    if (old && pendingKey) flush();
+    load();
+  }, { immediate: true, flush: 'sync' });
+  if (typeof window !== 'undefined') {
+    const onHide = () => flush();
+    const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', onHide); document.addEventListener('visibilitychange', onVis);
+    if (getCurrentScope()) onScopeDispose(() => { window.removeEventListener('pagehide', onHide); document.removeEventListener('visibilitychange', onVis); });
+  }
   const toggle = (set: Ref<Set<string>>, id: string) => { const n = new Set(set.value); if (n.has(id)) n.delete(id); else n.add(id); set.value = n; save(); };
   return {
-    hidden, pinned, unfolded, notes, clusterNames, lastUrl, showHidden, railCollapsed, leftOpen, rightOpen, fresh, available: storage.available,
+    hidden, pinned, unfolded, notes, clusterNames, lastUrl, showHidden, railCollapsed, leftOpen, rightOpen, fresh, saveFailed, flush, available: storage.available,
     toggleHidden: (id: string) => toggle(hidden, id), togglePinned: (id: string) => toggle(pinned, id), toggleFold: (id: string) => toggle(unfolded, id),
     toggleRailCluster: (id: string) => toggle(railCollapsed, id),
     clearHidden() { hidden.value = new Set(); save(); },
     setShowHidden(v: boolean) { showHidden.value = v; save(); },
     setPanel(side: 'left' | 'right', open: boolean) { (side === 'left' ? leftOpen : rightOpen).value = open; save(); },
-    setNote(id: string, text: string) { const n = { ...notes.value }; if (text.trim()) n[id] = text; else delete n[id]; notes.value = n; save(); },
+    setNote(id: string, text: string) { const n = { ...notes.value }; if (text.trim()) n[id] = text.slice(0, NOTE_MAX); else delete n[id]; notes.value = n; save(); },
     renameCluster(id: string, name: string) { const n = { ...clusterNames.value }; if (name.trim()) n[id] = name.trim(); else delete n[id]; clusterNames.value = n; save(); },
     setLastUrl(url: string) { if (lastUrl.value === url) return; lastUrl.value = url; save(); },
     /** Other fingerprints with stored state, most recently saved first. */

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { partitionRoots, type SchemaDocument, type Table } from '@flowerd/core/browser';
 import { clusterHue } from '~/utils/palette';
+import { clusterLabel } from '~/utils/clusterName';
 const props = defineProps<{ doc: SchemaDocument; selected: string | null; focused: string | null; collapsed: Set<string>; clusterNames?: Record<string, string> }>();
 const emit = defineEmits<{ select: [id: string]; focus: [id: string]; frameCluster: [id: string]; toggle: [id: string]; rename: [id: string, name: string] }>();
-const nameOf = (c: { id: string; name: string }) => props.clusterNames?.[c.id] ?? c.name;
+const nameOf = (c: { id: string; name: string }) => clusterLabel(c, props.clusterNames);
 // Double-click (or F2) on a cluster name edits it in place; an empty name restores the extracted one.
 const vFocus = { mounted: (el: HTMLInputElement) => { el.focus(); el.select(); } };
 const editing = ref<string | null>(null);

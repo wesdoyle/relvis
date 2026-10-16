@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { usePersonalState } from '../app/composables/usePersonalState';
 import { useTheme } from '../app/composables/useTheme';
@@ -44,6 +44,39 @@ describe('usePersonalState', () => {
       s.toggleHidden('t'); s.setNote('t', 'n'); await new Promise((r) => setTimeout(r, 250));
       expect(s.hidden.value.has('t')).toBe(true); expect(s.previousKeys()).toEqual([]);
     } finally { Object.defineProperty(window, 'localStorage', orig); }
+  });
+});
+describe('usePersonalState saving', () => {
+  it('sets saveFailed when a write throws (quota) and clears it on the next success', async () => {
+    localStorage.clear();
+    const s = usePersonalState(ref('q'));
+    const spy = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    s.toggleHidden('a'); await new Promise((r) => setTimeout(r, 250));
+    expect(s.saveFailed.value).toBe(true); expect(s.hidden.value.has('a')).toBe(true);
+    spy.mockRestore();
+    s.toggleHidden('b'); await new Promise((r) => setTimeout(r, 250));
+    expect(s.saveFailed.value).toBe(false); expect(JSON.parse(localStorage.getItem('flowerd:q')!).hidden).toEqual(['a', 'b']);
+  });
+  it('caps notes at 10,000 characters', () => {
+    const s = usePersonalState(ref('n')); s.setNote('t', 'x'.repeat(10_050)); expect(s.notes.value['t']!.length).toBe(10_000);
+  });
+  it('flush() writes a pending change immediately; pagehide and hidden visibility flush', async () => {
+    localStorage.clear();
+    const s = usePersonalState(ref('f1')); s.toggleHidden('a');
+    expect(localStorage.getItem('flowerd:f1')).toBeNull();
+    s.flush(); expect(JSON.parse(localStorage.getItem('flowerd:f1')!).hidden).toEqual(['a']);
+    s.toggleHidden('b'); window.dispatchEvent(new Event('pagehide')); expect(JSON.parse(localStorage.getItem('flowerd:f1')!).hidden).toEqual(['a', 'b']);
+    s.toggleHidden('c'); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange')); expect(JSON.parse(localStorage.getItem('flowerd:f1')!).hidden).toEqual(['a', 'b', 'c']);
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+  });
+  it('a pending edit is written to the old key when the fingerprint changes, and the new schema starts clean', async () => {
+    localStorage.clear();
+    const fp = ref<string | null>('old'); const s = usePersonalState(fp);
+    s.toggleHidden('a'); fp.value = 'new'; await nextTick();
+    expect(JSON.parse(localStorage.getItem('flowerd:old')!).hidden).toEqual(['a']);
+    expect(s.hidden.value.size).toBe(0); await new Promise((r) => setTimeout(r, 250));
+    expect(localStorage.getItem('flowerd:new')).toBeNull();
   });
 });
 describe('useTheme', () => {

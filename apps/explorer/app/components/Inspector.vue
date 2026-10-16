@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SchemaDocument } from '@flowerd/core/browser';
 import { resolveSelection } from '~/utils/selection';
-const props = defineProps<{ doc: SchemaDocument; sel: string | null; notes: Record<string, string>; hiddenTables: Set<string>; pinned: Set<string> }>();
+const props = defineProps<{ doc: SchemaDocument; sel: string | null; notes: Record<string, string>; hiddenTables: Set<string>; pinned: Set<string>; clusterNames?: Record<string, string> }>();
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [id: string, text: string]; toggleHidden: [id: string]; togglePinned: [id: string]; startPath: [id: string] }>();
 const s = computed(() => resolveSelection(props.doc, props.sel));
 const root = ref<HTMLElement | null>(null);
@@ -17,13 +17,13 @@ watch(() => props.sel, async () => {
 <template>
   <div ref="root" class="inspector">
     <p v-if="!s" class="empty">Select a table, column or relationship.</p>
-    <InspectorTable v-else-if="s.kind === 'table'" :key="s.table.id" :doc="doc" :table="s.table" :note="notes[s.table.id] ?? ''" :hidden="hiddenTables.has(s.table.id)" :pinned="pinned.has(s.table.id)"
+    <InspectorTable v-else-if="s.kind === 'table'" :key="s.table.id" :doc="doc" :table="s.table" :cluster-names="clusterNames" :note="notes[s.table.id] ?? ''" :hidden="hiddenTables.has(s.table.id)" :pinned="pinned.has(s.table.id)"
       @focus="$emit('focus', $event)" @select="$emit('select', $event)" @note="$emit('note', s.table.id, $event)"
       @toggle-hidden="$emit('toggleHidden', s.table.id)" @toggle-pinned="$emit('togglePinned', s.table.id)" @start-path="$emit('startPath', s.table.id)" />
     <InspectorColumn v-else-if="s.kind === 'column'" :key="`${s.table.id}.${s.column.name}`" :doc="doc" :table="s.table" :column="s.column" :note="notes[`${s.table.id}.${s.column.name}`] ?? ''"
       @focus="$emit('focus', $event)" @select="$emit('select', $event)" @note="$emit('note', `${s.table.id}.${s.column.name}`, $event)" />
     <InspectorRelationship v-else-if="s.kind === 'relationship'" :doc="doc" :rel="s.rel" @focus="$emit('focus', $event)" @select="$emit('select', $event)" />
-    <InspectorCluster v-else-if="s.kind === 'cluster'" :doc="doc" :cluster="s.cluster" @focus="$emit('focus', $event)" @select="$emit('select', $event)" />
+    <InspectorCluster v-else-if="s.kind === 'cluster'" :doc="doc" :cluster="s.cluster" :cluster-names="clusterNames" @focus="$emit('focus', $event)" @select="$emit('select', $event)" />
     <section v-else>
       <h2 class="mono" tabindex="-1">{{ s.type.id }} <span class="badge">{{ s.type.kind }}</span></h2>
       <p v-if="s.type.comment" class="comment">{{ s.type.comment }}</p>

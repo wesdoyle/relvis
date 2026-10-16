@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NOTE_MAX, NOTE_HINT_AT } from '~/utils/notes';
 import type { Column, SchemaDocument, Table } from '@flowerd/core/browser';
 const props = defineProps<{ doc: SchemaDocument; table: Table; column: Column; note: string }>();
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [text: string] }>();
@@ -26,6 +27,7 @@ const type = computed(() => props.doc.catalog.types.find((t) => t.id === props.c
     <template v-if="cons.length"><h3>Constraints</h3><ul><li v-for="k in cons" :key="k.id" class="mono">{{ k.kind }} {{ k.name }}</li></ul></template>
     <template v-if="idx.length"><h3>Indexes</h3><ul><li v-for="i in idx" :key="i.id" class="mono">{{ i.name }}{{ i.unique ? ' unique' : '' }}</li></ul></template>
     <h3>Your note</h3>
-    <textarea :value="note" aria-label="Your note" placeholder="Private note, stored in this browser only" @input="$emit('note', ($event.target as HTMLTextAreaElement).value)" />
+    <textarea :value="note" aria-label="Your note" :maxlength="NOTE_MAX" placeholder="Private note, stored in this browser only" @input="$emit('note', ($event.target as HTMLTextAreaElement).value)" />
+    <p v-if="note.length >= NOTE_MAX - NOTE_HINT_AT" class="muted" data-note-hint>{{ NOTE_MAX - note.length }} characters left</p>
   </section>
 </template>

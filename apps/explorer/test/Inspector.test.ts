@@ -120,4 +120,9 @@ describe('Inspector', () => {
     expect(document.activeElement).toBe(outside);
     w.unmount(); outside.remove();
   });
+  it('shows a renamed cluster in the cluster heading and in a table\'s cluster link', () => {
+    const id = doc.analysis.clusters[0]!.id;
+    expect(mount(Inspector, { props: { ...base, sel: id, clusterNames: { [id]: 'Core app' } } }).find('h2').text()).toContain('Core app');
+    expect(mount(Inspector, { props: { ...base, sel: 'app.users', clusterNames: { [id]: 'Core app' } } }).find('.meta button').text()).toBe('Core app');
+  });
 });

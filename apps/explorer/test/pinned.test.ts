@@ -23,4 +23,28 @@ describe('withPinned', () => {
     const out = withPinned(doc, nb, pins, { ...opts, hidden: new Set(outside) }, 'app.teams');
     expect(out.tables).toEqual(nb.tables);
   });
+  const cases: Array<[string, Partial<typeof opts>, string]> = [
+    ['a capped neighbourhood', { cap: 2 }, 'app.teams'],
+    ['junction collapse on, audit off', { collapseJunctions: true, includeAudit: false }, 'app.users'],
+    ['junction collapse on, capped', { collapseJunctions: true, cap: 3 }, 'app.teams'],
+  ];
+  for (const [name, extra, focus] of cases) {
+    it(`only adds pinned tables and their relationships with ${name}`, () => {
+      const o = { ...opts, depth: 2 as const, ...extra };
+      const base = neighborhood(doc, focus, o);
+      const all = new Set(doc.catalog.tables.map((t) => t.id));
+      const out = withPinned(doc, base, all, o, focus);
+      expect(out.tables.slice(0, base.tables.length)).toEqual(base.tables);
+      const added = new Set(out.tables.slice(base.tables.length));
+      expect(out.relationships.slice(0, base.relationships.length)).toEqual(base.relationships);
+      const newRels = out.relationships.slice(base.relationships.length);
+      for (const r of newRels) {
+        expect(added.has(r.from) || added.has(r.to)).toBe(true);
+        if (!o.includeAudit) expect(r.audit).toBe(false);
+      }
+      if (o.collapseJunctions) for (const j of doc.analysis.junctions) if (j.table !== focus) expect(added.has(j.table)).toBe(false);
+      // every added table is connected to the drawn set, and every relationship ends on a drawn table
+      for (const r of out.relationships) { expect(out.tables).toContain(r.from); expect(out.tables).toContain(r.to); }
+    });
+  }
 });

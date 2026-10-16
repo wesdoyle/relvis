@@ -174,6 +174,7 @@ const dismissNotice = (id: string) => {
   dismissed.value = new Set(dismissed.value).add(id);
   if (id === 'import') importFrom.value = null; else if (id === 'resume') resumeUrl.value = null;
 };
+watch(() => personal.saveFailed.value, (failed) => { if (!failed && dismissed.value.has('save-failed')) { const n = new Set(dismissed.value); n.delete('save-failed'); dismissed.value = n; } });
 const importFrom = ref<string | null>(null);
 const resumeUrl = ref<string | null>(null);
 const startupDone = ref(false);
@@ -189,8 +190,9 @@ watch(fingerprint, (fp) => {
 watch([() => route.fullPath, startupDone, importFrom, resumeUrl], ([url, done, imp, res]) => { if (done && !imp && !res) personal.setLastUrl(url); }, { immediate: true });
 const noticeItems = computed<NoticeItem[]>(() => {
   const out: NoticeItem[] = urlNotices.value.map((text) => ({ id: `url:${text}`, text }));
+  if (personal.saveFailed.value) out.push({ id: 'save-failed', text: "Couldn't save changes — browser storage is full." });
   if (!personal.available) out.push({ id: 'storage', text: "Personal notes and hidden tables can't be saved in this browser." });
-  if (importFrom.value) { const fp = importFrom.value; out.push({ id: 'import', text: 'Import notes and hidden tables from a previous version of this schema?', action: { label: 'Import', run: () => { personal.importFrom(fp); importFrom.value = null; } } }); }
+  if (importFrom.value) { const fp = importFrom.value; out.push({ id: 'import', text: 'Import notes and hidden tables from the most recent previous version of this schema?', action: { label: 'Import', run: () => { personal.importFrom(fp); importFrom.value = null; } } }); }
   if (resumeUrl.value) { const u = resumeUrl.value; out.push({ id: 'resume', text: 'Resume where you left off?', action: { label: 'Resume', run: () => { resumeUrl.value = null; void router.replace(u); } } }); }
   return out.filter((n) => !dismissed.value.has(n.id));
 });
@@ -249,7 +251,7 @@ function removeChip(key: string) {
           </p>
           <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables"
                      @choose="(i) => update({ pi: i })" @show="showPath" @clear="update({ path: null, pi: 0 })" @focus="focus" @enable-audit="update({ audit: true })" />
-          <Inspector :doc="doc" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
+          <Inspector :doc="doc" :cluster-names="clusterNames" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
                      @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"
                      @toggle-pinned="togglePinned" @start-path="(id) => (pendingPathStart = id)" />
         </div>

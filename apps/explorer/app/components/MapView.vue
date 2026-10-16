@@ -24,12 +24,13 @@ declare global { interface Window { __flowerdMapLayoutMs?: number } }
 import type { SchemaDocument } from '@flowerd/core/browser';
 import { buildMapGraph, applyMapLayout, layoutMap, fitLabel, hubClusters, type MapScene, type MapCluster, CLUSTER_HEADER, TILE_W, TILE_H } from '~/utils/mapLayout';
 import { clusterHue } from '~/utils/palette';
+import { clusterLabel } from '~/utils/clusterName';
 import { gridLayout } from '~/utils/layoutClient';
 import type { Rect } from '~/utils/viewport';
 import type { NavNode, NavScene, NavigableViewExpose } from '~/utils/spatialNav';
 
 const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string> }>();
-const nameOf = (c: MapCluster) => props.clusterNames?.[c.id] ?? c.name;
+const nameOf = (c: MapCluster) => clusterLabel(c, props.clusterNames);
 const { state, update, focus } = useViewState();
 const scene = shallowRef<MapScene | null>(null);
 const fallback = ref(false);
@@ -103,7 +104,7 @@ function headerFor(c: MapCluster): { schema: string; name: string } {
   return { schema, name: fitLabel(label, Math.max(6, room - schema.length)) };
 }
 /** Cluster header labels, computed once per scene rather than twice per cluster per render. */
-const headers = computed(() => (props.clusterNames, hiddenSet.value, new Map((scene.value?.clusters ?? []).map((c) => [c.id, headerFor(c)]))));
+const headers = computed(() => new Map((scene.value?.clusters ?? []).map((c) => [c.id, headerFor(c)])));
 const empty = computed(() => !!scene.value && !scene.value.clusters.some((c) => c.tiles.length));
 const notices = computed(() => [
   ...(fallback.value ? [{ id: 'fallback', text: 'Layout worker unavailable: clusters are shown on a grid.' }] : []),

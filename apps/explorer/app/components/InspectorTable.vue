@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { clusterLabel } from '~/utils/clusterName';
+import { NOTE_MAX, NOTE_HINT_AT } from '~/utils/notes';
 import type { SchemaDocument, Table } from '@flowerd/core/browser';
 import { tableDdl } from '~/utils/ddl';
-const props = defineProps<{ doc: SchemaDocument; table: Table; note: string; hidden: boolean; pinned: boolean }>();
+const props = defineProps<{ doc: SchemaDocument; table: Table; note: string; hidden: boolean; pinned: boolean; clusterNames?: Record<string, string> }>();
+const clusterText = computed(() => { const id = props.doc.analysis.tableCluster[props.table.id]; const c = props.doc.analysis.clusters.find((x) => x.id === id); return id ? (c ? clusterLabel(c, props.clusterNames) : id) : ''; });
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [text: string]; toggleHidden: []; togglePinned: []; startPath: [] }>();
 const MAX_CHILDREN = 5;
 const cols = computed(() => props.doc.catalog.columns.filter((c) => c.table === props.table.id).sort((a, b) => a.ordinal - b.ordinal));
@@ -31,7 +34,7 @@ const size = (b: number | null) => b === null ? null : b < 1e6 ? `${Math.round(b
     <p v-if="table.comment" class="comment">{{ table.comment }}</p>
     <p v-if="metaParts.length || cluster" class="meta">
       <template v-for="(m, i) in metaParts" :key="m"><template v-if="i">{{ ' · ' }}</template>{{ m }}</template>
-      <template v-if="cluster"><template v-if="metaParts.length">{{ ' · ' }}</template>cluster <button type="button" class="link" @click="$emit('select', cluster)">{{ cluster }}</button></template>
+      <template v-if="cluster"><template v-if="metaParts.length">{{ ' · ' }}</template>cluster <button type="button" class="link" @click="$emit('select', cluster)">{{ clusterText }}</button></template>
     </p>
     <div class="actions">
       <button type="button" @click="$emit('focus', table.id)">Focus</button>
@@ -71,7 +74,8 @@ const size = (b: number | null) => b === null ? null : b < 1e6 ? `${Math.round(b
       </ul>
     </template>
     <h3>Your note</h3>
-    <textarea :value="note" aria-label="Your note" placeholder="Private note, stored in this browser only" @input="$emit('note', ($event.target as HTMLTextAreaElement).value)" />
+    <textarea :value="note" aria-label="Your note" :maxlength="NOTE_MAX" placeholder="Private note, stored in this browser only" @input="$emit('note', ($event.target as HTMLTextAreaElement).value)" />
+    <p v-if="note.length >= NOTE_MAX - NOTE_HINT_AT" class="muted" data-note-hint>{{ NOTE_MAX - note.length }} characters left</p>
     <h3>DDL</h3>
     <pre class="mono" tabindex="0" aria-label="DDL excerpt">{{ ddl }}</pre>
   </section>

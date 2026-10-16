@@ -46,6 +46,8 @@ export function withPinned(doc: SchemaDocument, nb: Neighborhood, pinned: Set<st
     }
   }
   if (!added.length) return nb;
-  const extra = candidates.filter((r) => present.has(r.from) && present.has(r.to));
+  // Only relationships that touch a pinned table that joined: nothing is added between tables that were already shown.
+  const joined = new Set(added);
+  const extra = candidates.filter((r) => present.has(r.from) && present.has(r.to) && (joined.has(r.from) || joined.has(r.to)));
   return { ...nb, tables: [...nb.tables, ...added], relationships: [...nb.relationships, ...extra] };
 }
