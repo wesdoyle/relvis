@@ -69,6 +69,15 @@ describe('useFocusScene', () => {
     f.st.value = { ...f.st.value, t: 'app.teams', d: 1 }; await flush();
     expect(c.calls[2]!.graph.layoutOptions?.['elk.layered.crossingMinimization.strategy']).toBeUndefined();
   });
+  it('passes previous positions when a hub in the scene is expanded (becomes the focus)', async () => {
+    const c = fakeClient(); const f = setup({ t: 'app.teams' }, c);
+    f.docRef.value = { ...doc, analysis: { ...doc.analysis, hubs: [{ ...({} as SchemaDocument['analysis']['hubs'][number]), table: 'app.users' }] } };
+    await flush();
+    const before = c.calls.length;
+    expect(f.scene.value?.nodes.map((n) => n.id)).toContain('app.users');
+    f.st.value = { ...f.st.value, t: 'app.users', d: 1 }; await flush();
+    expect(c.calls[before]!.graph.layoutOptions?.['elk.layered.crossingMinimization.strategy']).toBe('INTERACTIVE');
+  });
   it('a different document (fingerprint) does not reuse a cached layout', async () => {
     const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
     await flush();

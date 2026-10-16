@@ -54,7 +54,11 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
     const hit = cache.get(k);
     if (hit) { scene.value = hit.scene; meta.value = hit.meta; fallback.value = hit.fallback; layoutMs.value = hit.ms; busy.value = false; lastFocus = s.t; return; }
     const folded = new Set(n.tables.filter((t) => !personal.unfolded.value.has(t)));
-    const previous = lastFocus === s.t && scene.value ? new Map(scene.value.nodes.map((x) => [x.id, { x: x.x, y: x.y }])) : undefined;
+    // Seed ELK with the previous positions (spec 8.2) when the same focus is re-laid out (depth, filters) and when a hub
+    // in the previous scene is expanded (it becomes the focus), so tables already on screen keep their relative order.
+    const prev = scene.value;
+    const hubExpanded = !!prev && !!s.t && d.analysis.hubs.some((h) => h.table === s.t) && prev.nodes.some((x) => x.id === s.t);
+    const previous = prev && (lastFocus === s.t || hubExpanded) ? new Map(prev.nodes.map((x) => [x.id, { x: x.x, y: x.y }])) : undefined;
     // Any failure (graph building, a rejected layout, applying the result) falls back to the grid scene with the
     // fallback notice, as the map does; busy is always cleared.
     let built: ReturnType<typeof buildFocusGraph>; let failed = false;
