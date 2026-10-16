@@ -4,7 +4,7 @@ import { HEADER_H, ROW_H } from '~/utils/geometry';
 import type { Lod } from '~/utils/viewport';
 import { KIND_PATHS } from '~/utils/notation';
 const props = defineProps<{ table: Table; columns: Column[]; foldedCount: number; width: number; height: number; hue: string; lod: Lod; selected: boolean; dimmed: boolean;
-  pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; x?: number; y?: number; highlightedColumns?: Set<string> }>();
+  pkColumns: Set<string>; fkColumns: Set<string>; indexedColumns: Set<string>; auditColumns: Set<string>; hubBadge?: number; truncated?: number; showSchema?: boolean; x?: number; y?: number; highlightedColumns?: Set<string> }>();
 const emit = defineEmits<{ select: [id: string]; focus: [id: string]; 'select-column': [id: string, column: string]; 'toggle-fold': [id: string]; 'expand-hub': [id: string] }>();
 const kindPath = computed(() => KIND_PATHS[props.table.kind] ?? '');
 const nameX = computed(() => (kindPath.value ? 26 : 10));
@@ -19,7 +19,7 @@ const typeX = computed(() => props.width - 10);
     <rect class="stripe" :width="width" :height="4" rx="2" :style="{ fill: hue }" />
     <template v-if="lod !== 'blocks'">
       <g v-if="kindPath" class="kind" :data-kind="table.kind" :transform="`translate(10 ${HEADER_H / 2 - 5})`"><title>{{ table.kind.replace('_', ' ') }}</title><path :d="kindPath" /></g>
-      <text class="name" :x="nameX" :y="HEADER_H / 2 + 5">{{ table.name }}</text>
+      <text class="name" :x="nameX" :y="HEADER_H / 2 + 5"><tspan v-if="showSchema" class="schema">{{ table.schema }}.</tspan>{{ table.name }}</text>
       <text v-if="table.rowEstimate !== null && lod === 'full'" class="rows" :x="typeX" :y="HEADER_H / 2 + 5" text-anchor="end">{{ table.rowEstimate.toLocaleString() }}</text>
     </template>
     <template v-if="lod === 'full'">
@@ -50,7 +50,7 @@ const typeX = computed(() => props.width - 10);
 .body { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
 .table.selected .body { stroke: var(--accent); stroke-width: 2; }
 .table.dimmed { opacity: 0.35; }
-.name { font-weight: 600; font-size: 13px; fill: var(--text); }
+.name { font-weight: 600; font-size: 13px; fill: var(--text); } .name .schema { font-weight: 400; fill: var(--text-muted); }
 .kind { fill: none; stroke: var(--text-muted); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
 .rows { font-size: 10px; fill: var(--text-muted); font-family: var(--font-mono); }
 .sep { stroke: var(--border); }

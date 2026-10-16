@@ -62,4 +62,11 @@ describe('TableBox', () => {
     expect(t.attributes('text-anchor')).toBe('end');
     expect(mountSvg({ ...base, lod: 'full', truncated: 136 }).find('[data-truncated]').attributes('transform')).toBe('translate(218 114)');
   });
+  it('showSchema renders a muted "schema." tspan before the name; without it the name stands alone', () => {
+    const w = mountSvg({ ...base, lod: 'full', showSchema: true });
+    const name = w.find('text.name');
+    expect(name.find('tspan.schema').text()).toBe('app.'); expect(name.text()).toBe('app.users');
+    expect(mountSvg({ ...base, lod: 'full' }).find('text.name tspan').exists()).toBe(false);
+    expect(mountSvg({ ...base, lod: 'full' }).find('text.name').text()).toBe('users');
+  });
 });

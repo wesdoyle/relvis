@@ -20,6 +20,14 @@ describe('tableSize', () => {
     expect(tableSize(table, [col('a')], { folded: true }).width).toBe(190);
     expect(tableSize(table, [col('a_very_long_column_name_indeed_yes', 'timestamp with time zone')], { folded: true }).width).toBeLessThanOrEqual(360);
   });
+  it('showSchema widens the box by the "schema." prefix, deterministically', () => {
+    const long = { ...table, schema: 'analytics', name: 'campaign_attribution_daily' };
+    const plain = tableSize(long, [col('a')], { folded: true });
+    const prefixed = tableSize(long, [col('a')], { folded: true, showSchema: true });
+    expect(prefixed.width - plain.width).toBe(Math.round('analytics.'.length * 7.4));
+    expect(tableSize(long, [col('a')], { folded: true, showSchema: true }).width).toBe(prefixed.width);
+    expect(tableSize(long, [col('a')], { folded: true, showSchema: false }).width).toBe(plain.width);
+  });
   it('rowCenterY', () => { expect(rowCenterY(0)).toBe(HEADER_H + ROW_H / 2); });
 });
 describe('clusterHue', () => {

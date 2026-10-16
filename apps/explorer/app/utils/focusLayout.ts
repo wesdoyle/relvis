@@ -6,7 +6,8 @@ export const BOUNDS_MARGIN = 24;
 
 export interface EdgeMeta { kind: 'fk' | 'junction' | 'view' | 'partition' | 'inherit'; from: string; to: string; fromColumn?: string; toColumn?: string; rel?: Relationship; selfLoop: boolean; junction?: string }
 export interface TableMeta { width: number; height: number; shownColumns: Column[]; foldedCount: number; rowIndex: Map<string, number> }
-export interface FocusMeta { tables: Map<string, TableMeta>; edges: Map<string, EdgeMeta> }
+/** `showSchema`: the neighbourhood spans more than one schema, so table boxes show a "schema." prefix (spec 10). */
+export interface FocusMeta { showSchema: boolean; tables: Map<string, TableMeta>; edges: Map<string, EdgeMeta> }
 export interface FocusScene { nodes: Array<{ id: string; x: number; y: number; width: number; height: number }>; edges: Array<{ id: string; points: Array<{ x: number; y: number }>; meta: EdgeMeta }>; bounds: { x: number; y: number; width: number; height: number } }
 
 const BASE_OPTIONS: Record<string, string> = {
@@ -24,12 +25,13 @@ export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { f
   const columnsByTable = new Map<string, Column[]>();
   for (const c of doc.catalog.columns) columnsByTable.set(c.table, [...(columnsByTable.get(c.table) ?? []), c]);
   const present = new Set(nb.tables.filter((id) => tables.has(id)));
-  const meta: FocusMeta = { tables: new Map(), edges: new Map() };
+  const showSchema = new Set([...present].map((id) => tables.get(id)!.schema)).size > 1;
+  const meta: FocusMeta = { showSchema, tables: new Map(), edges: new Map() };
   const ports = new Map<string, ElkPort[]>();
   const children: ElkNode[] = [];
   for (const id of present) {
     const t = tables.get(id)!; const cols = columnsByTable.get(id) ?? [];
-    const size = tableSize(t, cols, { folded: opts.folded.has(id) });
+    const size = tableSize(t, cols, { folded: opts.folded.has(id), showSchema });
     const rowIndex = new Map(size.shownColumns.map((c, i) => [c.name, i]));
     meta.tables.set(id, { ...size, rowIndex });
     ports.set(id, []);

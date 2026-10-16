@@ -97,7 +97,7 @@ const alone = computed(() => !!scene.value && scene.value.nodes.length === 1 && 
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
               :selected="state.sel === n.id" :dimmed="anyHover && !highlight.tables.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
               :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
-              :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]"
+              :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]" :show-schema="meta.showSchema"
               @select="update({ sel: $event })" @focus="focus($event)" @select-column="(t: string, c: string) => update({ sel: `${t}.${c}` })"
               @toggle-fold="emit('toggleFold', $event)" @expand-hub="onExpandHub"
               @pointerenter="hover = { kind: 'table', id: n.id }" @pointerleave="hover = null" />

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseDocument, neighborhood } from '@flowerd/core/browser';
 import { buildFocusGraph, applyFocusLayout, anchorY, type FocusMeta } from '../app/utils/focusLayout';
-import { HEADER_H, STUB } from '../app/utils/geometry';
+import { HEADER_H, STUB, tableSize } from '../app/utils/geometry';
 import { gridLayout } from '../app/utils/layoutClient';
 
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
@@ -83,6 +83,24 @@ describe('buildFocusGraph', () => {
   });
 });
 
+describe('buildFocusGraph schema prefix', () => {
+  const synthetic = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
+  it('is off when every table in the neighbourhood shares a schema', () => {
+    const nb = neighborhood(doc, 'app.users', nbOpts);
+    expect(buildFocusGraph(doc, nb, { folded: new Set() }).meta.showSchema).toBe(false);
+  });
+  it('is on when the neighbourhood spans schemas, and node widths include the prefix', () => {
+    const nb = neighborhood(synthetic, 'analytics.campaign', nbOpts);
+    expect(new Set(nb.tables.map((t) => t.split('.')[0])).size).toBeGreaterThan(1);
+    const { graph, meta } = buildFocusGraph(synthetic, nb, { folded: new Set(nb.tables) });
+    expect(meta.showSchema).toBe(true);
+    const node = graph.children!.find((c) => c.id === 'analytics.campaign')!;
+    const t = synthetic.catalog.tables.find((x) => x.id === 'analytics.campaign')!;
+    const cols = synthetic.catalog.columns.filter((c) => c.table === t.id);
+    expect(node.width).toBe(tableSize(t, cols, { folded: true, showSchema: true }).width);
+  });
+});
+
 describe('applyFocusLayout', () => {
   it('maps a laid-out graph to a scene with bounds and self-loop points', () => {
     const nb = neighborhood(doc, 'app.projects', nbOpts);
@@ -110,7 +128,7 @@ describe('applyFocusLayout', () => {
     expect(Math.max(...loop.points.map((p) => p.x))).toBeGreaterThan(n.x + n.width + STUB);
   });
   it('bounds include edge bend points outside every node', () => {
-    const meta: FocusMeta = { tables: new Map(), edges: new Map([['e', { kind: 'fk', from: 'b', to: 'a', selfLoop: false }]]) };
+    const meta: FocusMeta = { showSchema: false, tables: new Map(), edges: new Map([['e', { kind: 'fk', from: 'b', to: 'a', selfLoop: false }]]) };
     const scene = applyFocusLayout({ id: 'root', children: [{ id: 'a', x: 0, y: 0, width: 100, height: 50 }, { id: 'b', x: 200, y: 0, width: 100, height: 50 }],
       edges: [{ id: 'e', sources: [], targets: [], sections: [{ id: 's', startPoint: { x: 100, y: 25 }, bendPoints: [{ x: 150, y: -80 }], endPoint: { x: 200, y: 25 } }] }] }, meta);
     expect(scene.bounds).toEqual({ x: -24, y: -104, width: 348, height: 178 });
