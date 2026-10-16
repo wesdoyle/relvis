@@ -29,6 +29,7 @@ import { gridLayout } from '~/utils/layoutClient';
 import type { Rect } from '~/utils/viewport';
 import { clusterNavId, type NavNode, type NavScene, type NavigableViewExpose } from '~/utils/spatialNav';
 import { intersects } from '~/utils/viewport';
+import { readMapScene, writeMapScene } from '~/utils/mapSceneCache';
 import { mapCounts, type StatusCounts } from '~/utils/statusCounts';
 
 const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string> }>();
@@ -48,6 +49,11 @@ const multiSchema = computed(() => new Set(props.doc.analysis.clusters.map((c) =
 watch(() => props.doc, async (d) => {
   let hit = cachedMap(d);
   const restore = hit?.transform && !state.value.c ? hit.transform : null;
+  // A reload in the same tab reuses the scene computed before it (sessionStorage), skipping both ELK passes.
+  if (!hit) {
+    const stored = readMapScene(d);
+    if (stored) { hit = { scene: stored, fallback: false }; storeMap(d, hit); window.__flowerdMapLayoutMs = 0; }
+  }
   if (!hit) {
     const fingerprint = d.catalog.database.fingerprint ?? '';
     const { graph, tiles } = buildMapGraph(d);
@@ -58,6 +64,7 @@ watch(() => props.doc, async (d) => {
     if (d !== props.doc) return; // superseded by a newer document
     hit = { scene: applyMapLayout(r.graph, tiles, d), fallback: r.fallback };
     storeMap(d, hit);
+    if (!r.fallback) writeMapScene(d, hit.scene); // a grid fallback is not worth keeping past this load
     window.__flowerdMapLayoutMs = r.ms;
   }
   entry = hit; scene.value = hit.scene; fallback.value = hit.fallback;

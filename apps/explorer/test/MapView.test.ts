@@ -30,12 +30,21 @@ beforeAll(() => {
   HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 1200, bottom: 800, width: 1200, height: 800, toJSON() {} }) as DOMRect;
 });
 let w: VueWrapper | null = null;
-beforeEach(() => { resetMapCache(); layoutCalls.length = 0; focused.length = 0; view.value = { ...DEFAULT_VIEW }; });
+beforeEach(() => { sessionStorage.clear(); resetMapCache(); layoutCalls.length = 0; focused.length = 0; view.value = { ...DEFAULT_VIEW }; });
 afterEach(() => { w?.unmount(); w = null; });
 const transform = () => w!.find('svg > g').attributes('transform');
 const mountMap = async (doc: SchemaDocument, extra: Record<string, unknown> = {}) => { w = mount(MapView, { props: { doc, ...extra }, attachTo: document.body }); await flush(); await new Promise((r) => setTimeout(r, 300)); await flush(); };
 
 describe('MapView', () => {
+  it('a reload reuses the scene kept in sessionStorage without laying out again', async () => {
+    await mountMap(synthetic);
+    expect(layoutCalls.length).toBeGreaterThan(0);
+    const tiles = w!.findAll('[data-cluster]').length;
+    w!.unmount(); w = null; resetMapCache(); layoutCalls.length = 0; // a reload: module cache gone, session storage kept
+    await mountMap(synthetic);
+    expect(layoutCalls).toHaveLength(0);
+    expect(w!.findAll('[data-cluster]').length).toBe(tiles);
+  });
   it('clicking a cluster header frames that cluster', async () => {
     await mountMap(synthetic);
     const whole = transform();

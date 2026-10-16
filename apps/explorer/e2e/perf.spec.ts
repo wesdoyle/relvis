@@ -16,8 +16,8 @@ function record(name: string, value: unknown) {
  * after the first [data-cluster] element is inserted, i.e. a requestAnimationFrame inside a requestAnimationFrame, so the
  * frame that contains it has been produced.
  */
-async function firstClusterPaint(page: Page): Promise<number> {
-  await page.addInitScript(() => {
+async function firstClusterPaint(page: Page, opts: { reload?: boolean } = {}): Promise<number> {
+  if (!opts.reload) await page.addInitScript(() => {
     const w = window as { __firstClusterPaint?: number };
     const mo = new MutationObserver(() => {
       if (!document.querySelector('[data-cluster]')) return;
@@ -26,7 +26,7 @@ async function firstClusterPaint(page: Page): Promise<number> {
     });
     mo.observe(document, { childList: true, subtree: true });
   });
-  await page.goto('/synthetic/');
+  if (opts.reload) await page.reload(); else await page.goto('/synthetic/');
   return page.waitForFunction(() => (window as { __firstClusterPaint?: number }).__firstClusterPaint).then((h) => h.jsonValue() as Promise<number>);
 }
 
@@ -39,6 +39,20 @@ test('map first paint under 1 s on 500 tables (median of 5 cold loads)', async (
   }
   record('map first paint ms (runs)', runs);
   record('map first paint ms (median)', median(runs));
+  expect(median(runs)).toBeLessThan(BUDGET.firstPaintMs);
+});
+
+test('map first paint on reload (warm: the map scene is kept in sessionStorage), median of 5', async ({ browser }) => {
+  const context = await browser.newContext(); const page = await context.newPage();
+  const cold = Math.round(await firstClusterPaint(page));
+  const runs: number[] = [];
+  for (let i = 0; i < 5; i++) runs.push(Math.round(await firstClusterPaint(page, { reload: true })));
+  const layoutMs = await page.evaluate(() => (window as { __flowerdMapLayoutMs?: number }).__flowerdMapLayoutMs);
+  await context.close();
+  record('map first paint ms, first load in the tab', cold);
+  record('map first paint ms, warm reloads (runs)', runs);
+  record('map first paint ms, warm reloads (median)', median(runs));
+  expect(layoutMs, 'a reload skips the ELK passes').toBe(0);
   expect(median(runs)).toBeLessThan(BUDGET.firstPaintMs);
 });
 
