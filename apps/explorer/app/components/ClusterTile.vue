@@ -14,8 +14,12 @@ const classes = computed(() => {
   return { selected: props.selected, hub: props.hub, junction: props.junction, dimmed: props.dimmed, view: isView.value,
     ...(c ? { [`band-${c.band}`]: true, ghost: c.ghost, 'no-stats': c.noStats, shaded: c.band > 0 } : {}) };
 });
-// Inline rather than a class rule so the hatch outranks the band and selection fills.
-const bodyStyle = computed(() => (props.cleanup?.noStats ? { fill: 'url(#no-stats-hatch)' } : undefined));
+// Inline rather than class rules: the hatch outranks the band and selection fills, and the ghost's dotted outline
+// outranks the dashed outline of views, so a ghosted view still reads as a ghost.
+const bodyStyle = computed(() => {
+  const c = props.cleanup; if (!c?.noStats && !c?.ghost) return undefined;
+  return { ...(c.noStats ? { fill: 'url(#no-stats-hatch)' } : {}), ...(c.ghost ? { strokeDasharray: '1 3' } : {}) };
+});
 // Right-hand items from the edge inwards: hub dot, ghost badge, partition count.
 const ghostX = computed(() => TILE_W - (props.hub ? 16 : 8) - 9);
 const partsRight = computed(() => TILE_W - (props.hub ? 16 : 8) - (props.cleanup?.ghost ? 13 : 0));
@@ -75,8 +79,8 @@ const tooltip = computed(() => {
 .tile.band-2 .body { fill: var(--cleanup-2); }
 .tile.band-3 .body { fill: var(--cleanup-3); }
 .tile.band-4 .body { fill: var(--cleanup-4); }
-/* A strong candidate reads as fading out: dashed, heavier outline and a see-through fill. */
-.tile.ghost .body { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 4 3; fill-opacity: 0.55; }
+/* A strong candidate reads as fading out: a dotted, heavier outline (dash pattern set inline) and a see-through fill. */
+.tile.ghost .body { stroke: var(--text-muted); stroke-width: 1.75; stroke-linecap: round; fill-opacity: 0.55; }
 .ghost-badge { fill: var(--text); fill-opacity: 0.8; }
 .tile:hover .body { stroke: var(--accent); }
 .tile:focus { outline: none; }

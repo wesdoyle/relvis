@@ -28,6 +28,16 @@ describe('ClusterTile cleanup styling', () => {
     expect(w.find('rect.body').attributes('style')).toContain('url(#no-stats-hatch)');
     expect(w.find('g.tile').attributes('aria-label')).toContain('no usage statistics');
   });
+  it('a ghosted view uses a dotted outline, unlike the dashed outline of a plain view', () => {
+    const view = { ...tile, kind: 'view' as const };
+    const plain = mountSvg({ ...base, tile: view, cleanup: { band: 0, ghost: false, noStats: false } });
+    expect(plain.find('g.tile').classes()).toContain('view');
+    expect(plain.find('rect.body').attributes('style') ?? '').not.toContain('stroke-dasharray');
+    const ghost = mountSvg({ ...base, tile: view, cleanup: { band: 4, ghost: true, noStats: false } });
+    expect(ghost.find('g.tile').classes()).toEqual(expect.arrayContaining(['view', 'ghost']));
+    expect(ghost.find('rect.body').attributes('style')).toMatch(/stroke-dasharray: 1(px)? 3(px)?/);
+    expect(ghost.find('[data-badge="ghost"]').exists()).toBe(true);
+  });
   it('without the cleanup prop none of the cleanup classes or badges exist', () => {
     const w = mountSvg(base);
     const cls = w.find('g.tile').classes();

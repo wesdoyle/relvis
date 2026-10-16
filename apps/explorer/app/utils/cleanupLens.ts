@@ -18,6 +18,15 @@ export function scoreBand(score: number): ScoreBand {
 }
 
 /**
+ * Band for a cluster's overview label, from the share of its drawn tables that have findings: 0 → neutral, any → 1,
+ * at least 15% → 2, 35% → 3, 60% → 4. Steps are wider at the top so a cluster mostly made of candidates stands out from
+ * one with a few scattered ones.
+ */
+export function clusterBand(share: number): ScoreBand {
+  return share <= 0 ? 0 : share < 0.15 ? 1 : share < 0.35 ? 2 : share < 0.6 ? 3 : 4;
+}
+
+/**
  * What the cleanup lens draws, from the document and the reader's dismissed finding ids. Scores are recomputed rather
  * than read from `analysis.cleanupScore` so a dismissed finding stops shading its table. Findings and statistics on a
  * partition are attributed to the partition root, since the map draws one tile per root.

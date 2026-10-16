@@ -34,7 +34,7 @@ import { intersects } from '~/utils/viewport';
 import { placeOverviewLabels, quantiseScale, estimateWidth, type LabelInput, type PlacedLabel, type Measure } from '~/utils/overviewLabels';
 import { readMapScene, writeMapScene } from '~/utils/mapSceneCache';
 import { mapCounts, type StatusCounts } from '~/utils/statusCounts';
-import { cleanupView, scoreBand, type ScoreBand } from '~/utils/cleanupLens';
+import { cleanupView, clusterBand, scoreBand, type ScoreBand } from '~/utils/cleanupLens';
 
 const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
 const nameOf = (c: MapCluster) => clusterLabel(c, props.clusterNames);
@@ -70,6 +70,7 @@ const findingCounts = computed<Map<string, number> | null>(() => {
   return new Map((scene.value?.clusters ?? []).map((c) => [c.id, c.tiles.filter((t) => !hiddenSet.value.has(t.id) && (cl.get(t.id)?.findings ?? 0) > 0).length]));
 });
 const findingsText = (n: number) => ` · ${n} with findings`;
+const hubText = (id: string) => ` · linked to ${degree.value.get(id)} clusters`;
 const multiSchema = computed(() => new Set(props.doc.analysis.clusters.map((c) => c.schema)).size > 1);
 
 watch(() => props.doc, async (d) => {
@@ -135,7 +136,9 @@ function headerFor(c: MapCluster): { schema: string; name: string } {
   const label = nameOf(c);
   const showSchema = multiSchema.value && label !== c.schema;
   const flagged = findingCounts.value?.get(c.id) ?? 0;
-  const room = Math.floor((c.width - 28) / 7.4) - String(drawnCount(c)).length - 3 - (flagged ? findingsText(flagged).length : 0);
+  // The name gives way to everything drawn after it: the table count, the findings count and the hub suffix.
+  const suffix = (flagged ? findingsText(flagged).length : 0) + (hubIds.value.has(c.id) ? hubText(c.id).length : 0);
+  const room = Math.floor((c.width - 28) / 7.4) - String(drawnCount(c)).length - 3 - suffix;
   const schema = showSchema ? `${c.schema} / ` : '';
   return { schema, name: fitLabel(label, Math.max(6, room - schema.length)) };
 }
@@ -166,6 +169,35 @@ function overviewLabel(c: MapCluster, k: number): PlacedLabel | undefined {
   const inputs = labelInputs.value; const kq = quantiseScale(k);
   if (!placedFor || placedFor.k !== kq || placedFor.inputs !== inputs) placedFor = { k: kq, inputs, labels: new Map(placeOverviewLabels(inputs, kq, measure).map((l) => [l.id, l])) };
   return placedFor.labels.get(c.id);
+}
+/**
+ * Under the cleanup lens, zoomed out (where tiles are too small to show their shading), each overview label sits on a
+ * chip tinted by the cluster's share of drawn tables with findings, with a pill giving that count. The chip and pill
+ * are drawn around the label as placed, so label placement is the same under both lenses.
+ */
+interface Chip { band: ScoreBand; x: number; y: number; width: number; height: number; rx: number; pill: { x: number; y: number; width: number; height: number; text: string; px: number } | null }
+const clusterSignal = computed<Map<string, { band: ScoreBand; count: number }> | null>(() => {
+  const fc = findingCounts.value; if (!fc) return null;
+  return new Map((scene.value?.clusters ?? []).map((c) => { const n = fc.get(c.id) ?? 0; const d = drawnCount(c); return [c.id, { band: clusterBand(d ? n / d : 0), count: n }]; }));
+});
+let chipsFor: { k: number; labels: Map<string, PlacedLabel>; signal: Map<string, { band: ScoreBand; count: number }>; chips: Map<string, Chip | null> } | null = null;
+function overviewChip(c: MapCluster, k: number): Chip | null {
+  const signal = clusterSignal.value; const l = overviewLabel(c, k); if (!signal || !l || !placedFor) return null;
+  if (!chipsFor || chipsFor.k !== k || chipsFor.labels !== placedFor.labels || chipsFor.signal !== signal) chipsFor = { k, labels: placedFor.labels, signal, chips: new Map() };
+  const hit = chipsFor.chips.get(c.id); if (hit !== undefined) return hit;
+  const sig = signal.get(c.id); let chip: Chip | null = null;
+  if (sig && sig.count > 0) {
+    // World units at a constant screen size, matching the label's font (l.px screen pixels, so l.px / k in the world).
+    const f = l.px / k; const cx = c.x + c.width / 2; const cy = c.y + c.height / 2;
+    const lineW = Math.max(measure(l.name, l.px), l.schema ? measure(l.schema, l.px * 0.85) : 0) / k;
+    // Glyph extents from the label's baselines: one line at cy + 0.35em, or the schema line at cy - 0.17em over the name at cy + 0.93em.
+    const top = l.schema ? cy - 0.81 * f : cy - 0.42 * f; const bottom = l.schema ? cy + 1.18 * f : cy + 0.6 * f;
+    const padX = 0.45 * f, padY = 0.22 * f;
+    const x = cx - lineW / 2 - padX, y = top - padY, width = lineW + 2 * padX, height = bottom - top + 2 * padY;
+    const text = String(sig.count); const pf = 0.75 * f; const ph = 1.4 * pf; const pw = Math.max(ph, measure(text, l.px * 0.75) / k + 0.9 * pf);
+    chip = { band: sig.band, x, y, width, height, rx: 0.3 * f, pill: { x: x + width - pw / 2, y: y - ph / 2, width: pw, height: ph, text, px: pf } };
+  }
+  chipsFor.chips.set(c.id, chip); return chip;
 }
 const noTables = new Set<string>();
 const hiddenSet = computed(() => props.hidden ?? noTables);
@@ -242,7 +274,7 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
                  @click.stop="update({ c: c.id, sel: null })" @keydown.enter.prevent.stop="update({ c: c.id, sel: null })" @keydown.space.prevent.stop="update({ c: c.id, sel: null })" @focusin="onItemFocus(clusterNavId(c.id))">
                 <title>{{ c.id }} · {{ drawnCount(c) }} tables{{ hubIds.has(c.id) ? ` · linked to ${degree.get(c.id)} clusters` : '' }}{{ findingCounts?.get(c.id) ? findingsText(findingCounts.get(c.id)!) : '' }}</title>
                 <path class="band" :d="`M0 10 a10 10 0 0 1 10 -10 H${c.width - 10} a10 10 0 0 1 10 10 V${CLUSTER_HEADER} H0 Z`" :style="{ fill: hue(c.id) }" />
-                <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ headers.get(c.id)?.schema }}</tspan>{{ headers.get(c.id)?.name }} <tspan class="count">{{ drawnCount(c) }}</tspan><tspan v-if="findingCounts?.get(c.id)" class="count findings">{{ findingsText(findingCounts.get(c.id)!) }}</tspan><tspan v-if="hubIds.has(c.id)" class="count"> · linked to {{ degree.get(c.id) }} clusters</tspan></text>
+                <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ headers.get(c.id)?.schema }}</tspan>{{ headers.get(c.id)?.name }} <tspan class="count">{{ drawnCount(c) }}</tspan><tspan v-if="findingCounts?.get(c.id)" class="count findings">{{ findingsText(findingCounts.get(c.id)!) }}</tspan><tspan v-if="hubIds.has(c.id)" class="count">{{ hubText(c.id) }}</tspan></text>
               </g>
               <template v-for="t in c.tiles" :key="t.id">
                 <ClusterTile v-if="!hiddenSet.has(t.id)" :tile="t" :lod="lod === 'full' ? 'full' : 'blocks'" :hue="hue(c.id)" :selected="state.sel === t.id"
@@ -256,10 +288,21 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
           <g v-if="lod !== 'full'" class="overview" aria-hidden="true">
             <template v-for="c in scene.clusters" :key="c.id">
               <template v-if="isVisible(c) && overviewLabel(c, k)">
-                <text :class="{ dimmed: hoverCluster && !linked.has(c.id) }" :x="c.x + c.width / 2" :y="c.y + c.height / 2" text-anchor="middle" :style="{ fontSize: `${overviewLabel(c, k)!.px / k}px` }" :data-overview-label="c.id">
+                <rect v-if="overviewChip(c, k)" class="chip" :class="[`band-${overviewChip(c, k)!.band}`, { dimmed: hoverCluster && !linked.has(c.id) }]" :data-overview-chip="c.id"
+                      :x="overviewChip(c, k)!.x" :y="overviewChip(c, k)!.y" :width="overviewChip(c, k)!.width" :height="overviewChip(c, k)!.height" :rx="overviewChip(c, k)!.rx" />
+                <text :class="{ dimmed: hoverCluster && !linked.has(c.id), 'on-chip': !!overviewChip(c, k) }" :x="c.x + c.width / 2" :y="c.y + c.height / 2" text-anchor="middle" :style="{ fontSize: `${overviewLabel(c, k)!.px / k}px` }" :data-overview-label="c.id">
                   <tspan v-if="overviewLabel(c, k)!.schema" class="schema" :x="c.x + c.width / 2" dy="-0.2em" style="font-size: 0.85em">{{ overviewLabel(c, k)!.schema }}</tspan>
                   <tspan :x="c.x + c.width / 2" :dy="overviewLabel(c, k)!.schema ? '1.1em' : '0.35em'">{{ overviewLabel(c, k)!.name }}</tspan>
                 </text>
+              </template>
+            </template>
+            <!-- Count pills after every chip and label, so a neighbouring chip never covers one. -->
+            <template v-for="c in scene.clusters" :key="`pill-${c.id}`">
+              <template v-if="isVisible(c) && overviewLabel(c, k)">
+                <g v-if="overviewChip(c, k)?.pill" class="pill" :class="{ dimmed: hoverCluster && !linked.has(c.id) }" :data-overview-pill="c.id">
+                  <rect :x="overviewChip(c, k)!.pill!.x - overviewChip(c, k)!.pill!.width / 2" :y="overviewChip(c, k)!.pill!.y" :width="overviewChip(c, k)!.pill!.width" :height="overviewChip(c, k)!.pill!.height" :rx="overviewChip(c, k)!.pill!.height / 2" />
+                  <text :x="overviewChip(c, k)!.pill!.x" :y="overviewChip(c, k)!.pill!.y + overviewChip(c, k)!.pill!.height / 2" dy="0.35em" text-anchor="middle" :style="{ fontSize: `${overviewChip(c, k)!.pill!.px}px` }">{{ overviewChip(c, k)!.pill!.text }}</text>
+                </g>
               </template>
             </template>
           </g>
@@ -291,6 +334,14 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
 .overview text { font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 0.3em; stroke-linejoin: round; pointer-events: none; transition: opacity 120ms; }
 .overview .schema { font-weight: 400; fill: var(--text-muted); }
 .overview text.dimmed { opacity: 0.3; }
+/* Cleanup-lens chips: --text keeps 4.5:1 on every band, so the label drops its halo and the schema line its muted colour. */
+.overview .chip { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; transition: opacity 120ms; }
+.overview .chip.band-1 { fill: var(--cleanup-1); } .overview .chip.band-2 { fill: var(--cleanup-2); }
+.overview .chip.band-3 { fill: var(--cleanup-3); } .overview .chip.band-4 { fill: var(--cleanup-4); }
+.overview text.on-chip { stroke: none; } .overview text.on-chip .schema { fill: var(--text); }
+.overview .pill rect { fill: var(--text); }
+.overview .pill text { fill: var(--bg); stroke: none; font-variant-numeric: tabular-nums; }
+.overview .chip.dimmed, .overview .pill.dimmed { opacity: 0.3; }
 .hatch-bg { fill: var(--surface); }
 .hatch-line { stroke: var(--border); stroke-width: 2; }
 </style>

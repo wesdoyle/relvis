@@ -28,7 +28,10 @@ describe('theme contrast (WCAG AA)', () => {
         expect(ratio(t[fg]!, t[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       expect(ratio(t['on-accent']!, t['accent']!), 'on-accent on accent').toBeGreaterThanOrEqual(4.5);
     });
-    it(`${name}: tile text reaches 4.5:1 on every cleanup-lens band`, () => {
+    it(`${name}: overview count pills (--bg on --text) reach 4.5:1; chip labels use --text on the bands, checked below`, () => {
+      expect(ratio(t['bg']!, t['text']!), 'bg on text').toBeGreaterThanOrEqual(4.5);
+    });
+    it(`${name}: tile text and overview chip labels reach 4.5:1 on every cleanup-lens band`, () => {
       for (const n of [1, 2, 3, 4]) {
         expect(t[`cleanup-${n}`], `cleanup-${n} defined`).toBeDefined();
         expect(ratio(t['text']!, t[`cleanup-${n}`]!), `text on cleanup-${n}`).toBeGreaterThanOrEqual(4.5);

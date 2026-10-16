@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseDocument } from '@flowerd/core/browser';
-import { cleanupView, scoreBand } from '../app/utils/cleanupLens';
+import { cleanupView, clusterBand, scoreBand } from '../app/utils/cleanupLens';
 import { mapSceneKey } from '../app/utils/mapSceneCache';
 
 const load = (f: string) => parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), `../../packages/core/fixtures/${f}`), 'utf8')));
@@ -29,6 +29,7 @@ describe('cleanupView', () => {
     expect(v.ghost.size).toBe(0);
     expect(v.score.size).toBeGreaterThan(0);
   });
+  it('cluster bands by share of flagged tables', () => { expect([0, 0.01, 0.149, 0.15, 0.34, 0.35, 0.59, 0.6, 1].map(clusterBand)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4]); });
   it('bands', () => { expect([0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 1].map(scoreBand)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]); });
   it('stats roll partitions up to their root; without stats, hasStats is empty', () => {
     expect(cleanupView(doc, new Set()).hasStats.size).toBe(500);

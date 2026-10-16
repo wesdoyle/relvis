@@ -9,6 +9,7 @@ import { gridLayout } from '../app/utils/layoutClient';
 import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../app/utils/layoutTypes';
 import { nextInDirection, type NavNode } from '../app/utils/spatialNav';
+import { clusterBand } from '../app/utils/cleanupLens';
 
 const view = ref<ViewState>({ ...DEFAULT_VIEW });
 const focused: string[] = [];
@@ -229,7 +230,7 @@ describe('MapView', () => {
     });
     it('cluster headers carry the number of drawn tables with findings', async () => {
       await mountMap(synthetic, { lens: 'cleanup' });
-      const flagged = new Set(synthetic.analysis.findings.map((f) => f.subject.table));
+      const flagged = new Set(synthetic.analysis.findings.filter((f) => f.category === 'cleanup').map((f) => f.subject.table));
       const headers = w!.findAll('[data-cluster]');
       let total = 0;
       for (const c of headers) {
@@ -247,6 +248,42 @@ describe('MapView', () => {
       const t = w!.find(`g.tile[data-table="${ghostFinding.subject.table}"]`);
       expect(t.classes()).toContain('band-0');
       expect(t.classes()).not.toContain('ghost');
+    });
+    it('zoomed out, each overview label carries its cluster\'s share of flagged tables as a tinted chip and a count pill', async () => {
+      await mountMap(synthetic, { lens: 'cleanup' });
+      expect(w!.find('svg > g').attributes('data-lod')).toBe('names');
+      const flagged = new Set(synthetic.analysis.findings.filter((f) => f.category === 'cleanup').map((f) => f.subject.table));
+      let chips = 0;
+      for (const c of synthetic.analysis.clusters) {
+        const n = c.tables.filter((t) => flagged.has(t)).length;
+        const chip = w!.find(`[data-overview-chip="${c.id}"]`);
+        if (n === 0) { expect(chip.exists(), c.id).toBe(false); continue; }
+        chips++;
+        expect(chip.classes()).toContain(`band-${clusterBand(n / c.tables.length)}`);
+        expect(w!.find(`[data-overview-pill="${c.id}"]`).text()).toBe(String(n));
+      }
+      expect(chips).toBeGreaterThan(10);
+      // Several bands are in use, so the map tells dense clusters from sparse ones.
+      expect(new Set(w!.findAll('[data-overview-chip]').map((e) => e.classes().find((x) => x.startsWith('band-')))).size).toBeGreaterThan(1);
+    });
+    it('under the structure lens, overview labels have no chips or pills', async () => {
+      await mountMap(synthetic, { lens: 'structure' });
+      expect(w!.findAll('[data-overview-label]').length).toBeGreaterThan(10);
+      expect(w!.find('[data-overview-chip]').exists()).toBe(false);
+      expect(w!.find('[data-overview-pill]').exists()).toBe(false);
+    });
+    it('a hub cluster header with findings still fits its cluster width', async () => {
+      const hub = 'core:users';
+      view.value = { ...DEFAULT_VIEW, c: hub };
+      // A long (renamed) cluster name, so the name has to give way to the suffixes.
+      await mountMap(synthetic, { lens: 'cleanup', clusterNames: { [hub]: 'customer accounts and organisation membership records' } });
+      const c = w!.find(`[data-cluster="${hub}"]`);
+      const text = c.find('[data-cluster-header] text');
+      expect(text.text()).toContain('linked to');
+      expect(text.text()).toContain('with findings');
+      const width = Number(c.find('rect.box').attributes('width'));
+      // The header's own budget: 7.4 px per character after 28 px of padding.
+      expect(text.text().length).toBeLessThanOrEqual(Math.floor((width - 28) / 7.4));
     });
     it('a document without statistics draws no hatching', async () => {
       const { stats: _s, ...rest } = synthetic;
