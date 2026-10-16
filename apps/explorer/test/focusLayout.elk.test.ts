@@ -8,10 +8,10 @@ const pagila = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/
 const base = { cap: 40, hidden: new Set<string>(), includeAudit: true, collapseJunctions: false, includeViews: false };
 
 /** Lays out `focus` at depth 1, then at depth 2 seeded from the depth-1 positions, and counts backwards FK edges. */
-async function seededBackwards(focus: string): Promise<{ backwards: number; total: number }> {
+async function seededBackwards(focus: string, foldPartitions: boolean): Promise<{ backwards: number; total: number }> {
   const elk = new ELK();
   const run = async (depth: 1 | 2, previous?: Map<string, { x: number; y: number }>) => {
-    const nb = neighborhood(pagila, focus, { ...base, depth });
+    const nb = neighborhood(pagila, focus, { ...base, depth, foldPartitions });
     const { graph, meta } = buildFocusGraph(pagila, nb, { folded: new Set(nb.tables), ...(previous ? { previous } : {}) });
     return applyFocusLayout(await elk.layout(graph), meta);
   };
@@ -32,7 +32,10 @@ describe('focus layout with real ELK', () => {
   // Real ELK in node can stall on some hosts; run it with FLOWERD_ELK_TESTS=1.
   it.runIf(process.env.FLOWERD_ELK_TESTS === '1')('a seeded depth 1 -> 2 re-layout keeps every referenced table left of its referencing table (spec 8.2)', async () => {
     const counts: Record<string, { backwards: number; total: number }> = {};
-    for (const focus of ['public.address', 'public.inventory', 'public.customer', 'public.film']) counts[focus] = await seededBackwards(focus);
+    // Folded is what the explorer shows; unfolded keeps the seven payment partitions and is the harder case.
+    for (const fold of [true, false]) for (const focus of ['public.address', 'public.inventory', 'public.customer', 'public.film']) {
+      counts[`${focus}${fold ? '' : ' (partitions unfolded)'}`] = await seededBackwards(focus, fold);
+    }
     console.log('seeded d1->d2 backwards FK edges', JSON.stringify(counts));
     for (const c of Object.values(counts)) { expect(c.total).toBeGreaterThan(0); expect(c.backwards).toBe(0); }
   }, 120_000);

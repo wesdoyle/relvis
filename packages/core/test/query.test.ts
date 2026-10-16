@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { extractDump, buildDocumentFromCatalog } from '../src/index.ts';
+import { extractDump, buildDocumentFromCatalog, parseDocument } from '../src/index.ts';
 import { neighborhood } from '../src/query/neighborhood.ts';
 import { shortestPaths } from '../src/query/paths.ts';
 
@@ -88,5 +88,34 @@ describe('shortestPaths', () => {
   it('returns [] when unreachable', async () => {
     const doc = await docP;
     expect(shortestPaths(doc, 'app.users', 'app.open_tasks', { includeAudit: true, max: 5 })).toEqual([]);
+  });
+});
+
+describe('neighborhood partition folding', () => {
+  const pagila = parseDocument(JSON.parse(readFileSync(new URL('../fixtures/pagila.json', import.meta.url), 'utf8')));
+  const isPartition = (id: string) => /^public\.payment_p\d/.test(id);
+  it('by default partitions fold into their root: address d2 shows public.payment and no payment_p* tables', () => {
+    const n = neighborhood(pagila, 'public.address', { ...base, depth: 2 });
+    expect(n.tables).toContain('public.payment');
+    expect(n.tables.filter(isPartition)).toEqual([]);
+    expect(n.relationships.some((r) => isPartition(r.from) || isPartition(r.to))).toBe(false);
+  });
+  it('relationships of partitions count as the root\'s, one per distinct column mapping', () => {
+    const n = neighborhood(pagila, 'public.customer', { ...base, depth: 1 });
+    const fromPayment = n.relationships.filter((r) => r.from === 'public.payment' && r.to === 'public.customer');
+    expect(fromPayment.map((r) => `${r.fromColumns}->${r.to}`)).toEqual(['customer_id->public.customer']);
+    expect(n.tables).toContain('public.payment');
+    // a partition's relationship reaches the focus through the root
+    expect(neighborhood(pagila, 'public.payment', { ...base, depth: 1 }).tables.sort()).toEqual(['public.customer', 'public.payment', 'public.rental', 'public.staff']);
+  });
+  it('a partition focus shows itself plus its root, and other partitions still fold', () => {
+    const n = neighborhood(pagila, 'public.payment_p2022_03', { ...base, depth: 2 });
+    expect(n.tables).toContain('public.payment_p2022_03'); expect(n.tables).toContain('public.payment');
+    expect(n.tables.filter(isPartition)).toEqual(['public.payment_p2022_03']);
+    expect(n.relationships.some((r) => r.from === 'public.payment_p2022_03' && r.to === 'public.customer')).toBe(true);
+  });
+  it('foldPartitions: false keeps partitions as separate tables', () => {
+    const n = neighborhood(pagila, 'public.customer', { ...base, depth: 1, foldPartitions: false });
+    expect(n.tables.filter(isPartition).length).toBeGreaterThan(0);
   });
 });

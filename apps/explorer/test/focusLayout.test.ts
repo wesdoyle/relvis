@@ -101,6 +101,27 @@ describe('buildFocusGraph schema prefix', () => {
   });
 });
 
+describe('buildFocusGraph with folded partitions', () => {
+  const pagila = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/pagila.json', import.meta.url), 'utf8')));
+  it('relationships remapped from a partition to its root use the root\'s column ports', () => {
+    const nb = neighborhood(pagila, 'public.address', { ...nbOpts, depth: 2 });
+    const { graph } = buildFocusGraph(pagila, nb, { folded: new Set() });
+    expect(graph.children!.some((c) => c.id.startsWith('public.payment_p'))).toBe(false);
+    const toCustomer = graph.edges!.find((e) => e.targets[0] === 'public.payment|customer_id|in');
+    expect(toCustomer?.sources).toEqual(['public.customer|customer_id|out']);
+  });
+  it('a remapped column the root does not have anchors on the root header', () => {
+    const d2 = structuredClone(pagila);
+    d2.analysis.relationships.push({ id: 'public.payment_p2022_01.only_on_partition', from: 'public.payment_p2022_01', fromColumns: ['partition_only_col'], to: 'public.customer', toColumns: ['customer_id'], fromCardinality: 'many', fromOptional: true, audit: false });
+    const nb = neighborhood(d2, 'public.customer', nbOpts);
+    const { graph } = buildFocusGraph(d2, nb, { folded: new Set() });
+    const e = graph.edges!.find((x) => x.id === 'public.payment_p2022_01.only_on_partition')!;
+    expect(e.targets).toEqual(['public.payment|partition_only_col|in']);
+    const port = graph.children!.find((c) => c.id === 'public.payment')!.ports!.find((p) => p.id === e.targets[0])!;
+    expect(port.y).toBe(HEADER_H / 2);
+  });
+});
+
 describe('applyFocusLayout', () => {
   it('maps a laid-out graph to a scene with bounds and self-loop points', () => {
     const nb = neighborhood(doc, 'app.projects', nbOpts);
