@@ -14,10 +14,10 @@ const BASE_OPTIONS: Record<string, string> = {
   'elk.layered.spacing.nodeNodeBetweenLayers': '90', 'elk.spacing.nodeNode': '36', 'elk.spacing.edgeNode': '24', 'elk.spacing.edgeEdge': '12',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.layered.mergeEdges': 'false', 'elk.portAlignment.default': 'CENTER',
 };
-const INTERACTIVE: Record<string, string> = {
-  'elk.layered.cycleBreaking.strategy': 'INTERACTIVE', 'elk.layered.layering.strategy': 'INTERACTIVE',
-  'elk.layered.crossingMinimization.strategy': 'INTERACTIVE', 'elk.layered.nodePlacement.strategy': 'INTERACTIVE',
-};
+// Only crossing minimisation reads the previous positions: it keeps the vertical order of tables that were already
+// on screen. Cycle breaking and layering stay at their defaults so referenced tables always sit left of referencing ones.
+const INTERACTIVE: Record<string, string> = { 'elk.layered.crossingMinimization.strategy': 'INTERACTIVE' };
+const LAYER_GAP = Number(BASE_OPTIONS['elk.layered.spacing.nodeNodeBetweenLayers']);
 
 export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { folded: Set<string>; previous?: Map<string, { x: number; y: number }>; includeViews?: boolean }): { graph: ElkNode; meta: FocusMeta } {
   const tables = new Map(doc.catalog.tables.map((t) => [t.id, t]));
@@ -74,8 +74,39 @@ export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { f
       edges.push({ id, sources: [portFor(parent, undefined, 'out')], targets: [portFor(t.id, undefined, 'in')] });
     }
   }
+  if (opts.previous?.size) seedNewNodes(children, edges);
   const layoutOptions = { ...BASE_OPTIONS, ...(opts.previous?.size ? INTERACTIVE : {}) };
   return { graph: { id: 'root', layoutOptions, children, edges }, meta };
+}
+
+/**
+ * Gives every node without a previous position a hint next to a placed neighbour: one layer left of a table that
+ * references it, one layer right of a table it references. Hints spread outward one hop per round, reading only nodes
+ * placed in earlier rounds; when several neighbours qualify, the leftmost "parent" slot wins, else the rightmost
+ * "child" slot. Unreachable nodes keep no hint. Without this, new nodes all sit at x=0 and the order hints are noise.
+ */
+function seedNewNodes(children: ElkNode[], edges: ElkExtendedEdge[]): void {
+  const byId = new Map(children.map((c) => [c.id, c]));
+  const owner = (port: string) => port.slice(0, port.indexOf('|'));
+  const links = edges.map((e) => [byId.get(owner(e.sources[0]!)), byId.get(owner(e.targets[0]!))] as const)
+    .filter((l): l is readonly [ElkNode, ElkNode] => l[0] !== undefined && l[1] !== undefined && l[0] !== l[1]);
+  const placed = new Set(children.filter((c) => c.x !== undefined && c.y !== undefined));
+  for (;;) {
+    const slots = new Map<ElkNode, { parent?: { x: number; y: number }; child?: { x: number; y: number } }>();
+    for (const [source, target] of links) {
+      if (placed.has(target) && !placed.has(source)) {
+        const x = target.x! - LAYER_GAP - (source.width ?? 0); const s = slots.get(source) ?? {};
+        if (!s.parent || x < s.parent.x) s.parent = { x, y: target.y! };
+        slots.set(source, s);
+      } else if (placed.has(source) && !placed.has(target)) {
+        const x = source.x! + (source.width ?? 0) + LAYER_GAP; const s = slots.get(target) ?? {};
+        if (!s.child || x > s.child.x) s.child = { x, y: source.y! };
+        slots.set(target, s);
+      }
+    }
+    if (!slots.size) return;
+    for (const [node, s] of slots) { const p = (s.parent ?? s.child)!; node.x = p.x; node.y = p.y; placed.add(node); }
+  }
 }
 
 export function applyFocusLayout(result: ElkNode, meta: FocusMeta): FocusScene {

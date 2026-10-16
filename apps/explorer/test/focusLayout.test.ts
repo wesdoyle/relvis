@@ -65,6 +65,21 @@ describe('buildFocusGraph', () => {
     const { graph } = buildFocusGraph(doc, nb, { folded: new Set(), previous: new Map([['app.users', { x: 100, y: 200 }]]) });
     expect(graph.layoutOptions?.['elk.layered.crossingMinimization.strategy']).toBe('INTERACTIVE');
     expect(graph.children!.find((c) => c.id === 'app.users')).toMatchObject({ x: 100, y: 200 });
+    expect(graph.layoutOptions?.['elk.layered.layering.strategy']).toBeUndefined();
+    expect(graph.layoutOptions?.['elk.layered.cycleBreaking.strategy']).toBeUndefined();
+  });
+  it('new nodes are seeded one layer left of tables that reference them and right of tables they reference', () => {
+    const nb = neighborhood(doc, 'app.teams', { ...nbOpts, depth: 2 });
+    const { graph } = buildFocusGraph(doc, nb, { folded: new Set(), previous: new Map([['app.teams', { x: 1000, y: 200 }]]) });
+    const byId = new Map(graph.children!.map((c) => [c.id, c]));
+    const teams = byId.get('app.teams')!;
+    // app.teams.owner_id references app.users: users is a parent, seeded left
+    const users = byId.get('app.users')!;
+    expect(users.x! + users.width!).toBeLessThan(teams.x!); expect(users.y).toBe(200);
+    const owner = (p: string) => p.slice(0, p.indexOf('|'));
+    const referencing = graph.edges!.filter((e) => owner(e.sources[0]!) === 'app.teams').map((e) => byId.get(owner(e.targets[0]!))!);
+    expect(referencing.length).toBeGreaterThan(0);
+    for (const r of referencing) expect(r.x).toBe(teams.x! + teams.width! + 90);
   });
 });
 

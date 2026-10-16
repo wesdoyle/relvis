@@ -62,9 +62,12 @@ describe('useFocusScene', () => {
     const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
     await flush();
     f.st.value = { ...f.st.value, d: 2 }; await flush();
-    expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBe('INTERACTIVE');
+    expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.crossingMinimization.strategy']).toBe('INTERACTIVE');
+    // Cycle breaking and layering stay at their defaults so parents stay left of children (spec 8.2).
+    expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBeUndefined();
+    expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.cycleBreaking.strategy']).toBeUndefined();
     f.st.value = { ...f.st.value, t: 'app.teams', d: 1 }; await flush();
-    expect(c.calls[2]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBeUndefined();
+    expect(c.calls[2]!.graph.layoutOptions?.['elk.layered.crossingMinimization.strategy']).toBeUndefined();
   });
   it('a different document (fingerprint) does not reuse a cached layout', async () => {
     const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
