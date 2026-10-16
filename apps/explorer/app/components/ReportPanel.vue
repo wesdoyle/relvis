@@ -71,7 +71,12 @@ function key(e: KeyboardEvent) {
   if (!dialog.value.contains(a)) first.focus();
   else if (e.shiftKey && a === first) last.focus();
   else if (!e.shiftKey && a === last) first.focus();
-  else { const i = els.indexOf(a as HTMLElement); (els[i + (e.shiftKey ? -1 : 1)] ?? first).focus(); }
+  else {
+    // Focus can be on the dialog container itself (not in the list): Tab goes to the first control, Shift+Tab to the last.
+    const i = els.indexOf(a as HTMLElement);
+    if (i < 0) (e.shiftKey ? last : first).focus();
+    else els[i + (e.shiftKey ? -1 : 1)]!.focus();
+  }
 }
 watch(() => props.open, (o) => { if (o) document.addEventListener('keydown', key, true); else document.removeEventListener('keydown', key, true); });
 onMounted(() => { if (props.open) document.addEventListener('keydown', key, true); });

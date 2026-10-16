@@ -82,6 +82,19 @@ describe('ReportPanel', () => {
     expect(w.emitted('close')).toBeTruthy();
     w.unmount();
   });
+  it('Shift+Tab from the dialog container goes to the last control, Tab to the first', async () => {
+    const w = mount(ReportPanel, { props: { doc, open: true }, attachTo: document.body });
+    await new Promise((r) => setTimeout(r));
+    const dialog = w.find('[role="dialog"]').element as HTMLElement;
+    const focusables = w.findAll('button').map((b) => b.element as HTMLElement);
+    dialog.focus(); expect(document.activeElement).toBe(dialog);
+    await w.find('[role="dialog"]').trigger('keydown', { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(focusables.at(-1));
+    dialog.focus();
+    await w.find('[role="dialog"]').trigger('keydown', { key: 'Tab' });
+    expect(document.activeElement).toBe(focusables[0]);
+    w.unmount();
+  });
   it('contains Esc and Tab when focus has dropped to the body', async () => {
     const w = mount(ReportPanel, { props: { doc, open: true }, attachTo: document.body });
     await new Promise((r) => setTimeout(r));
