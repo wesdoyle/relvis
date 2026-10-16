@@ -9,6 +9,7 @@ declare global { interface Window { __flowerdMapLayoutMs?: number } }
 import type { SchemaDocument } from '@flowerd/core/browser';
 import { buildMapGraph, applyMapLayout, layoutMap, fitLabel, hubClusters, type MapScene, type MapCluster, CLUSTER_HEADER } from '~/utils/mapLayout';
 import { clusterHue } from '~/utils/palette';
+import { gridLayout } from '~/utils/layoutClient';
 
 const props = defineProps<{ doc: SchemaDocument }>();
 const { state, update, focus } = useViewState();
@@ -26,7 +27,10 @@ watch(() => props.doc, async (d) => {
   let hit = cached?.fingerprint === fingerprint ? cached : null;
   if (!hit) {
     const { graph, tiles } = buildMapGraph(d);
-    const r = await layoutMap(graph, useLayoutClient(), `map|${fingerprint}`);
+    // The client already falls back to a grid on worker errors; this also covers a rejection or a throw creating it.
+    let r: Awaited<ReturnType<typeof layoutMap>>;
+    try { r = await layoutMap(graph, useLayoutClient(), `map|${fingerprint}`); }
+    catch (e) { console.warn('map layout failed; using grid fallback', e); r = { graph: gridLayout(graph), ms: 0, fallback: true }; }
     if (d !== props.doc) return; // superseded by a newer document
     hit = cached = { fingerprint, scene: applyMapLayout(r.graph, tiles, d), fallback: r.fallback };
     window.__flowerdMapLayoutMs = r.ms;
@@ -50,8 +54,9 @@ const maxCount = computed(() => Math.max(1, ...ribbons.value.map((r) => r.shown)
 const ribbonWidth = (n: number, k: number) => (1.5 + 6 * Math.sqrt(n / maxCount.value)) * Math.min(1, Math.max(0.35, k / 0.2));
 // Ribbons to hub clusters (linked to much of the map) are drawn faintly so the remaining structure stays visible;
 // hovering or framing a hub draws its ribbons in full.
-const hubIds = computed(() => hubClusters(ribbons.value, scene.value?.clusters.length ?? 0));
-const degree = computed(() => { const m = new Map<string, number>(); for (const r of ribbons.value) { m.set(r.from, (m.get(r.from) ?? 0) + 1); m.set(r.to, (m.get(r.to) ?? 0) + 1); } return m; });
+// From the unfiltered ribbons, so toggling audit edges does not change which ribbons are faint.
+const hubIds = computed(() => hubClusters(scene.value?.ribbons ?? [], scene.value?.clusters.length ?? 0));
+const degree = computed(() => { const m = new Map<string, number>(); for (const r of scene.value?.ribbons ?? []) { m.set(r.from, (m.get(r.from) ?? 0) + 1); m.set(r.to, (m.get(r.to) ?? 0) + 1); } return m; });
 const viaHub = (r: { from: string; to: string }) => (hubIds.value.has(r.from) || hubIds.value.has(r.to)) && !(state.value.c && (r.from === state.value.c || r.to === state.value.c));
 
 // Hovering a cluster highlights its ribbons and the clusters at their other ends.

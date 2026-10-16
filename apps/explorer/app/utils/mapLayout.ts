@@ -14,15 +14,20 @@ export interface MapScene { clusters: MapCluster[]; ribbons: MapRibbon[]; bounds
 type TileOffsets = Map<string, Array<{ id: string; x: number; y: number }>>;
 
 /**
- * Tables drawn as tiles: every relation except partitions whose parent is in the catalog. A partitioned parent stands
- * for its partitions (they are folded into its cluster by the analysis), and its tile carries the partition count.
+ * Tables drawn as tiles: every relation except partitions. A relation is folded when it is a partition (kind
+ * `partition`, or a sub-partitioned `partitioned` child) of a parent in the catalog; the chain of `partitionOf` links
+ * is followed to the root, whose tile counts every descendant partition (intermediate and leaf). The analysis
+ * already places partitions in their root's cluster.
  */
 function tileTables(doc: SchemaDocument): { shown: Set<string>; partitions: Map<string, number> } {
-  const ids = new Set(doc.catalog.tables.map((t) => t.id));
+  const byId = new Map(doc.catalog.tables.map((t) => [t.id, t]));
+  const folded = (t: { kind: TableKind; partitionOf: string | null }) => (t.kind === 'partition' || t.kind === 'partitioned') && !!t.partitionOf && byId.has(t.partitionOf);
   const partitions = new Map<string, number>(); const shown = new Set<string>();
   for (const t of doc.catalog.tables) {
-    if (t.partitionOf && ids.has(t.partitionOf)) partitions.set(t.partitionOf, (partitions.get(t.partitionOf) ?? 0) + 1);
-    else shown.add(t.id);
+    if (!folded(t)) { shown.add(t.id); continue; }
+    let root = byId.get(t.partitionOf!)!; const seen = new Set([t.id]);
+    while (folded(root) && !seen.has(root.id)) { seen.add(root.id); root = byId.get(root.partitionOf!)!; }
+    partitions.set(root.id, (partitions.get(root.id) ?? 0) + 1);
   }
   return { shown, partitions };
 }
