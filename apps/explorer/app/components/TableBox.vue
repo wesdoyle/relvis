@@ -61,6 +61,6 @@ const typeX = computed(() => props.width - 10);
 .audit .colname, .audit .type { fill: var(--text-muted); font-style: italic; }
 .notnull { fill: var(--text); } .idx { fill: var(--accent); } .muted { fill: var(--text-muted); }
 .badge rect { fill: var(--accent); } .badge text { font-size: 11px; font-weight: 600; }
-.badge:not(.muted) text { fill: white; }
+.badge:not(.muted) text { fill: var(--on-accent); }
 .badge.muted text { fill: var(--text-muted); }
 </style>
