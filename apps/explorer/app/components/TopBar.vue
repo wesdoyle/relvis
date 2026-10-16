@@ -2,10 +2,13 @@
 import type { SchemaDocument } from '@flowerd/core/browser';
 const props = defineProps<{ doc: SchemaDocument; mode: 'static' | 'live' }>();
 defineEmits<{ openPalette: []; toggleTheme: []; openReport: []; refresh: [] }>();
-const when = computed(() => {
-  const ms = Date.now() - Date.parse(props.doc.catalog.database.extractedAt);
+const extracted = computed(() => {
+  const at = Date.parse(props.doc.catalog.database.extractedAt);
+  if (Number.isNaN(at)) return 'extraction time unknown';
+  const ms = Date.now() - at;
+  if (ms < 0) return `extracted ${new Date(at).toLocaleDateString()}`;
   const h = Math.round(ms / 3.6e6);
-  return h < 1 ? 'just now' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+  return `extracted ${h < 1 ? 'just now' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`}`;
 });
 const shortcut = ref('Ctrl K');
 onMounted(() => { if (/Mac|iPhone|iPad/.test(navigator.platform)) shortcut.value = '⌘K'; });
@@ -16,7 +19,7 @@ const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
     <span class="brand">flowerd</span>
     <span class="db">{{ doc.catalog.database.name }}</span>
     <span class="badge" :class="mode">{{ mode }}</span>
-    <span class="muted">extracted {{ when }}</span>
+    <span class="muted">{{ extracted }}</span>
     <button class="search" @click="$emit('openPalette')"><span>Search tables, columns, comments…</span><kbd>{{ shortcut }}</kbd></button>
     <button v-if="warnings" class="icon warn" :title="`${warnings} extraction warnings`" @click="$emit('openReport')">⚠ {{ warnings }}</button>
     <button v-if="mode === 'live'" class="icon" title="Re-read the database" aria-label="Refresh" @click="$emit('refresh')">↻</button>
@@ -34,5 +37,6 @@ const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
 kbd { font: 11px var(--font-ui); flex: none; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 .icon { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
 .icon:hover { background: var(--accent-soft); }
-.warn { color: #b7791f; }
+.warn { color: var(--warn); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

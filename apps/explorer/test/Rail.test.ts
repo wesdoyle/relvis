@@ -30,4 +30,14 @@ describe('Rail', () => {
     expect(w.find('[data-table="app.tasks_p1"]').exists()).toBe(false);
     expect(w.find('[data-table="app.tasks"]').text()).toContain('▤ 2');
   });
+  it('rows are buttons: Shift+Enter focuses, selected row has aria-current', async () => {
+    const w = mount(Rail, { props: { doc, selected: 'app.teams', focused: null, collapsed: new Set<string>() } });
+    const row = w.find('[data-table="app.teams"]');
+    expect(row.element.tagName).toBe('BUTTON');
+    expect(row.attributes('aria-current')).toBe('true');
+    expect(w.find('[data-table="app.users"]').attributes('aria-current')).toBeUndefined();
+    await row.trigger('keydown', { key: 'Enter', shiftKey: true });
+    expect(w.emitted('focus')?.[0]).toEqual(['app.teams']);
+    expect(w.emitted('select')).toBeUndefined();
+  });
 });

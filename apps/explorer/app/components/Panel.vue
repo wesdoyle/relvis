@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { useId } from 'vue';
+const contentId = useId();
 defineProps<{ side: 'left' | 'right'; open: boolean; title: string }>();
 defineEmits<{ 'update:open': [v: boolean] }>();
 </script>
 <template>
   <aside class="panel" :class="[side, { open }]" :aria-label="title">
-    <button class="toggle" :aria-label="open ? `Collapse ${title}` : `Expand ${title}`" @click="$emit('update:open', !open)">{{ open ? (side === 'left' ? '‹' : '›') : (side === 'left' ? '›' : '‹') }}</button>
-    <div v-if="open" class="content"><h2>{{ title }}</h2><slot /></div>
+    <button class="toggle" :aria-label="`Toggle ${title}`" :aria-expanded="open" :aria-controls="contentId" @click="$emit('update:open', !open)">{{ open ? (side === 'left' ? '‹' : '›') : (side === 'left' ? '›' : '‹') }}</button>
+    <div v-if="open" :id="contentId" class="content"><h2>{{ title }}</h2><slot /></div>
   </aside>
 </template>
 <style scoped>
@@ -17,5 +19,6 @@ defineEmits<{ 'update:open': [v: boolean] }>();
 .content { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 h2 { margin: 0; padding: 10px 24px 6px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; }
 .right h2 { padding: 10px 12px 6px 24px; }
-.content > :not(h2) { flex: 1; min-height: 0; overflow: auto; }
+:slotted(*) { flex: 1; min-height: 0; overflow: auto; }
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 </style>

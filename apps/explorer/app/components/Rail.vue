@@ -30,8 +30,11 @@ const groups = computed(() => props.doc.analysis.clusters.map((c) => {
         <span class="count">{{ c.rows.length }}</span>
       </header>
       <ul v-if="!collapsed.has(c.id)">
-        <li v-for="t in c.rows" :key="t.id" :data-table="t.id" :title="t.id" :class="{ selected: selected === t.id, focused: focused === t.id }" @click="$emit('select', t.id)" @dblclick="$emit('focus', t.id)">
-          <span class="kind">{{ GLYPH[t.kind] }}</span><span class="tname">{{ t.name }}</span><span v-if="partitionCount.get(t.id)" class="parts">▤ {{ partitionCount.get(t.id) }}</span>
+        <li v-for="t in c.rows" :key="t.id">
+          <button type="button" class="row" :data-table="t.id" :title="t.id" :class="{ selected: selected === t.id, focused: focused === t.id }" :aria-current="selected === t.id ? 'true' : undefined"
+                  @click="$emit('select', t.id)" @dblclick="$emit('focus', t.id)" @keydown.enter.shift.prevent="$emit('focus', t.id)">
+            <span class="kind">{{ GLYPH[t.kind] }}</span><span class="tname">{{ t.name }}</span><span v-if="partitionCount.get(t.id)" class="parts">▤ {{ partitionCount.get(t.id) }}</span>
+          </button>
         </li>
       </ul>
     </section>
@@ -47,10 +50,11 @@ header { display: flex; align-items: center; gap: 6px; padding: 5px 10px; positi
 .swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .count { margin-left: auto; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 ul { list-style: none; margin: 0; padding: 0 0 6px; }
-li { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px 2px 30px; cursor: pointer; white-space: nowrap; }
-li:hover { background: var(--accent-soft); }
-li.selected { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
-li.focused .tname { font-weight: 600; color: var(--accent); }
+.row { display: flex; align-items: baseline; gap: 6px; width: 100%; box-sizing: border-box; padding: 2px 10px 2px 30px; cursor: pointer; white-space: nowrap; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+.row:hover { background: var(--accent-soft); }
+.row.selected { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.row.focused .tname { font-weight: 600; color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .kind { width: 12px; flex: none; color: var(--text-muted); text-align: center; }
 .tname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .parts { margin-left: auto; flex: none; color: var(--text-muted); font-size: 11px; }

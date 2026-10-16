@@ -12,8 +12,13 @@ const railCollapsed = ref(new Set<string>());
 function toggleCluster(id: string) { const next = new Set(railCollapsed.value); if (next.has(id)) next.delete(id); else next.add(id); railCollapsed.value = next; }
 const frameCluster = (id: string) => update({ view: 'map', t: null, c: id });
 
+const refreshError = ref<string | null>(null);
 async function refresh() {
-  try { await fetch('/api/schema/refresh', { method: 'POST' }); } catch (e) { console.debug('refresh failed', e); }
+  try {
+    const res = await fetch('/api/schema/refresh', { method: 'POST' });
+    if (!res.ok) { refreshError.value = `Refresh failed: ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`; return; }
+  } catch (e) { refreshError.value = `Refresh failed: ${(e as Error).message}`; return; }
+  refreshError.value = null;
   await reload();
 }
 // Later tasks wire these up.
@@ -36,7 +41,7 @@ const chips = computed(() => {
   if (!state.value.audit) out.push({ key: 'audit', label: 'audit edges hidden' });
   if (state.value.junction) out.push({ key: 'junction', label: 'junctions collapsed' });
   if (state.value.views) out.push({ key: 'views', label: 'views shown' });
-  if (hidden.value.size) out.push({ key: 'hidden', label: `${hidden.value.size} tables hidden` });
+  if (hidden.value.size) out.push({ key: 'hidden', label: `${hidden.value.size} ${hidden.value.size === 1 ? 'table' : 'tables'} hidden` });
   return out;
 });
 function removeChip(key: string) {
@@ -57,6 +62,7 @@ function removeChip(key: string) {
               @select="(id) => update({ sel: id })" @focus="focus" @frame-cluster="frameCluster" @toggle="toggleCluster" />
       </Panel>
       <section class="stage">
+        <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
         <MapView v-if="state.view === 'map'" :doc="doc" />
         <FocusView v-else :doc="doc" :hidden="hidden" :unfolded="unfolded" @toggle-fold="toggleFold" />
       </section>
@@ -69,6 +75,9 @@ function removeChip(key: string) {
 </template>
 <style scoped>
 .stage { grid-row: 2; grid-column: 2; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.banner { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); font-size: 13px; }
+.banner button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 4px; border-radius: 4px; }
+.banner button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .solo { grid-row: 1 / 4; grid-column: 1 / 4; }
 .loading { padding: 16px; color: var(--text-muted); }
 .placeholder { margin: 0; padding: 12px; color: var(--text-muted); font-size: 13px; }
