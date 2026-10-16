@@ -2,22 +2,24 @@
 import type { SchemaDocument as Doc } from '@flowerd/core/browser';
 import type { MapScene as Scene } from '~/utils/mapLayout';
 import type { Transform } from '~/utils/viewport';
+import { mapSceneKey } from '~/utils/mapSceneCache';
 // Module scope, shared across mounts: the map layout depends only on the document, so returning from a focus view
-// reuses the last one (and the transform the reader left it at) instead of re-laying out and re-framing. Keyed by the
-// document fingerprint when there is one, else by the document object itself.
+// reuses the last one (and the transform the reader left it at) instead of re-laying out and re-framing. Keyed like the
+// session cache (fingerprint, layout inputs and layout version) when the document has a fingerprint, else by the
+// document object itself.
 interface MapCacheEntry { scene: Scene; fallback: boolean; transform?: Transform }
-let byFingerprint: { fingerprint: string; entry: MapCacheEntry } | null = null;
+let byKey: { key: string; entry: MapCacheEntry } | null = null;
 let byDocument = new WeakMap<Doc, MapCacheEntry>();
 function cachedMap(d: Doc): MapCacheEntry | undefined {
-  const fp = d.catalog.database.fingerprint;
-  return fp ? (byFingerprint?.fingerprint === fp ? byFingerprint.entry : undefined) : byDocument.get(d);
+  const key = mapSceneKey(d);
+  return key ? (byKey?.key === key ? byKey.entry : undefined) : byDocument.get(d);
 }
 function storeMap(d: Doc, entry: MapCacheEntry): void {
-  const fp = d.catalog.database.fingerprint;
-  if (fp) byFingerprint = { fingerprint: fp, entry }; else byDocument.set(d, entry);
+  const key = mapSceneKey(d);
+  if (key) byKey = { key, entry }; else byDocument.set(d, entry);
 }
 /** Test hook: forget every cached map layout. */
-export function resetMapCache(): void { byFingerprint = null; byDocument = new WeakMap(); }
+export function resetMapCache(): void { byKey = null; byDocument = new WeakMap(); }
 declare global { interface Window { __flowerdMapLayoutMs?: number } }
 </script>
 <script setup lang="ts">
@@ -29,7 +31,7 @@ import { gridLayout } from '~/utils/layoutClient';
 import type { Rect } from '~/utils/viewport';
 import { clusterNavId, type NavNode, type NavScene, type NavigableViewExpose } from '~/utils/spatialNav';
 import { intersects } from '~/utils/viewport';
-import { placeOverviewLabels, estimateWidth, type LabelInput, type PlacedLabel, type Measure } from '~/utils/overviewLabels';
+import { placeOverviewLabels, quantiseScale, estimateWidth, type LabelInput, type PlacedLabel, type Measure } from '~/utils/overviewLabels';
 import { readMapScene, writeMapScene } from '~/utils/mapSceneCache';
 import { mapCounts, type StatusCounts } from '~/utils/statusCounts';
 
@@ -137,8 +139,8 @@ const labelInputs = computed<LabelInput[]>(() => (scene.value?.clusters ?? []).f
 }));
 let placedFor: { k: number; inputs: LabelInput[]; labels: Map<string, PlacedLabel> } | null = null;
 function overviewLabel(c: MapCluster, k: number): PlacedLabel | undefined {
-  const inputs = labelInputs.value;
-  if (!placedFor || placedFor.k !== k || placedFor.inputs !== inputs) placedFor = { k, inputs, labels: new Map(placeOverviewLabels(inputs, k, measure).map((l) => [l.id, l])) };
+  const inputs = labelInputs.value; const kq = quantiseScale(k);
+  if (!placedFor || placedFor.k !== kq || placedFor.inputs !== inputs) placedFor = { k: kq, inputs, labels: new Map(placeOverviewLabels(inputs, kq, measure).map((l) => [l.id, l])) };
   return placedFor.labels.get(c.id);
 }
 const noTables = new Set<string>();

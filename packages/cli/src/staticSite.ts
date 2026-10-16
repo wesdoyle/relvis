@@ -82,9 +82,13 @@ function hasMarker(dir: string): boolean {
  */
 export function checkOutputDir(out: string, ctx: { cwd: string; explorer: string }): void {
   const refuse = (why: string) => { throw new CliError(`refusing to use ${resolve(out)} as the output directory: ${why}`); };
-  // A dangling symlink cannot be created as a directory; catch it before the (slow) generate step.
-  let link = false; try { link = lstatSync(resolve(out)).isSymbolicLink(); } catch { /* missing */ }
-  if (link && !existsSync(resolve(out))) refuse(`it is a symbolic link to ${readlinkSync(resolve(out))}, which does not exist`);
+  // A dangling symlink cannot be created as a directory, whether it is `-o` itself or an ancestor (`-o link/sub`);
+  // catch it before the (slow) generate step. Walk up to the first path that exists (lstat sees the link itself).
+  for (let p = resolve(out); ; p = dirname(p)) {
+    let st: ReturnType<typeof lstatSync> | null = null; try { st = lstatSync(p); } catch { /* missing: go up */ }
+    if (st) { if (st.isSymbolicLink() && !existsSync(p)) refuse(`${p} is a symbolic link to ${readlinkSync(p)}, which does not exist`); break; }
+    if (dirname(p) === p) break;
+  }
   const dir = canonical(out);
   if (dir === parse(dir).root) refuse('it is the root directory');
   if (dir === canonical(homedir())) refuse('it is the home directory');

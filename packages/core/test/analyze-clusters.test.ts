@@ -23,13 +23,14 @@ describe('findClusters', () => {
     expect(clusters.map((k) => k.id)).toEqual(['a', 'b']);
     expect(tableCluster['b.z']).toBe('b');
   });
-  it('large schema: communities follow FK structure, hubs attach to their best cluster, names come from prefixes', () => {
+  it('large schema: communities follow FK structure, hubs attach to their best cluster and name it, other names come from prefixes', () => {
     const c = chainSchema(['order', 'invoice', 'ship'], 12, 1);
     const rels = deriveRelationships(c, {});
     const hubs = findHubs(rels, c.tables.map((t) => t.id), {});
     expect(hubs.map((h) => h.table)).toEqual(['s.hub0']);
     const { clusters, tableCluster } = findClusters(c, rels, hubs, {});
-    expect(clusters.map((k) => k.name).sort()).toEqual(['invoice', 'order', 'ship']);
+    // The cluster the hub joins (the invoice chain) is named after the hub; the others by their prefix.
+    expect(clusters.map((k) => k.name).sort()).toEqual(['hub0', 'order', 'ship']);
     expect(new Set(Object.values(tableCluster)).size).toBe(3);
     expect(tableCluster['s.hub0']).toBeDefined();
     expect(Object.keys(tableCluster)).toHaveLength(37);
@@ -109,6 +110,16 @@ describe('commonPrefix', () => {
 });
 
 describe('clusterName', () => {
+  it('names a cluster after its hub before any prefix or token rule', () => {
+    expect(clusterName(['order_item', 'order_line', 'order_note', 'tenants'], 'order_item', 'tenants')).toBe('tenants');
+    expect(clusterName(['a', 'b'], 'a', 'accounts_2')).toBe('accounts');
+  });
+  it('synthetic-500: the hub clusters are named after their hubs', () => {
+    const doc = JSON.parse(readFileSync(new URL('../fixtures/synthetic-500.json', import.meta.url), 'utf8')) as { analysis: { clusters: Array<{ id: string }>; tableCluster: Record<string, string> } };
+    const ids = doc.analysis.clusters.map((c) => c.id);
+    expect(ids).toContain('core:tenants'); expect(ids).toContain('core:users');
+    expect(doc.analysis.tableCluster['core.tenants']).toBe('core:tenants');
+  });
   it('uses the 60% common prefix first', () => { expect(clusterName(['order_item', 'order_line', 'order_note', 'invoice', 'ship'], 'invoice')).toBe('order'); });
   it('else the most frequent leading name token when at least 40% of members share it', () => {
     expect(clusterName(['campaign_note_37', 'campaign_item_2', 'device_x', 'order_y', 'report_z'], 'device_x')).toBe('campaign');
@@ -148,7 +159,7 @@ describe('findClusters on Pagila: partitions and views', () => {
     const rels = deriveRelationships(c, {});
     const a = findClusters(c, rels, findHubs(rels, c.tables.map((t) => t.id).filter((id) => !parts.includes(id)), {}), {});
     for (const p of parts) expect(a.tableCluster[p], p).toBe(a.tableCluster['s.order_3']);
-    expect(a.clusters.map((k) => k.name).sort()).toEqual(['invoice', 'order', 'ship']);
+    expect(a.clusters.map((k) => k.name).sort()).toEqual(['hub0', 'order', 'ship']); // the hub's cluster is named after it
     expect(a.clusters.find((k) => k.name === 'unlinked')).toBeUndefined();
   });
   it('two-level partitioning: a sub-partitioned child and its leaves fold into the root, not Louvain', () => {
@@ -167,7 +178,7 @@ describe('findClusters on Pagila: partitions and views', () => {
     const rels = deriveRelationships(c, {});
     const a = analyze(c);
     for (const id of [mid, ...leaves]) expect(a.tableCluster[id], id).toBe(a.tableCluster['s.order_3']);
-    expect(a.clusters.map((k) => k.name).sort()).toEqual(['invoice', 'order', 'ship']);
+    expect(a.clusters.map((k) => k.name).sort()).toEqual(['hub0', 'order', 'ship']); // the hub's cluster is named after it
     // hub denominator: the same hubs as computed over non-partition tables only
     expect(a.hubs).toEqual(findHubs(rels, c.tables.map((t) => t.id).filter((id) => !roots.has(id)), {}));
     const orderCluster = a.clusters.find((k) => k.id === a.tableCluster['s.order_3'])!;

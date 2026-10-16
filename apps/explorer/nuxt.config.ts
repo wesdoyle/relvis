@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+// The explorer version, compiled into the app: the map scene cache key includes it, so a new version re-lays out.
+const version = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 // Set by `flowerd build`: emit the client as a single script and a single stylesheet, so the CLI can turn it into a
 // classic script that loads from file:// (no module chunks, no runtime preloading of CSS or JS dependencies).
@@ -15,6 +19,7 @@ export default defineNuxtConfig({
   alias: { '#layout-worker': layoutWorker },
   experimental: { appManifest: false },
   vite: {
+    define: { __FLOWERD_VERSION__: JSON.stringify(version) },
     // Static builds embed the worker as one classic (IIFE) script, started from a Blob URL; served builds load the
     // module worker by URL, so the app chunk does not carry ELK.
     worker: { format: singleBundle ? 'iife' : 'es' },

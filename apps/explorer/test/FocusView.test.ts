@@ -49,7 +49,6 @@ describe('FocusView', () => {
     const edge = w.find('[data-edge="app.teams.teams_owner_fk"]');
     await edge.trigger('pointerenter');
     const tip = w.find('[data-edge-tooltip]');
-    expect(tip.attributes('role')).toBe('tooltip');
     expect(tip.text()).toContain('teams_owner_fk');
     expect(tip.text()).toMatch(/teams\.owner_id → users\.id/);
     expect(tip.text()).toMatch(/many-to-one, (optional|mandatory)/);

@@ -323,10 +323,12 @@ Runs in `packages/core` after extraction, in both modes, and writes the
   of their view-dependency targets belong to (ties go to the smallest
   cluster id in code-unit order), and go to "unlinked" only when they
   reference nothing clustered. Each
-  cluster is named by the longest common table-name prefix shared by
-  at least 60% of its members, else by the most frequent leading
-  name token (the part before the first underscore) when at least 40%
-  of members share it, else by its highest-degree member. Trailing
+  cluster is named after its hub when it contains one (the
+  highest-degree hub if several), else the longest common table-name
+  prefix shared by at least 60% of its members, else the most
+  frequent leading name token (the part before the first underscore)
+  when at least 40% of members share it, else its highest-degree
+  member. Trailing
   numeric suffixes are stripped from the name (`campaign_note_37`
   becomes `campaign_note`).
   Clusters smaller than 3 tables merge into their best-connected

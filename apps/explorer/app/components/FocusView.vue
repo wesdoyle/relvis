@@ -8,6 +8,7 @@ import { resolveSelection } from '~/utils/selection';
 import { edgeTooltip } from '~/utils/edgeTooltip';
 import { prefersReducedMotion } from '~/utils/motion';
 import { ANIMATION_MS } from '~/composables/useCanvas';
+import { FOCUS_CAP } from '~/composables/useFocusScene';
 import { focusCounts, hiddenNearby, type StatusCounts } from '~/utils/statusCounts';
 
 const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
@@ -39,7 +40,9 @@ const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas
 const navScene = computed<NavScene | null>(() => (scene.value ? { nodes: scene.value.nodes, bounds: scene.value.bounds } : null));
 const hiddenHere = computed(() => {
   const s = state.value; if (!s.t) return 0;
-  return hiddenNearby(props.doc, s.t, s.d, props.hidden, { includeAudit: s.audit, collapseJunctions: s.junction, includeViews: s.views });
+  // The same options as useFocusScene's neighbourhood (a view focus always includes views).
+  const includeViews = s.views || tables.value.get(s.t)?.kind === 'view' || tables.value.get(s.t)?.kind === 'materialized_view';
+  return hiddenNearby(props.doc, s.t, s.d, props.hidden, { cap: FOCUS_CAP, includeAudit: s.audit, collapseJunctions: s.junction, includeViews });
 });
 const counts = computed<StatusCounts | null>(() => (scene.value ? focusCounts(scene.value, hiddenHere.value) : null));
 defineExpose({ navScene, fit: refit, centerOn, visibleRect, counts } satisfies NavigableViewExpose);

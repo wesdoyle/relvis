@@ -89,6 +89,7 @@ describe('checkOutputDir', () => {
   it('refuses a dangling symlink up front (the build would fail only after generating)', () => {
     const link = join(base, 'dangling'); symlinkSync(join(base, 'nowhere', 'site'), link);
     expect(() => checkOutputDir(link, ctx)).toThrow(/symbolic link to .*does not exist/);
+    expect(() => checkOutputDir(join(link, 'sub', 'site'), ctx)).toThrow(/dangling is a symbolic link to .*does not exist/);
   });
   it('prepareOutputDir empties the directory and marks it at once, so an interrupted copy stays rebuildable', () => {
     const dir = join(base, 'prep'); mkdirSync(dir); writeFileSync(join(dir, MARKER), markerText()); writeFileSync(join(dir, 'old.js'), 'x');

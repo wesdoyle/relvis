@@ -4,7 +4,7 @@
 defineProps<{ title: string; lines: string[]; x: number; y: number }>();
 </script>
 <template>
-  <div class="edge-tip" role="tooltip" data-edge-tooltip :style="{ left: `${x}px`, top: `${y}px` }">
+  <div class="edge-tip" data-edge-tooltip :style="{ left: `${x}px`, top: `${y}px` }">
     <div class="title mono">{{ title }}</div>
     <div v-for="(l, i) in lines" :key="i" class="line" :class="{ mono: l.includes('→') }">{{ l }}</div>
   </div>

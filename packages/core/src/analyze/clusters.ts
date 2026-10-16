@@ -23,11 +23,13 @@ export function commonPrefix(names: string[]): string | null {
 const stripNumericSuffix = (name: string) => name.replace(/(?:_\d+)+$/, '') || name;
 
 /**
- * Spec §7 cluster name: the longest common prefix shared by at least 60% of member names; else the most frequent
- * leading name token if at least 40% of members share it (ties: code-unit order); else the highest-degree member's
- * name. Trailing numeric suffixes are stripped from the result.
+ * Spec §7 cluster name: the hub's name when the cluster contains a hub (`hubName`, its highest-degree hub); else the
+ * longest common prefix shared by at least 60% of member names; else the most frequent leading name token if at least
+ * 40% of members share it (ties: code-unit order); else the highest-degree member's name. Trailing numeric suffixes
+ * are stripped from the result.
  */
-export function clusterName(names: string[], topName: string): string {
+export function clusterName(names: string[], topName: string, hubName?: string): string {
+  if (hubName) return stripNumericSuffix(hubName);
   const prefix = commonPrefix(names);
   if (prefix) return stripNumericSuffix(prefix);
   const counts = new Map<string, number>();
@@ -110,7 +112,8 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       members.sort(compareStrings);
       const names = members.map((id) => id.slice(schema.length + 1));
       const top = [...members].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || compareStrings(a, b))[0]!;
-      const name = clusterName(names, top.slice(schema.length + 1));
+      const hub = members.filter((m) => hubSet.has(m)).sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || compareStrings(a, b))[0];
+      const name = clusterName(names, top.slice(schema.length + 1), hub?.slice(schema.length + 1));
       let id = `${schema}:${slug(name)}`; let n = 2;
       while (used.has(id)) { id = `${schema}:${slug(name)}-${n++}`; }
       used.add(id);

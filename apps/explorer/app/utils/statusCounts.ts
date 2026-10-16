@@ -32,9 +32,12 @@ export function focusCounts(scene: Pick<FocusScene, 'nodes' | 'edges'>, hidden: 
   return { tables: scene.nodes.length, edges: scene.edges.filter((e) => e.meta.kind === 'fk' || e.meta.kind === 'junction').length, hidden };
 }
 
-/** Hidden tables the focus view leaves out: those within `depth` hops of the focus table had nothing been hidden (no cap). */
-export function hiddenNearby(doc: SchemaDocument, focus: string, depth: 1 | 2 | 3, hidden: Set<string>, o: { includeAudit: boolean; collapseJunctions: boolean; includeViews: boolean }): number {
+/**
+ * Hidden tables the focus view leaves out: the hidden ids the same neighbourhood (same depth, cap and filters as the
+ * view) would have included had nothing been hidden.
+ */
+export function hiddenNearby(doc: SchemaDocument, focus: string, depth: 1 | 2 | 3, hidden: Set<string>, o: { cap: number; includeAudit: boolean; collapseJunctions: boolean; includeViews: boolean }): number {
   if (!hidden.size) return 0;
-  const nb = neighborhood(doc, focus, { depth, cap: Number.POSITIVE_INFINITY, hidden: new Set(), ...o });
+  const nb = neighborhood(doc, focus, { depth, hidden: new Set(), ...o });
   return nb.tables.filter((id) => id !== focus && hidden.has(id)).length;
 }

@@ -9,6 +9,9 @@ export type Measure = (text: string, px: number) => number;
 /** Text width estimate for Inter at weight 650: 0.6 em per character. Used where no canvas is available (tests, SSR). */
 export const estimateWidth: Measure = (text, px) => text.length * px * 0.6;
 
+/** The scale in 2% steps: labels are placed (and cached) per step, so a zoom re-places them a few times, not every frame. */
+export function quantiseScale(k: number): number { return Math.pow(1.02, Math.round(Math.log(k) / Math.log(1.02))); }
+
 const MAX_PX = 13, MIN_PX = 9, PAD = 3, MIN_CHARS = 5;
 type Box = { x0: number; y0: number; x1: number; y1: number };
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;

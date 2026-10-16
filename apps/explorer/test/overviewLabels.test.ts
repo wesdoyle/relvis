@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { placeOverviewLabels, estimateWidth, type LabelInput } from '../app/utils/overviewLabels';
+import { placeOverviewLabels, quantiseScale, estimateWidth, type LabelInput } from '../app/utils/overviewLabels';
 
 const box = (l: { px: number; schema: string | null; name: string }, c: LabelInput, k: number) => {
   const w = Math.max(estimateWidth(l.name, l.px), l.schema ? estimateWidth(l.schema, l.px * 0.85) : 0), h = l.px * (l.schema ? 2.1 : 1.2);
@@ -44,5 +44,10 @@ describe('placeOverviewLabels', () => {
     const stack: LabelInput[] = [0, 1, 2].map((i) => ({ id: `s${i}`, x: 0, y: i * 10, width: 60, height: 8, name: `cluster_number_${i}`, schema: null, priority: 3 - i }));
     const labels = placeOverviewLabels(stack, 0.2);
     for (const l of labels) expect(l.name.length).toBeGreaterThan(0);
+  });
+  it('quantises the scale to 2% steps', () => {
+    expect(quantiseScale(0.2)).toBe(quantiseScale(0.2015));
+    expect(quantiseScale(0.2)).not.toBe(quantiseScale(0.21));
+    expect(Math.abs(quantiseScale(0.3) / 0.3 - 1)).toBeLessThanOrEqual(0.01);
   });
 });

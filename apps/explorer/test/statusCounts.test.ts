@@ -39,8 +39,15 @@ describe('focusCounts', () => {
     const scene = { nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], edges: [{ meta: { kind: 'fk' } }, { meta: { kind: 'junction' } }, { meta: { kind: 'view' } }, { meta: { kind: 'partition' } }] };
     expect(focusCounts(scene as never, 2)).toEqual({ tables: 3, edges: 2, hidden: 2 });
   });
-  it('hiddenNearby counts hidden tables within the view depth of the focus table', () => {
-    expect(hiddenNearby(tiny, 'app.users', 1, new Set(['app.teams', 'app.nowhere']), { includeAudit: true, collapseJunctions: false, includeViews: false })).toBe(1);
-    expect(hiddenNearby(tiny, 'app.users', 1, new Set(), { includeAudit: true, collapseJunctions: false, includeViews: false })).toBe(0);
+  const o = { cap: 40, includeAudit: true, collapseJunctions: false, includeViews: false };
+  it('hiddenNearby counts hidden tables the neighbourhood would otherwise include', () => {
+    expect(hiddenNearby(tiny, 'app.users', 1, new Set(['app.teams', 'app.nowhere']), o)).toBe(1);
+    expect(hiddenNearby(tiny, 'app.users', 1, new Set(), o)).toBe(0);
+  });
+  it('hiddenNearby uses the view\'s cap: a hidden table beyond the cap is not counted', () => {
+    const hidden = new Set(['app.teams', 'app.profiles', 'app.tasks', 'app.memberships']);
+    const all = hiddenNearby(tiny, 'app.users', 1, hidden, o);
+    expect(all).toBeGreaterThan(1);
+    expect(hiddenNearby(tiny, 'app.users', 1, hidden, { ...o, cap: 2 })).toBe(1);
   });
 });
