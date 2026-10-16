@@ -4,7 +4,7 @@ export { fingerprint, canonicalJson } from './model/fingerprint.ts';
 export { parseDocument, emptyAnalysis } from './model/document.ts';
 export { partitionRoots } from './model/partitions.ts';
 export { buildDocument } from './model/build.ts';
-export { extractLive, LiveExtractError, type LiveExtractOptions } from './extract/live/index.ts';
+export { extractLive, extractLiveWithStats, LiveExtractError, type LiveExtractOptions } from './extract/live/index.ts';
 export { checkConnection, type CheckReport } from './extract/live/check.ts';
 export {
   resolveConnection, parseConnectionString, postgresOptions, connectionForChild, connectionLabel, connectionHint, sanitizeConnectionError,

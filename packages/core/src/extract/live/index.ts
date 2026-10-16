@@ -1,8 +1,9 @@
 import type { TransactionSql } from 'postgres';
-import { resolveOptions, type ExtractOptions } from '../options.ts';
-import type { Catalog, Constraint, TypeDef, Warning } from '../../model/types.ts';
+import { resolveOptions, type SchemaFilter, type ExtractOptions } from '../options.ts';
+import type { Catalog, Constraint, Stats, TypeDef, Warning } from '../../model/types.ts';
 import { mapColumn, mapFkAction, mapMatch, relkindToKind } from './map.ts';
 import * as q from './queries.ts';
+import * as qs from './statsQueries.ts';
 import { compareStrings } from '../../util/compare.ts';
 import { connectionHint, connectionLabel, sanitizeConnectionError, type ConnectionOptions, type ResolvedConnection } from './connection.ts';
 import { isDegradable, LiveExtractError, withSession, type SessionOptions } from './session.ts';
@@ -33,6 +34,8 @@ export interface CatalogRows {
   denied: string[];
   /** False when the schemas query was denied (owners and comments are then unknown). */
   schemasRead: boolean;
+  /** Oids (as text) of relations another session holds or awaits ACCESS EXCLUSIVE on. */
+  lockedOids: string[];
 }
 
 /**
@@ -40,7 +43,7 @@ export interface CatalogRows {
  * every other query runs in its own savepoint and, if the role or server cannot run it, is rolled back to the
  * savepoint, recorded as a `catalog_query_denied` warning, and treated as empty.
  */
-export async function readCatalogRows(tx: TransactionSql, opts: Required<ExtractOptions>, r: ResolvedConnection, warnings: Warning[]): Promise<CatalogRows> {
+export async function readCatalogRows(tx: TransactionSql, opts: SchemaFilter, r: ResolvedConnection, warnings: Warning[]): Promise<CatalogRows> {
   const [{ version, db }] = await tx<[{ version: string; db: string }]>`select current_setting('server_version') as version, current_database() as db`;
   const lockedRows = await q.qLocked(tx);
   const o = { ...opts, locked: lockedRows.map((l) => l.oid) };
@@ -79,19 +82,89 @@ export async function readCatalogRows(tx: TransactionSql, opts: Required<Extract
     const shown = locked.slice(0, 5).join(', ') + (locked.length > 5 ? `, and ${locked.length - 5} more` : '');
     warnings.push({ code: 'table_locked', message: `${locked.length} table${locked.length === 1 ? ' was' : 's were'} locked by another session (${shown}): their column defaults, constraint definitions, indexes, partition bounds and sizes were not read.` });
   }
-  return { version, db, schemas, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps, sizes, denied, schemasRead };
+  return { version, db, schemas, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps, sizes, denied, schemasRead, lockedOids: o.locked };
+}
+
+export interface StatsRows {
+  context: qs.StatsContextRow; tables: qs.TableStatsRow[]; indexes: qs.IndexStatsRow[]; columns: qs.ColumnStatsRow[];
+}
+
+/** What each stats query provides, for the warning when the role cannot run it. */
+const STATS_PARTS = {
+  context: ['statistics context', 'no usage statistics were collected'],
+  tables: ['table usage statistics', 'table scan, write and vacuum counts are missing'],
+  indexes: ['index usage statistics', 'index scan counts and sizes are missing'],
+  columns: ['column statistics', 'column null fractions and distinct estimates are missing'],
+} as const;
+
+/**
+ * Runs the usage-statistics queries in the same snapshot transaction as the catalog. Each runs in its own savepoint;
+ * one the role or server cannot run is rolled back, recorded as a `stats_query_denied` warning and treated as empty.
+ * Returns null when even the context could not be read.
+ */
+export async function readStatsRows(tx: TransactionSql, lockedOids: string[], r: ResolvedConnection, warnings: Warning[]): Promise<StatsRows | null> {
+  const guarded = async <T>(key: keyof typeof STATS_PARTS, run: (sp: TransactionSql) => Promise<T[]>): Promise<T[] | null> => {
+    try { return await tx.savepoint((sp) => run(sp)) as T[]; }
+    catch (e) {
+      if (!isDegradable(e)) throw e;
+      const [what, consequence] = STATS_PARTS[key];
+      warnings.push({ code: 'stats_query_denied', message: `Could not read ${what}: ${sanitizeConnectionError(e, r)}. In the usage statistics, ${consequence}.` });
+      return null;
+    }
+  };
+  const context = (await guarded('context', (sp) => qs.qStatsContext(sp)))?.[0];
+  if (!context) return null;
+  const hasLastScan = context.server_version_num >= 160000;
+  const tables = await guarded('tables', (sp) => qs.qTableStats(sp, hasLastScan)) ?? [];
+  const indexes = await guarded('indexes', (sp) => qs.qIndexStats(sp, hasLastScan, lockedOids)) ?? [];
+  const columns = await guarded('columns', (sp) => qs.qColumnStats(sp)) ?? [];
+  return { context, tables, indexes, columns };
+}
+
+/** Builds an object with keys in code-unit order, so the document JSON is deterministic. */
+const sortedRecord = <T>(entries: [string, T][]): Record<string, T> =>
+  Object.fromEntries(entries.sort((a, b) => compareStrings(a[0], b[0])));
+
+/** Maps stats rows to the document model, keeping only objects that are in the extracted catalog. */
+export function mapStats(rows: StatsRows, tableIds: Set<string>, indexIds: Set<string>): Stats {
+  const c = rows.context;
+  return {
+    context: { collectedAt: c.collected_at, statsReset: c.stats_reset, serverStartedAt: c.server_started_at, inRecovery: c.in_recovery, serverVersionNum: c.server_version_num },
+    tables: sortedRecord(rows.tables.filter((t) => tableIds.has(`${t.schema}.${t.name}`)).map((t) => [`${t.schema}.${t.name}`, {
+      seqScan: t.seq_scan, idxScan: t.idx_scan, lastSeqScan: t.last_seq_scan, lastIdxScan: t.last_idx_scan,
+      insertedRows: t.n_tup_ins, updatedRows: t.n_tup_upd, deletedRows: t.n_tup_del, liveRows: t.n_live_tup, deadRows: t.n_dead_tup, modifiedSinceAnalyze: t.n_mod_since_analyze,
+      lastVacuum: t.last_vacuum, lastAutovacuum: t.last_autovacuum, lastAnalyze: t.last_analyze, lastAutoanalyze: t.last_autoanalyze,
+    }])),
+    indexes: sortedRecord(rows.indexes.filter((i) => indexIds.has(`${i.schema}.${i.table}.${i.name}`))
+      .map((i) => [`${i.schema}.${i.table}.${i.name}`, { scans: i.scans, lastScan: i.last_scan, sizeBytes: i.size_bytes }])),
+    columns: sortedRecord(rows.columns.filter((col) => tableIds.has(`${col.schema}.${col.table}`))
+      .map((col) => [`${col.schema}.${col.table}.${col.column}`, { nullFraction: col.null_frac, distinctEstimate: col.n_distinct }])),
+  };
 }
 
 /**
  * Extracts the catalog from a live database. `conn` is a connection string (postgres://, jdbc:postgresql:// or libpq
  * keywords) or connection options; see resolveConnection for how the rest is filled in. SELECT-only, in one
- * read-only transaction.
+ * read-only transaction. Does not collect usage statistics; see extractLiveWithStats.
  */
 export async function extractLive(conn: string | ConnectionOptions, options: LiveExtractOptions = {}): Promise<Catalog> {
+  return (await extractLiveWithStats(conn, { ...options, stats: false })).catalog;
+}
+
+/**
+ * Like extractLive, and also reads usage statistics (pg_stat_user_tables, pg_stat_user_indexes, pg_stats) in the
+ * same snapshot unless `options.stats` is false. `stats` is null when disabled or when the server's statistics
+ * context could not be read (a `stats_query_denied` warning then says so).
+ */
+export async function extractLiveWithStats(conn: string | ConnectionOptions, options: LiveExtractOptions = {}): Promise<{ catalog: Catalog; stats: Stats | null }> {
   const o = resolveOptions(options);
   const warnings: Warning[] = [];
-  const { version, db, schemas: schemaRows, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps, sizes, schemasRead } =
-    await withSession(conn, options, (tx, r) => readCatalogRows(tx, o, r, warnings));
+  const { rows, statsRows } = await withSession(conn, options, async (tx, r) => {
+    const rows = await readCatalogRows(tx, o, r, warnings);
+    const statsRows = options.stats === false ? null : await readStatsRows(tx, rows.lockedOids, r, warnings);
+    return { rows, statsRows };
+  });
+  const { version, db, schemas: schemaRows, tables, inherits, columns, constraints, indexes, types, sequences, viewDeps, sizes, schemasRead } = rows;
   const sizeOf = new Map(sizes.map((s) => [`${s.schema}.${s.name}`, s.size_bytes]));
   const tableIds = new Set(tables.map((t) => `${t.schema}.${t.name}`));
   const partitionOf = new Map<string, string>(); const inheritsMap = new Map<string, string[]>();
@@ -118,7 +191,7 @@ export async function extractLive(conn: string | ConnectionOptions, options: Liv
   // Without the schemas query, owners and comments are unknown but the names still follow from the objects.
   const schemas = schemasRead ? schemaRows : [...used].map((name) => ({ name, owner: null, comment: null }));
 
-  return {
+  const catalog: Catalog = {
     database: { name: db, serverVersion: version, extractedAt: new Date().toISOString(), source: 'live' },
     schemas: schemas.filter((s) => used.has(s.name)).map((s) => ({ name: s.name, owner: s.owner, comment: s.comment })).sort((a, b) => compareStrings(a.name, b.name)),
     tables: tables.map((t) => {
@@ -135,4 +208,6 @@ export async function extractLive(conn: string | ConnectionOptions, options: Liv
     viewDependencies: viewDeps.map((v) => ({ view: v.view, references: v.references })).sort((a, b) => compareStrings(a.view, b.view) || compareStrings(a.references, b.references)),
     extraction: { warnings },
   };
+  const stats = statsRows ? mapStats(statsRows, new Set(catalog.tables.map((t) => t.id)), new Set(catalog.indexes.map((i) => i.id))) : null;
+  return { catalog, stats };
 }

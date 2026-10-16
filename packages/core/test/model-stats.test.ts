@@ -32,7 +32,9 @@ describe('stats in the document', () => {
     const json = JSON.parse(JSON.stringify(doc));
     json.stats.tables['app.users'].futureField = 42;
     json.stats.context.futureField = 'x';
-    expect(() => parseDocument(json)).not.toThrow();
+    const parsed = parseDocument(json);
+    expect((parsed.stats!.tables['app.users'] as Record<string, unknown>)['futureField']).toBe(42);
+    expect((parsed.stats!.context as Record<string, unknown>)['futureField']).toBe('x');
   });
   it('rejects a malformed stats block', () => {
     const doc = JSON.parse(JSON.stringify(buildDocument(tiny.catalog, emptyAnalysis(), stats)));

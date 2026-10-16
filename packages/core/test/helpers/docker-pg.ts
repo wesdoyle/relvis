@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll } from 'vitest';
@@ -15,28 +15,46 @@ async function freePort(): Promise<number> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** A running postgres:16-alpine container. Each test gets its own database in it, so tests stay isolated. */
+export const DEFAULT_IMAGE = 'postgres:16-alpine';
+
+export interface ContainerOptions {
+  /** Docker image (default postgres:16-alpine). */
+  image?: string | undefined;
+  /** Extra `docker run` arguments placed before the image (e.g. --network). */
+  runArgs?: string[];
+  /** Arguments passed to the postgres server (e.g. ['-c', 'wal_level=replica']). */
+  serverArgs?: string[];
+}
+
+/** A running postgres container. Each test gets its own database in it, so tests stay isolated. */
 export interface PgServer {
-  /** Creates a database, loads the SQL files into it with psql, and returns its connection URL. */
-  database(sqlFiles: string[], name?: string): string;
+  /**
+   * Creates a database, loads each source into it with psql, and returns its connection URL. A source is a path to
+   * an existing SQL file or, otherwise, SQL text.
+   */
+  database(sources: string[], name?: string): string;
   stop(): void;
 }
 
-interface Container { id: string; port: number; psql(db: string, input: Buffer | string, what: string): void; stop(): void }
+export interface Container { id: string; port: number; psql(db: string, input: Buffer | string, what: string): void; stop(): void }
 
-async function startContainer(): Promise<Container> {
+export async function waitReady(id: string): Promise<boolean> {
+  const ready = () => spawnSync('docker', ['exec', id, 'pg_isready', '-U', 'postgres'], { stdio: 'ignore' }).status === 0;
+  // The image's init server restarts once, so require two consecutive successes.
+  for (let i = 0; i < 120; i++) {
+    if (ready()) { await sleep(500); if (ready()) return true; } else await sleep(500);
+  }
+  return false;
+}
+
+export async function startContainer(opts: ContainerOptions = {}): Promise<Container> {
   const port = await freePort();
-  const id = execFileSync('docker', ['run', '-d', '--rm', '-e', 'POSTGRES_PASSWORD=pw', '-p', `127.0.0.1:${port}:5432`, 'postgres:16-alpine']).toString().trim();
+  const id = execFileSync('docker', ['run', '-d', '--rm', '-e', 'POSTGRES_PASSWORD=pw', '-p', `127.0.0.1:${port}:5432`,
+    ...(opts.runArgs ?? []), opts.image ?? DEFAULT_IMAGE, ...(opts.serverArgs ?? [])]).toString().trim();
   // -v: the image declares a data VOLUME; without it every test container leaves an anonymous volume behind.
   const stop = () => { spawnSync('docker', ['rm', '-fv', id], { stdio: 'ignore' }); };
   try {
-    const ready = () => spawnSync('docker', ['exec', id, 'pg_isready', '-U', 'postgres'], { stdio: 'ignore' }).status === 0;
-    let up = false;
-    // The image's init server restarts once, so require two consecutive successes.
-    for (let i = 0; i < 120 && !up; i++) {
-      if (ready()) { await sleep(500); up = ready(); } else await sleep(500);
-    }
-    if (!up) throw new Error('postgres container did not become ready in time');
+    if (!(await waitReady(id))) throw new Error('postgres container did not become ready in time');
   } catch (e) { stop(); throw e; }
   const psql = (db: string, input: Buffer | string, what: string) => {
     const r = spawnSync('docker', ['exec', '-i', id, 'psql', '-v', 'ON_ERROR_STOP=1', '-q', '-U', 'postgres', '-d', db], { input });
@@ -47,16 +65,20 @@ async function startContainer(): Promise<Container> {
 
 function databaseFactory(c: Container): PgServer['database'] {
   let n = 0;
-  return (sqlFiles, name = `t${++n}`) => {
+  return (sources, name = `t${++n}`) => {
     if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`unsupported database name ${name}`);
     c.psql('postgres', `CREATE DATABASE ${name};`, `CREATE DATABASE ${name}`);
-    for (const f of sqlFiles) c.psql(name, readFileSync(f), f);
+    // psql reads the script from stdin either way, so SQL text needs no temp file.
+    for (const s of sources) {
+      if (existsSync(s)) c.psql(name, readFileSync(s), s);
+      else c.psql(name, s, s.trim().slice(0, 60));
+    }
     return `postgres://postgres:pw@127.0.0.1:${c.port}/${name}`;
   };
 }
 
-export async function startPostgres(): Promise<PgServer> {
-  const c = await startContainer();
+export async function startPostgres(opts: ContainerOptions = {}): Promise<PgServer> {
+  const c = await startContainer(opts);
   return { database: databaseFactory(c), stop: c.stop };
 }
 
@@ -126,9 +148,9 @@ export async function startTlsPostgres(): Promise<TlsPgServer> {
  * One container for the whole test file (started before its first test, removed after its last), instead of one per
  * test. Call inside the describe block, so a skipped suite starts nothing.
  */
-export function usePostgres(): PgServer {
+export function usePostgres(opts: { image?: string } = {}): PgServer {
   let server: PgServer | null = null;
-  beforeAll(async () => { server = await startPostgres(); }, 120_000);
+  beforeAll(async () => { server = await startPostgres(opts); }, 120_000);
   afterAll(() => { server?.stop(); });
   const live = () => { if (!server) throw new Error('postgres container is not running'); return server; };
   return { database: (files, name) => live().database(files, name), stop: () => live().stop() };
@@ -143,5 +165,57 @@ export function useTlsPostgres(): TlsPgServer {
   return {
     get port() { return live().port; }, get caFile() { return live().caFile; }, get wrongCaFile() { return live().wrongCaFile; },
     database: (files, name) => live().database(files, name), sql: (db, sql) => live().sql(db, sql), stop: () => live().stop(),
+  };
+}
+
+/**
+ * A primary and a hot standby streaming from it (pg_basebackup -R into a second container on a private Docker
+ * network). `database` creates and loads on the primary and waits until the standby has replayed it; the returned
+ * URL points at the standby, which is read-only and reports pg_is_in_recovery() = true.
+ */
+export interface ReplicaPgServer {
+  database(sources: string[], name?: string): Promise<{ primary: string; standby: string }>;
+  stop(): void;
+}
+
+export async function startReplica(opts: { image?: string } = {}): Promise<ReplicaPgServer> {
+  const network = `flowerd-repl-${process.pid}-${Date.now()}`;
+  execFileSync('docker', ['network', 'create', network], { stdio: 'ignore' });
+  const primaryName = `${network}-primary`;
+  let primary: Container | null = null; let standby: Container | null = null;
+  const stop = () => {
+    standby?.stop(); primary?.stop();
+    spawnSync('docker', ['network', 'rm', network], { stdio: 'ignore' });
+  };
+  try {
+    primary = await startContainer({ image: opts.image, runArgs: ['--network', network, '--name', primaryName] });
+    // initdb only allows replication connections from localhost; the standby connects over the Docker network.
+    const r = spawnSync('docker', ['exec', primary.id, 'sh', '-c', 'echo "host replication all all scram-sha-256" >> /var/lib/postgresql/data/pg_hba.conf'], { stdio: 'ignore' });
+    if (r.status !== 0) throw new Error('could not allow replication connections on the primary');
+    primary.psql('postgres', 'SELECT pg_reload_conf();', 'reload');
+    const data = '/var/lib/postgresql/data';
+    // Runs as the postgres user so pg_basebackup's files are owned correctly and the entrypoint skips initdb.
+    standby = await startContainer({
+      image: opts.image,
+      runArgs: ['--network', network, '--user', 'postgres', '-e', 'PGPASSWORD=pw', '--entrypoint', 'sh'],
+      serverArgs: ['-c', `rm -rf ${data}/* && pg_basebackup -h ${primaryName} -U postgres -D ${data} -R -X stream && chmod 700 ${data} && exec docker-entrypoint.sh postgres`],
+    });
+  } catch (e) { stop(); throw e; }
+  const p = primary; const s = standby;
+  let n = 0;
+  return {
+    async database(sources, name = `r${++n}`) {
+      const primaryUrl = databaseFactory(p)(sources, name);
+      // Replay is asynchronous: wait until the standby can see the database and the last load.
+      p.psql('postgres', 'CHECKPOINT;', 'checkpoint');
+      const lsn = spawnSync('docker', ['exec', p.id, 'psql', '-U', 'postgres', '-tAc', 'select pg_current_wal_lsn()'], { encoding: 'utf8' }).stdout.trim();
+      for (let i = 0; i < 120; i++) {
+        const out = spawnSync('docker', ['exec', s.id, 'psql', '-U', 'postgres', '-tAc', `select pg_last_wal_replay_lsn() >= '${lsn}'::pg_lsn`], { encoding: 'utf8' }).stdout.trim();
+        if (out === 't') return { primary: primaryUrl, standby: `postgres://postgres:pw@127.0.0.1:${s.port}/${name}` };
+        await sleep(250);
+      }
+      throw new Error('standby did not replay the primary in time');
+    },
+    stop,
   };
 }

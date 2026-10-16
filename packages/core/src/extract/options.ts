@@ -1,7 +1,14 @@
-export interface ExtractOptions { includeSchemas?: string[]; excludeSchemas?: string[] }
+export interface ExtractOptions {
+  includeSchemas?: string[];
+  excludeSchemas?: string[];
+  /** Live extraction only: collect usage statistics (default true). Ignored by the dump extractor. */
+  stats?: boolean;
+}
+/** The schema filters with defaults filled in. */
+export interface SchemaFilter { includeSchemas: string[]; excludeSchemas: string[] }
 export const SYSTEM_SCHEMAS = ['pg_catalog', 'information_schema', 'pg_toast'];
 
-export function resolveOptions(o: ExtractOptions): Required<ExtractOptions> {
+export function resolveOptions(o: ExtractOptions): SchemaFilter {
   return { includeSchemas: o.includeSchemas ?? [], excludeSchemas: o.excludeSchemas ?? [] };
 }
 
