@@ -24,6 +24,10 @@ describe('flowerd build', { timeout: 300_000 }, () => {
     expect(JSON.parse(readFileSync(join(out, 'schema.json'), 'utf8'))).toEqual(JSON.parse(readFileSync(tinyDoc, 'utf8')));
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     expect(html).not.toMatch(/["'(=]\/assets\//); expect(html).not.toMatch(/type="module"/);
+    // The theme is applied by an inline script in <head>, before the app loads, so a dark page never flashes light.
+    const head = html.slice(0, html.indexOf('</head>'));
+    expect(head).toMatch(/<script[^>]*>try\{var t=localStorage\.getItem\('flowerd:theme'\)/);
+    expect(head.indexOf('flowerd:theme')).toBeLessThan(html.indexOf('schema.js'));
     const window: Record<string, unknown> = {};
     runInNewContext(readFileSync(join(out, 'schema.js'), 'utf8'), { window });
     expect((window['__FLOWERD_SCHEMA__'] as { catalog: { tables: unknown[] } }).catalog.tables).toHaveLength(7);
