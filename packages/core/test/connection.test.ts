@@ -158,9 +158,10 @@ describe('TLS mapping', () => {
 
 describe('errors', () => {
   const r = resolveConnection({ url: 'postgres://ro:Sup3r-Secret@db.example.com/app' }, noPgpass);
-  it('sanitizes URLs and the literal password', () => {
+  it('sanitizes URLs and withholds text containing the literal password', () => {
+    expect(sanitizeConnectionError(new Error('boom postgres://ro:Sup3r-Secret@db.example.com/app'), r)).toBe('boom postgres://***@db.example.com/app');
     const msg = sanitizeConnectionError(new Error('boom postgres://ro:Sup3r-Secret@db.example.com/app and Sup3r-Secret again'), r);
-    expect(msg).not.toContain('Sup3r-Secret');
+    expect(msg).not.toContain('Sup3r-Secret'); expect(msg).toMatch(/withheld/);
   });
   it.each([
     [{ code: '28P01', message: 'password authentication failed for user "ro"' }, /authentication failed/],
@@ -180,3 +181,55 @@ describe('errors', () => {
     expect(connectionHint(new Error('relation "x" does not exist'), r)).toBeNull();
   });
 });
+
+describe('fix round 1: ambiguous URLs, notices, query decoding', () => {
+  const ambiguous = [
+    'postgres://u:9?zz@db.example.com/app', 'postgres://u:1234/xy@db.example.com/app', 'postgres://u:p#zz@db.example.com/app',
+    'jdbc:postgresql://u:9?zz@db.example.com/app', 'jdbc:postgresql://u:1234/xy@db.example.com/app',
+    'jdbc:postgresql://db.example.com/app?user=u&password=Se#zz&ssl=true', 'postgres://db.example.com/app?password=a#zz',
+  ];
+  it.each(ambiguous)('rejects %s without echoing any part of it', (url) => {
+    let err: unknown;
+    try { resolveConnection({ url }, noPgpass); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(ConnectionConfigError);
+    const msg = (err as Error).message;
+    expect(msg).toMatch(/password appears to contain an unencoded \/ \? or #; percent-encode it/);
+    for (const frag of ['zz', 'xy', '1234', 'db.example.com']) expect(msg).not.toContain(frag);
+  });
+  it('still accepts @ inside query values (e.g. Azure user@server) and percent-encoded passwords', () => {
+    expect(parseConnectionString('postgres://h/d?user=me@corp&password=x').fields).toMatchObject({ host: 'h', user: 'me@corp' });
+    expect(resolveConnection({ url: 'postgres://u:Se%40c%2Fr%23%3F%25@db.example.com/app' }, noPgpass).password).toBe('Se@c/r#?%');
+  });
+  it('keeps + in query values and decodes only %-sequences', () => {
+    expect(parseConnectionString('postgres://h/d?user=u&password=a+b%26c').fields.password).toBe('a+b&c');
+    expect(parseConnectionString('jdbc:postgresql://h/d?user=u&password=a+b').fields.password).toBe('a+b');
+  });
+  it('decodes percent-encoded socket hosts and treats them as local', () => {
+    const r = resolveConnection({ url: 'postgres://u:pw@%2Fvar%2Frun%2Fpostgresql/app' }, noPgpass);
+    expect(r).toMatchObject({ host: '/var/run/postgresql', sslmode: 'disable', notices: [] });
+  });
+  it('notes, by key name only: hostaddr dropped, JDBC userinfo ignored, sslrootcert unused', () => {
+    const kw = resolveConnection({ url: 'host=db.example.com hostaddr=10.9.8.7 dbname=d sslmode=verify-full' }, noPgpass);
+    expect(kw.host).toBe('db.example.com');
+    expect(kw.notices.join('\n')).toMatch(/hostaddr is ignored because host is given/);
+    expect(kw.notices.join('\n')).not.toContain('10.9.8.7');
+    const jdbc = resolveConnection({ url: 'jdbc:postgresql://u:Jdbc-Pw-1@db.example.com/app?sslmode=require' }, noPgpass);
+    expect(jdbc.password).toBeUndefined(); expect(jdbc.user).not.toBe('u');
+    expect(jdbc.notices.join('\n')).toMatch(/user:password@ part is ignored/);
+    expect(jdbc.notices.join('\n')).not.toContain('Jdbc-Pw-1');
+    const req = resolveConnection({ host: 'db.example.com', user: 'u', sslrootcert: '/ca.pem', sslmode: 'require' }, noPgpass);
+    expect(req.notices.join('\n')).toMatch(/sslrootcert is not used with sslmode=require/);
+  });
+  it('an empty password option counts as none and falls through to PGPASSWORD', () => {
+    const r = resolveConnection({ user: 'u', password: '' }, { ...noPgpass, PGPASSWORD: 'EnvPw' });
+    expect(r.password).toBe('EnvPw'); expect(r.passwordSource).toBe('env');
+  });
+  it('withholds an error text that contains the password instead of replacing it in place', () => {
+    const r = resolveConnection({ host: 'h', user: 'u', password: 'per' }, noPgpass);
+    const msg = sanitizeConnectionError(Object.assign(new Error('permission denied for table pg_rewrite'), { code: '42501' }), r);
+    expect(msg).toBe('error text withheld (it contained the password); code 42501');
+    expect(sanitizeConnectionError(new Error('permission denied'), r)).toBe('error text withheld (it contained the password); Error');
+    expect(sanitizeConnectionError(new Error('relation "x" does not exist'), r)).toBe('relation "x" does not exist');
+  });
+});
+

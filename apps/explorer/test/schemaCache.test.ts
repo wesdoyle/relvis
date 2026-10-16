@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getCachedDocument, invalidateCache, sanitizeDbError } from '../server/utils/schemaCache';
+import { getCachedDocument, invalidateCache } from '../server/utils/schemaCache';
 
 describe('schemaCache', () => {
   it('loads once within the TTL and again after it', async () => {
@@ -16,12 +16,6 @@ describe('schemaCache', () => {
     const loader = async () => { calls++; return { version: 1 } as never; };
     await getCachedDocument(loader, 5000); invalidateCache(); await getCachedDocument(loader, 5000);
     expect(calls).toBe(2);
-  });
-  it('sanitizeDbError strips credentials', () => {
-    expect(sanitizeDbError(new Error('connect to postgres://u:secret@host:5432/db failed'))).toBe('connect to postgres://***@host:5432/db failed');
-  });
-  it('sanitizeDbError masks passwords containing @', () => {
-    expect(sanitizeDbError(new Error('bad postgres://u:p@ss@host/db'))).toBe('bad postgres://***@host/db');
   });
   it('does not cache a load that was invalidated while in flight', async () => {
     invalidateCache();

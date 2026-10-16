@@ -34,4 +34,10 @@ describe('describeLiveFailure', () => {
   it('object connections report host and database', () => {
     expect(describeLiveFailure(new Error('x'), { host: 'h', port: 6543, database: 'd', password: 'P-1' })).toMatchObject({ host: 'h:6543', database: 'd' });
   });
+  it('withholds a message containing the password, and an ambiguous URL gives no target', () => {
+    const d = describeLiveFailure(new Error('permission denied'), { url: 'postgres://u:9?per@db.example.com/app', password: 'per' });
+    expect(d.message).toBe('error text withheld (it contained the password)');
+    expect(d.host).toBeNull(); expect(d.database).toBeNull();
+    expect(JSON.stringify(d)).not.toContain('db.example.com');
+  });
 });

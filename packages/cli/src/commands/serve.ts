@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { connectionForChild, resolveConnection, type ResolvedConnection } from '@flowerd/core';
+import { connectionForChild, postgresOptions, resolveConnection, type ResolvedConnection } from '@flowerd/core';
 import { guarded, CliError } from '../io.ts';
 import { explorerDir, nuxtBin } from '../explorer.ts';
 import { runChild } from '../proc.ts';
@@ -34,7 +34,11 @@ export default defineCommand({
     if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new CliError(`invalid --port: ${port}`);
     const conn = await connectionFromArgs(args, process.env, 'db-port');
     let resolved: ResolvedConnection;
-    try { resolved = resolveConnection(conn, process.env); } catch (e) { throw connectionFailure(e); }
+    try {
+      resolved = resolveConnection(conn, process.env);
+      // Builds the driver options once (reading the CA file), so a missing or unreadable --sslrootcert fails now, not on the first request.
+      postgresOptions(resolved);
+    } catch (e) { throw connectionFailure(e); }
     for (const n of resolved.notices) printNotice(n);
     const dir = explorerDir(); const nuxt = nuxtBin(dir);
     const env = serverEnv(resolved, port, process.env);

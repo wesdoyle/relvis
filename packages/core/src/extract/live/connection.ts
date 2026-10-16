@@ -68,11 +68,14 @@ function parseInteger(v: string, what: string, min: number, max = Number.MAX_SAF
 }
 const parsePort = (v: string, where: string) => parseInteger(v, `port in ${where}`, 1, 65535);
 
+/** A parsed connection string: its fields, unsupported parameter names, and advisory notes (key names only, never values). */
+export interface ParsedConnection { fields: Fields; ignored: string[]; notes: string[] }
+
 /** Applies one libpq-style keyword (shared by URL query strings and keyword strings). Returns false for unknown keys. */
-function applyKeyword(f: Fields, key: string, value: string, where: string): boolean {
+function applyKeyword(f: Fields, side: { hostaddr?: string }, key: string, value: string, where: string): boolean {
   switch (key) {
     case 'host': f.host = value; return true;
-    case 'hostaddr': f.host ??= value; return true;
+    case 'hostaddr': side.hostaddr = value; return true;
     case 'port': f.port = parsePort(value, where); return true;
     case 'dbname': f.database = value; return true;
     case 'user': f.user = value; return true;
@@ -85,47 +88,95 @@ function applyKeyword(f: Fields, key: string, value: string, where: string): boo
   }
 }
 
+/** hostaddr is used only when host is absent (flowerd connects to one address and verifies against host). */
+function settleHostaddr(f: Fields, side: { hostaddr?: string }, notes: string[]): void {
+  if (side.hostaddr === undefined) return;
+  if (f.host !== undefined) notes.push('hostaddr is ignored because host is given');
+  else f.host = side.hostaddr;
+}
+
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+/**
+ * Query string pairs, decoded with decodeURIComponent only: unlike URLSearchParams, `+` stays a plus sign (a password
+ * such as `a+b` must survive) and only %-sequences are decoded.
+ */
+function queryPairs(search: string): [string, string][] {
+  const q = search.replace(/^\?/, '');
+  if (!q) return [];
+  return q.split('&').filter(Boolean).map((part) => {
+    const eq = part.indexOf('=');
+    return eq < 0 ? [decode(part), ''] : [decode(part.slice(0, eq)), decode(part.slice(eq + 1))];
+  });
+}
+
+const AMBIGUOUS = 'the password appears to contain an unencoded / ? or #; percent-encode it (for example %2F, %3F, %23)';
+
+/**
+ * An unencoded `/`, `?` or `#` in the password ends the URL authority early, so the rest of the password would be read
+ * as host, port, database or parameter names (and could then appear in messages). Detects an `@` after the authority
+ * (in the path, or in a query parameter before its `=`) and any `#`: connection URLs have no fragment, so a `#` can
+ * only be part of a password (otherwise everything after it would be silently dropped).
+ */
+function rejectAmbiguousAuthority(conn: string): void {
+  const m = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*(.*)$/is.exec(conn);
+  const rest = m?.[1] ?? '';
+  const hashAt = rest.indexOf('#');
+  const beforeHash = hashAt >= 0 ? rest.slice(0, hashAt) : rest;
+  const qAt = beforeHash.indexOf('?');
+  const path = qAt >= 0 ? beforeHash.slice(0, qAt) : beforeHash;
+  const query = qAt >= 0 ? beforeHash.slice(qAt + 1) : '';
+  const queryAmbiguous = query.split('&').some((part) => { const at = part.indexOf('@'); const eq = part.indexOf('='); return at >= 0 && (eq < 0 || at < eq); });
+  if (hashAt >= 0 || path.includes('@') || queryAmbiguous) throw new ConnectionConfigError(AMBIGUOUS);
+}
 
 function parseUrl(conn: string, where: string): URL {
   try { return new URL(conn); }
   catch { throw new ConnectionConfigError(`${where} is not a valid URL`); }
 }
 
-function parsePostgresUrl(conn: string): { fields: Fields; ignored: string[] } {
+/** Host from a parsed URL: brackets stripped from IPv6, %-decoded (`%2Fvar%2Frun%2Fpostgresql` is a socket directory). */
+const urlHost = (url: URL) => decode(url.hostname.replace(/^\[(.*)\]$/, '$1'));
+
+function parsePostgresUrl(conn: string): ParsedConnection {
   const where = 'connection URL';
+  rejectAmbiguousAuthority(conn);
   // A bracketed IPv6 host or an empty host both parse; a comma means several hosts, which libpq tries in turn.
   const authority = /^[a-z]+:\/\/([^/?#]*)/i.exec(conn)?.[1] ?? '';
   if (authority.slice(authority.lastIndexOf('@') + 1).includes(',')) throw new ConnectionConfigError('connection URLs with several hosts are not supported');
   const url = parseUrl(conn, where);
-  const f: Fields = {};
-  if (url.hostname) f.host = url.hostname.replace(/^\[(.*)\]$/, '$1');
+  const f: Fields = {}; const side: { hostaddr?: string } = {}; const notes: string[] = [];
+  if (url.hostname) f.host = urlHost(url);
   if (url.port) f.port = parsePort(url.port, where);
   if (url.username) f.user = decode(url.username);
   if (url.password) f.password = decode(url.password);
   const db = decode(url.pathname.replace(/^\//, ''));
   if (db) f.database = db;
   const ignored: string[] = [];
-  for (const [k, v] of url.searchParams) if (!applyKeyword(f, k, v, where)) ignored.push(k);
-  return { fields: f, ignored };
+  for (const [k, v] of queryPairs(url.search)) if (!applyKeyword(f, side, k, v, where)) ignored.push(k);
+  settleHostaddr(f, side, notes);
+  return { fields: f, ignored, notes };
 }
 
 /** pgJDBC: jdbc:postgresql://host[:port]/database?user=…&password=…&ssl=true&sslmode=…&sslrootcert=… */
-function parseJdbcUrl(conn: string): { fields: Fields; ignored: string[] } {
+function parseJdbcUrl(conn: string): ParsedConnection {
   const where = 'JDBC URL';
   const rest = conn.replace(/^jdbc:/i, '');
   if (!/^postgresql:\/\//i.test(rest)) throw new ConnectionConfigError('JDBC URLs must have the form jdbc:postgresql://host[:port]/database');
+  rejectAmbiguousAuthority(rest);
   const authority = /^[a-z]+:\/\/([^/?#]*)/i.exec(rest)?.[1] ?? '';
-  if (authority.includes(',')) throw new ConnectionConfigError('connection URLs with several hosts are not supported');
+  if (authority.slice(authority.lastIndexOf('@') + 1).includes(',')) throw new ConnectionConfigError('connection URLs with several hosts are not supported');
   const url = parseUrl(rest, where);
-  const f: Fields = {};
-  if (url.hostname) f.host = url.hostname.replace(/^\[(.*)\]$/, '$1');
+  const f: Fields = {}; const notes: string[] = [];
+  if (url.hostname) f.host = urlHost(url);
   if (url.port) f.port = parsePort(url.port, where);
+  // pgJDBC takes credentials only as properties; a user:password@ part is not part of its URL syntax.
+  if (url.username || url.password) notes.push('JDBC URLs take user and password as query parameters; the user:password@ part is ignored');
   const db = decode(url.pathname.replace(/^\//, ''));
   if (db) f.database = db;
   const ignored: string[] = [];
   let ssl = false;
-  for (const [k, v] of url.searchParams) {
+  for (const [k, v] of queryPairs(url.search)) {
     switch (k) {
       case 'user': f.user = v; break;
       case 'password': f.password = v; break;
@@ -139,13 +190,13 @@ function parseJdbcUrl(conn: string): { fields: Fields; ignored: string[] } {
     }
   }
   if (!f.sslmode && ssl) f.sslmode = 'require';
-  return { fields: f, ignored };
+  return { fields: f, ignored, notes };
 }
 
 /** libpq keyword/value string: `host=… port=… dbname='my db'`, values optionally single-quoted with backslash escapes. */
-function parseKeywords(conn: string): { fields: Fields; ignored: string[] } {
+function parseKeywords(conn: string): ParsedConnection {
   const where = 'connection string';
-  const f: Fields = {};
+  const f: Fields = {}; const side: { hostaddr?: string } = {}; const notes: string[] = [];
   const ignored: string[] = [];
   let i = 0;
   const s = conn;
@@ -174,14 +225,15 @@ function parseKeywords(conn: string): { fields: Fields; ignored: string[] } {
         value += s[i]; i++;
       }
     }
-    if (!applyKeyword(f, key.toLowerCase(), value, where)) ignored.push(key);
+    if (!applyKeyword(f, side, key.toLowerCase(), value, where)) ignored.push(key);
     skipWs();
   }
-  return { fields: f, ignored };
+  settleHostaddr(f, side, notes);
+  return { fields: f, ignored, notes };
 }
 
 /** Parses any supported connection string form. Errors never include the input (it may hold a password). */
-export function parseConnectionString(conn: string): { fields: Fields; ignored: string[] } {
+export function parseConnectionString(conn: string): ParsedConnection {
   const c = conn.trim();
   if (/^postgres(ql)?:\/\//i.test(c)) return parsePostgresUrl(c);
   if (/^jdbc:/i.test(c)) return parseJdbcUrl(c);
@@ -225,8 +277,9 @@ function pgpassLookup(file: string, r: { host: string; port: number; database: s
  */
 export function resolveConnection(opts: ConnectionOptions, env: NodeJS.ProcessEnv = process.env): ResolvedConnection {
   const notices: string[] = [];
-  const fromUrl = opts.url ? parseConnectionString(opts.url) : { fields: {} as Fields, ignored: [] };
+  const fromUrl: ParsedConnection = opts.url ? parseConnectionString(opts.url) : { fields: {}, ignored: [], notes: [] };
   if (fromUrl.ignored.length) notices.push(`ignoring unsupported connection parameter(s): ${fromUrl.ignored.join(', ')}`);
+  notices.push(...fromUrl.notes);
   const u = fromUrl.fields;
   const e = (k: string) => (env[k] === undefined || env[k] === '' ? undefined : env[k]);
 
@@ -259,13 +312,17 @@ export function resolveConnection(opts: ConnectionOptions, env: NodeJS.ProcessEn
     sslmode = 'require';
     notices.push('connecting with TLS but without verifying the server certificate (sslmode=require). For a hosted database, pass --sslrootcert <CA bundle> and --sslmode verify-full.');
   }
+  if (sslrootcert && (sslmode === 'disable' || sslmode === 'prefer' || sslmode === 'require')) {
+    notices.push(`sslrootcert is not used with sslmode=${sslmode}; use --sslmode verify-full (or verify-ca) to verify the server certificate.`);
+  }
   if ((sslmode === 'verify-ca' || sslmode === 'verify-full') && !sslrootcert) {
     notices.push(`no sslrootcert given: verifying the server certificate (sslmode=${sslmode}) against Node's default trust store.`);
   }
 
   let password: string | undefined; let passwordSource: ResolvedConnection['passwordSource'] = null;
-  if (opts.password !== undefined) { password = opts.password; passwordSource = 'option'; }
-  else if (u.password !== undefined) { password = u.password; passwordSource = 'url'; }
+  // An empty password counts as none (as in libpq), so an empty prompt entry falls through to PGPASSWORD and .pgpass.
+  if (opts.password) { password = opts.password; passwordSource = 'option'; }
+  else if (u.password) { password = u.password; passwordSource = 'url'; }
   else if (e('PGPASSWORD') !== undefined) { password = e('PGPASSWORD'); passwordSource = 'env'; }
   else {
     const file = e('PGPASSFILE') ?? join(homedir(), '.pgpass');
@@ -336,11 +393,19 @@ export function connectionLabel(r: ResolvedConnection): { host: string; database
   return { host, database: r.database };
 }
 
-/** An error message with connection URLs, key=value passwords and the literal password removed. */
+/**
+ * An error message with connection URLs and key=value passwords masked. If the message still contains the password
+ * itself, the text is withheld entirely (replacing the password in place could reveal it, e.g. a password "per" in
+ * "permission denied"); only the error code or class remains.
+ */
 export function sanitizeConnectionError(e: unknown, r?: ResolvedConnection): string {
-  let msg = maskCredentials(String((e as Error)?.message ?? e));
+  const msg = maskCredentials(String((e as Error)?.message ?? e));
   const pw = r?.password;
-  if (pw && pw.length >= 1) msg = msg.split(pw).join('***');
+  if (pw && msg.includes(pw)) {
+    const code = (e as { code?: unknown })?.code;
+    const kind = typeof code === 'string' && code ? `code ${code}` : (e as Error)?.name || 'Error';
+    return `error text withheld (it contained the password); ${kind}`;
+  }
   return msg;
 }
 

@@ -7,7 +7,7 @@ export { buildDocument } from './model/build.ts';
 export { extractLive, LiveExtractError, type LiveExtractOptions } from './extract/live/index.ts';
 export { checkConnection, type CheckReport } from './extract/live/check.ts';
 export {
-  resolveConnection, parseConnectionString, connectionForChild, connectionLabel, connectionHint, sanitizeConnectionError,
+  resolveConnection, parseConnectionString, postgresOptions, connectionForChild, connectionLabel, connectionHint, sanitizeConnectionError,
   ConnectionConfigError, type ConnectionOptions, type ResolvedConnection, type SslMode,
 } from './extract/live/connection.ts';
 export { extractDump, DumpParseError } from './extract/dump/index.ts';

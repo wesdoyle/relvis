@@ -1,4 +1,4 @@
-import { maskCredentials, type SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@flowerd/core';
 let cached: { doc: SchemaDocument; at: number } | null = null;
 let inflight: Promise<SchemaDocument> | null = null;
 let generation = 0;
@@ -16,4 +16,3 @@ export async function getCachedDocument(loader: () => Promise<SchemaDocument>, t
   return inflight;
 }
 export function invalidateCache(): void { generation++; cached = null; inflight = null; }
-export function sanitizeDbError(e: unknown): string { return maskCredentials(String((e as Error)?.message ?? e)); }

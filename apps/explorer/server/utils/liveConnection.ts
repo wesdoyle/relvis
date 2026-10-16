@@ -1,4 +1,4 @@
-import { ConnectionConfigError, LiveExtractError, sanitizeConnectionError, type ConnectionOptions } from '@flowerd/core';
+import { ConnectionConfigError, LiveExtractError, parseConnectionString, sanitizeConnectionError, type ConnectionOptions } from '@flowerd/core';
 import { connectionTarget } from './connectionTarget';
 
 /**
@@ -26,8 +26,12 @@ const GENERIC_HINT = 'Check the connection settings, network access, and that th
 /** What the error panel shows: sanitized message, a hint, host and database. Never a user name or password. */
 export function describeLiveFailure(e: unknown, conn: ConnectionOptions): LiveFailure {
   if (e instanceof LiveExtractError) return { message: e.message, hint: e.hint ?? GENERIC_HINT, host: e.target.host, database: e.target.database };
-  const message = sanitizeConnectionError(e).split(conn.password ?? '\u0000').join('***');
-  const fromUrl = conn.url ? connectionTarget(conn.url) : { host: null, database: null };
+  let message = sanitizeConnectionError(e);
+  if (conn.password && message.includes(conn.password)) message = 'error text withheld (it contained the password)';
+  // A URL that does not parse cleanly (e.g. an unencoded / ? or # in the password) could put password fragments
+  // into the host or database, so it gives no target.
+  const parses = (() => { try { parseConnectionString(conn.url ?? ''); return true; } catch { return false; } })();
+  const fromUrl = conn.url && parses ? connectionTarget(conn.url) : { host: null, database: null };
   const host = conn.host ? (conn.port ? `${conn.host}:${conn.port}` : conn.host) : fromUrl.host;
   return { message, hint: e instanceof ConnectionConfigError ? 'Fix the connection settings and restart the server.' : GENERIC_HINT, host, database: conn.database ?? fromUrl.database };
 }

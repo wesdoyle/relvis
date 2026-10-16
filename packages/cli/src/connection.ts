@@ -3,7 +3,7 @@
 // string, an interactive prompt, or stdin.
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
-import { ConnectionConfigError, LiveExtractError, type ConnectionOptions, type SslMode } from '@flowerd/core';
+import { ConnectionConfigError, LiveExtractError, parseConnectionString, type ConnectionOptions, type SslMode } from '@flowerd/core';
 import { CliError, maskCredentials } from './io.ts';
 
 const SSL_MODES: SslMode[] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
@@ -64,6 +64,12 @@ export async function connectionFromArgs(args: Record<string, unknown>, env: Nod
   const str = (k: string) => (value(k) === undefined ? undefined : String(value(k)));
   const url = str('url') ?? env['DATABASE_URL'];
   if (url) o.url = url;
+  if (str('url') !== undefined) {
+    let hasPassword = false;
+    try { hasPassword = !!parseConnectionString(str('url')!).fields.password; }
+    catch (e) { if (e instanceof ConnectionConfigError) throw new CliError(e.message); throw e; }
+    if (hasPassword) printNotice('--url contains a password, which other local users can see in the process list; prefer PGPASSWORD or ~/.pgpass.');
+  }
   const host = str('host'); if (host) o.host = host;
   const port = integer(value(portFlag), portFlag, 1, 65535); if (port !== undefined) o.port = port;
   const dbname = str('dbname'); if (dbname) o.database = dbname;
@@ -77,7 +83,11 @@ export async function connectionFromArgs(args: Record<string, unknown>, env: Nod
   const ct = integer(value('connect-timeout'), 'connect-timeout', 1, 3600); if (ct !== undefined) o.connectTimeoutSeconds = ct;
   const st = integer(value('statement-timeout'), 'statement-timeout', 1, 86400); if (st !== undefined) o.statementTimeoutSeconds = st;
   if (args['password-stdin']) o.password = await readPasswordLine();
-  else if (args['password-prompt']) o.password = await promptPassword();
+  else if (args['password-prompt']) {
+    // An empty entry means no password: PGPASSWORD or ~/.pgpass still apply.
+    const pw = await promptPassword();
+    if (pw) o.password = pw;
+  }
   return o;
 }
 

@@ -14,6 +14,17 @@ describe('maskCredentials', () => {
   it('masks key=value passwords', () => {
     expect(maskCredentials('host=h password=hunter2 sslpassword=x')).toBe('host=h password=*** sslpassword=***');
   });
+  it('masks quoted key=value passwords, including escapes and spaces', () => {
+    expect(maskCredentials("host=h password='it\\'s a s3cret' dbname=d")).toBe('host=h password=*** dbname=d');
+    expect(maskCredentials("password = 'p w' sslpassword='x\\\\'")).toBe('password = *** sslpassword=***');
+    expect(maskCredentials("password='unterminated secret")).not.toContain('unterminated');
+  });
+  it('masks URL userinfo whose password contains spaces', () => {
+    expect(maskCredentials('connect to postgres://u:Sec ret@host:5432/db failed')).toBe('connect to postgres://***@host:5432/db failed');
+  });
+  it('does not swallow the host when there is no userinfo', () => {
+    expect(maskCredentials('postgres://host:5432/db failed for user x@corp')).toBe('postgres://host:5432/db failed for user x@corp');
+  });
   it('leaves other messages unchanged', () => {
     expect(maskCredentials('relation "x" does not exist')).toBe('relation "x" does not exist');
   });

@@ -50,6 +50,26 @@ describe('connection flags without a database', () => {
     expect(r.status).toBe(2); expect(r.stderr).toMatch(/cannot read sslrootcert file \/nonexistent\/ca\.pem/);
   });
 
+  it.each(['postgres://u:9?zz@db.example.invalid/app', 'postgres://u:1234/xy@db.example.invalid/app', 'jdbc:postgresql://db.example.invalid/app?user=u&password=x#zz@y'])('an ambiguous URL is rejected without echoing it: %s', (url) => {
+    for (const r of [flowerd(['check', '--url', url]), flowerd(['extract'], { env: { DATABASE_URL: url } })]) {
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/password appears to contain an unencoded \/ \? or #; percent-encode it/);
+      for (const frag of ['zz', 'xy', '1234', 'example.invalid']) expect(r.all).not.toContain(frag);
+    }
+  });
+  it('a password in --url (not DATABASE_URL) gets a process-list notice', () => {
+    const viaFlag = flowerd(['check', '--url', 'postgres://u:Flag-Pw-1@127.0.0.1:1/app', '--connect-timeout', '1']);
+    expect(viaFlag.stderr).toMatch(/notice: --url contains a password, which other local users can see in the process list; prefer PGPASSWORD or ~\/\.pgpass/);
+    expect(viaFlag.all).not.toContain('Flag-Pw-1');
+    const viaEnv = flowerd(['check', '--connect-timeout', '1'], { env: { DATABASE_URL: 'postgres://u:Flag-Pw-1@127.0.0.1:1/app' } });
+    expect(viaEnv.stderr).not.toMatch(/--url contains a password/);
+  });
+  it('serve fails at once on a missing --sslrootcert, before starting the server', () => {
+    const r = spawnSync('node', [bin, 'serve', '--host', 'db.example.invalid', '--sslrootcert', '/nonexistent/ca.pem', '--port', '39997'],
+      { encoding: 'utf8', env: baseEnv({ FLOWERD_EXPLORER_DIR: '/nonexistent/explorer' }) });
+    expect(r.status).toBe(2); expect(r.stderr).toMatch(/cannot read sslrootcert file \/nonexistent\/ca\.pem/);
+  });
+
   it('serve hands the connection to the server through its environment: no password in argv or the connection variable', () => {
     const explorer = mkdtempSync(join(tmpdir(), 'flowerd-explorer-'));
     writeFileSync(join(explorer, 'package.json'), '{"name":"@flowerd/explorer","type":"module"}');
