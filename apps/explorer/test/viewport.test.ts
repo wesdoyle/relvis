@@ -14,6 +14,11 @@ describe('viewport', () => {
     expect(t.k).toBe(1); expect(t.x).toBe(400); expect(t.y).toBe(450);
     expect(fitBounds({ x: 0, y: 0, width: 4000, height: 1000 }, 1000, 500, 0).k).toBe(0.25);
   });
+  it('fitBounds clamps k when the viewport is smaller than 2x padding', () => {
+    const t = fitBounds({ x: 0, y: 0, width: 200, height: 100 }, 50, 50, 40);
+    expect(t.k).toBe(0.05);
+    expect(Number.isFinite(t.x) && Number.isFinite(t.y)).toBe(true);
+  });
   it('visibleWorldRect and intersects', () => {
     const r = visibleWorldRect({ x: -100, y: -50, k: 2 }, 400, 200);
     expect(r).toEqual({ x: 50, y: 25, width: 200, height: 100 });

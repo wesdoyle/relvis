@@ -6,7 +6,8 @@ export function zoomAt(t: Transform, sx: number, sy: number, factor: number, min
   return { k, x: sx - (sx - t.x) * r, y: sy - (sy - t.y) * r };
 }
 export function fitBounds(b: Rect, w: number, h: number, padding = 40): Transform {
-  const k = Math.min(1, (w - 2 * padding) / Math.max(1, b.width), (h - 2 * padding) / Math.max(1, b.height));
+  const raw = Math.min(1, (w - 2 * padding) / Math.max(1, b.width), (h - 2 * padding) / Math.max(1, b.height));
+  const k = Math.min(K_MAX, Math.max(K_MIN, raw));
   return { k, x: (w - b.width * k) / 2 - b.x * k, y: (h - b.height * k) / 2 - b.y * k };
 }
 export function visibleWorldRect(t: Transform, w: number, h: number): Rect { return { x: -t.x / t.k, y: -t.y / t.k, width: w / t.k, height: h / t.k }; }
