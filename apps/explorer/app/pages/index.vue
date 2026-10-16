@@ -183,11 +183,13 @@ useKeyboard({
   toggleHidden: () => personal.setShowHidden(!showHidden.value),
   toggleAudit: () => update({ audit: !state.value.audit }),
   toggleJunction: () => update({ junction: !state.value.junction }),
-  palette: () => { if (paletteOpen.value) closePalette(); else openPalette(); },
-  paletteOpen: () => paletteOpen.value,
+  palette: () => { if (reportOpen.value) return; if (paletteOpen.value) closePalette(); else openPalette(); },
+  paletteOpen: () => paletteOpen.value || reportOpen.value, // either modal owns the keyboard
 });
-// A later task wires this up.
-const openReport = () => console.debug('open-report');
+const reportOpen = ref(false);
+const openReport = () => { reportOpen.value = true; };
+// Picking a linked table in the report closes it and selects that table.
+function reportSelect(id: string) { reportOpen.value = false; update({ sel: id }); }
 
 // Page notices: URL problems, unavailable storage, and the import / resume offers (each dismissible).
 const dismissed = ref(new Set<string>());
@@ -278,6 +280,7 @@ function removeChip(key: string) {
         </div>
       </Panel>
       <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
+      <ReportPanel :doc="doc" :open="reportOpen" @close="reportOpen = false" @select="reportSelect" />
       <StatusStrip :shown="shownIds.size" :hidden="hiddenKnownShown" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
     </template>
   </main>
