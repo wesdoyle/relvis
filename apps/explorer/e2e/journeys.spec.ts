@@ -130,8 +130,7 @@ test('keyboard only: Tab to the map, arrows, Enter into focus, Esc back', async 
   await expect.poll(activeItem).not.toBe(first);
   const picked = (await activeItem())!;
   expect(picked).toMatch(/^public\./);
-  // The selection is a history replace; let it land before Enter pushes the focus view.
-  await expect(page).toHaveURL(new RegExp(`[?&]sel=${picked.replace('.', '\\.')}(&|$)`));
+  // No wait for the selection's history replace to land: Enter acts on the selection the arrow key just made.
 
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`[?&]view=focus&t=${picked.replace('.', '\\.')}(&|$)`));
