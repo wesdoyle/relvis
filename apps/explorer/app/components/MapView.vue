@@ -28,7 +28,8 @@ import { gridLayout } from '~/utils/layoutClient';
 import type { Rect } from '~/utils/viewport';
 import type { NavNode } from '~/utils/spatialNav';
 
-const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string> }>();
+const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string> }>();
+const nameOf = (c: MapCluster) => props.clusterNames?.[c.id] ?? c.name;
 const { state, update, focus } = useViewState();
 const scene = shallowRef<MapScene | null>(null);
 const fallback = ref(false);
@@ -93,13 +94,14 @@ const linked = computed(() => {
 });
 
 function headerFor(c: MapCluster): { schema: string; name: string } {
-  const showSchema = multiSchema.value && c.name !== c.schema;
+  const label = nameOf(c);
+  const showSchema = multiSchema.value && label !== c.schema;
   const room = Math.floor((c.width - 28) / 7.4) - String(c.tiles.length).length - 3;
   const schema = showSchema ? `${c.schema} / ` : '';
-  return { schema, name: fitLabel(c.name, Math.max(6, room - schema.length)) };
+  return { schema, name: fitLabel(label, Math.max(6, room - schema.length)) };
 }
 /** Cluster header labels, computed once per scene rather than twice per cluster per render. */
-const headers = computed(() => new Map((scene.value?.clusters ?? []).map((c) => [c.id, headerFor(c)])));
+const headers = computed(() => (props.clusterNames, new Map((scene.value?.clusters ?? []).map((c) => [c.id, headerFor(c)]))));
 const empty = computed(() => !!scene.value && !scene.value.clusters.some((c) => c.tiles.length));
 const notices = computed(() => [
   ...(fallback.value ? [{ id: 'fallback', text: 'Layout worker unavailable: clusters are shown on a grid.' }] : []),
@@ -110,7 +112,7 @@ const notices = computed(() => [
  * cluster's on-screen width (neighbouring labels then do not collide), and omitted below 9px.
  */
 function overviewPx(c: MapCluster, k: number): number {
-  const chars = Math.max(c.name.length, multiSchema.value ? c.schema.length * 0.85 : 0);
+  const chars = Math.max(nameOf(c).length, multiSchema.value ? c.schema.length * 0.85 : 0);
   const px = Math.min(13, (2.2 * c.width * k) / (0.6 * chars));
   return px >= 9 ? px : 0;
 }
@@ -166,8 +168,8 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
           <g v-if="lod === 'names'" class="overview" aria-hidden="true">
             <template v-for="c in scene.clusters" :key="c.id">
               <text v-if="isVisible(c) && overviewPx(c, k)" :class="{ dimmed: hoverCluster && !linked.has(c.id) }" :x="c.x + c.width / 2" :y="c.y + c.height / 2" text-anchor="middle" :style="{ fontSize: `${overviewPx(c, k) / k}px` }">
-                <tspan v-if="multiSchema && c.name !== c.schema" class="schema" :x="c.x + c.width / 2" dy="-0.2em" style="font-size: 0.85em">{{ c.schema }}</tspan>
-                <tspan :x="c.x + c.width / 2" :dy="multiSchema && c.name !== c.schema ? '1.1em' : '0.35em'">{{ c.name }}</tspan>
+                <tspan v-if="multiSchema && nameOf(c) !== c.schema" class="schema" :x="c.x + c.width / 2" dy="-0.2em" style="font-size: 0.85em">{{ c.schema }}</tspan>
+                <tspan :x="c.x + c.width / 2" :dy="multiSchema && nameOf(c) !== c.schema ? '1.1em' : '0.35em'">{{ nameOf(c) }}</tspan>
               </text>
             </template>
           </g>

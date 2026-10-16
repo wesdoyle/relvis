@@ -23,3 +23,12 @@ describe('TopBar', () => {
     expect(w.text()).toContain('3 h ago');
   });
 });
+
+describe('TopBar theme button', () => {
+  it('names the current mode in its title and label', () => {
+    for (const theme of ['system', 'dark', 'light'] as const) {
+      const b = mount(TopBar, { props: { doc, mode: 'static', theme } }).find('button[aria-label^="Theme"]');
+      expect(b.attributes('aria-label')).toContain(`Theme: ${theme}`); expect(b.attributes('title')).toContain(`Theme: ${theme}`);
+    }
+  });
+});

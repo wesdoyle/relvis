@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { partitionRoots, type SchemaDocument, type Table } from '@flowerd/core/browser';
 import { clusterHue } from '~/utils/palette';
-const props = defineProps<{ doc: SchemaDocument; selected: string | null; focused: string | null; collapsed: Set<string> }>();
-defineEmits<{ select: [id: string]; focus: [id: string]; frameCluster: [id: string]; toggle: [id: string] }>();
+const props = defineProps<{ doc: SchemaDocument; selected: string | null; focused: string | null; collapsed: Set<string>; clusterNames?: Record<string, string> }>();
+const emit = defineEmits<{ select: [id: string]; focus: [id: string]; frameCluster: [id: string]; toggle: [id: string]; rename: [id: string, name: string] }>();
+const nameOf = (c: { id: string; name: string }) => props.clusterNames?.[c.id] ?? c.name;
+// Double-click (or F2) on a cluster name edits it in place; an empty name restores the extracted one.
+const vFocus = { mounted: (el: HTMLInputElement) => { el.focus(); el.select(); } };
+const editing = ref<string | null>(null);
+const draft = ref('');
+function startRename(c: { id: string; name: string }) { editing.value = c.id; draft.value = nameOf(c); }
+function commitRename(id: string) { if (editing.value !== id) return; editing.value = null; emit('rename', id, draft.value); void nextTick(() => document.querySelector<HTMLElement>(`.rail [data-key="name:${CSS.escape(id)}"]`)?.focus()); }
+function cancelRename() { const id = editing.value; editing.value = null; if (id) void nextTick(() => document.querySelector<HTMLElement>(`.rail [data-key="name:${CSS.escape(id)}"]`)?.focus()); }
 const GLYPH: Record<string, string> = { view: '◇', materialized_view: '◈', partitioned: '▤', partition: '▣', foreign: '⇄', table: '' };
 const tables = computed(() => new Map(props.doc.catalog.tables.map((t) => [t.id, t])));
 // Same folding as core clustering and the map: each partition (at any depth) counts on its root's row.
@@ -54,9 +62,11 @@ function onKeydown(e: KeyboardEvent) {
   <nav class="rail" aria-label="Clusters and tables" @focusin="onFocusin" @keydown="onKeydown">
     <section v-for="c in groups" :key="c.id" class="cluster">
       <header>
-        <button class="chev" :data-key="`chev:${c.id}`" :tabindex="tab(`chev:${c.id}`)" :aria-expanded="!collapsed.has(c.id)" :aria-label="`${collapsed.has(c.id) ? 'Expand' : 'Collapse'} ${c.name}`" @click="$emit('toggle', c.id)">{{ collapsed.has(c.id) ? '▸' : '▾' }}</button>
+        <button class="chev" :data-key="`chev:${c.id}`" :tabindex="tab(`chev:${c.id}`)" :aria-expanded="!collapsed.has(c.id)" :aria-label="`${collapsed.has(c.id) ? 'Expand' : 'Collapse'} ${nameOf(c)}`" @click="$emit('toggle', c.id)">{{ collapsed.has(c.id) ? '▸' : '▾' }}</button>
         <span class="swatch" :style="{ background: clusterHue(c.id, clusterIds) }" />
-        <button class="name" :data-key="`name:${c.id}`" :tabindex="tab(`name:${c.id}`)" :title="c.id" @click="$emit('frameCluster', c.id)"><span v-if="multiSchema" class="schema">{{ c.schema }} / </span>{{ c.name }}</button>
+        <input v-if="editing === c.id" v-model="draft" class="rename" :aria-label="`Rename cluster ${c.id}`" v-focus
+               @keydown.enter.prevent.stop="commitRename(c.id)" @keydown.esc.prevent.stop="cancelRename" @keydown.stop @blur="commitRename(c.id)" />
+        <button v-else class="name" :data-key="`name:${c.id}`" :tabindex="tab(`name:${c.id}`)" :title="`${c.id} (double-click to rename)`" @click="$emit('frameCluster', c.id)" @dblclick="startRename(c)" @keydown.f2.prevent="startRename(c)"><span v-if="multiSchema" class="schema">{{ c.schema }} / </span>{{ nameOf(c) }}</button>
         <span class="count">{{ c.rows.length }}</span>
       </header>
       <ul v-if="!collapsed.has(c.id)">
@@ -76,6 +86,7 @@ header { display: flex; align-items: center; gap: 6px; padding: 5px 10px; positi
 .chev, .name { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
 .chev { width: 14px; color: var(--text-muted); font-size: 11px; }
 .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rename { font: inherit; font-weight: 600; min-width: 0; width: 100%; padding: 0 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--text); }
 .schema { font-weight: 400; color: var(--text-muted); }
 .swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .count { margin-left: auto; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }

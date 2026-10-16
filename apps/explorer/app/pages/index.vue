@@ -3,29 +3,20 @@ import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
 import { nextInDirection, nearestTo, type Direction, type NavNode } from '~/utils/spatialNav';
 import type { Rect } from '~/utils/viewport';
+import type { NoticeItem } from '~/components/Notices.vue';
 const { doc, error, loading, mode, reload } = useSchemaDocument();
-const { state, update, focus, toMap } = useViewState();
+const { state, notices: urlNotices, update, focus, toMap } = useViewState();
+const route = useRoute();
 const router = useRouter();
-// Placeholders until personal state moves to localStorage; replaced (not mutated) so watchers see changes.
-const hidden = ref(new Set<string>());
-const unfolded = ref(new Set<string>());
-const notes = ref<Record<string, string>>({});
-const pinned = ref(new Set<string>());
-function setNote(id: string, text: string) { const next = { ...notes.value }; if (text) next[id] = text; else delete next[id]; notes.value = next; }
-const flip = (s: Set<string>, id: string) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; };
-function toggleHidden(id: string) { hidden.value = flip(hidden.value, id); }
-// H shows hidden tables (dimmed) without forgetting which ones are hidden; personal state takes this over next.
-const showHidden = ref(false);
+const fingerprint = computed(() => doc.value?.catalog.database.fingerprint ?? null);
+const personal = usePersonalState(fingerprint);
+const { hidden, unfolded, notes, pinned, clusterNames, showHidden, railCollapsed, leftOpen, rightOpen } = personal;
+const { setNote, toggleHidden, togglePinned, toggleFold, renameCluster } = personal;
+const { theme, cycle: toggleTheme } = useTheme();
+// H shows hidden tables (dimmed) without forgetting which ones are hidden.
 const noTables = new Set<string>();
 const effectiveHidden = computed(() => (showHidden.value ? noTables : hidden.value));
 const dimmedTables = computed(() => (showHidden.value ? hidden.value : noTables));
-function togglePinned(id: string) { pinned.value = flip(pinned.value, id); }
-function toggleFold(id: string) { const next = new Set(unfolded.value); if (next.has(id)) next.delete(id); else next.add(id); unfolded.value = next; }
-
-const leftOpen = ref(true);
-const rightOpen = ref(true);
-const railCollapsed = ref(new Set<string>());
-function toggleCluster(id: string) { const next = new Set(railCollapsed.value); if (next.has(id)) next.delete(id); else next.add(id); railCollapsed.value = next; }
 const frameCluster = (id: string) => update({ view: 'map', t: null, c: id });
 
 const refreshError = ref<string | null>(null);
@@ -143,16 +134,44 @@ useKeyboard({
   arrow: onArrow, enter: onEnter, escape: onEscape, depth: onDepth,
   fit: () => activeView.value?.fit(),
   map: () => toMap(),
-  toggleHidden: () => { showHidden.value = !showHidden.value; },
+  toggleHidden: () => personal.setShowHidden(!showHidden.value),
   toggleAudit: () => update({ audit: !state.value.audit }),
   toggleJunction: () => update({ junction: !state.value.junction }),
   palette: () => { if (paletteOpen.value) closePalette(); else openPalette(); },
   paletteOpen: () => paletteOpen.value,
 });
-// Later tasks wire these up.
-const toggleTheme = () => console.debug('toggle-theme');
+// A later task wires this up.
 const openReport = () => console.debug('open-report');
 
+// Page notices: URL problems, unavailable storage, and the import / resume offers (each dismissible).
+const dismissed = ref(new Set<string>());
+const dismissNotice = (id: string) => {
+  dismissed.value = new Set(dismissed.value).add(id);
+  if (id === 'import') importFrom.value = null; else if (id === 'resume') resumeUrl.value = null;
+};
+const importFrom = ref<string | null>(null);
+const resumeUrl = ref<string | null>(null);
+const startupDone = ref(false);
+// Once the schema (and so its stored state) is known: offer to import from another schema version when this one is new,
+// else offer to resume the last view. Runs once per page load, before the current URL is recorded as the last one.
+watch(fingerprint, (fp) => {
+  if (!fp || startupDone.value) return;
+  if (personal.fresh.value) importFrom.value = personal.previousKeys()[0] ?? null;
+  else if (personal.lastUrl.value && personal.lastUrl.value !== route.fullPath) resumeUrl.value = personal.lastUrl.value;
+  startupDone.value = true;
+}, { immediate: true });
+// Record the view being left off at, once the startup offers have been decided (resume offer shown or none).
+watch([() => route.fullPath, startupDone, importFrom, resumeUrl], ([url, done, imp, res]) => { if (done && !imp && !res) personal.setLastUrl(url); }, { immediate: true });
+const noticeItems = computed<NoticeItem[]>(() => {
+  const out: NoticeItem[] = urlNotices.value.map((text) => ({ id: `url:${text}`, text }));
+  if (!personal.available) out.push({ id: 'storage', text: "Personal notes and hidden tables can't be saved in this browser." });
+  if (importFrom.value) { const fp = importFrom.value; out.push({ id: 'import', text: 'Import notes and hidden tables from a previous version of this schema?', action: { label: 'Import', run: () => { personal.importFrom(fp); importFrom.value = null; } } }); }
+  if (resumeUrl.value) { const u = resumeUrl.value; out.push({ id: 'resume', text: 'Resume where you left off?', action: { label: 'Resume', run: () => { resumeUrl.value = null; void router.replace(u); } } }); }
+  return out.filter((n) => !dismissed.value.has(n.id));
+});
+// Stored hidden ids can name tables this schema version no longer has; counts only include tables that exist.
+const hiddenKnown = computed(() => new Set([...hidden.value].filter((id) => knownTables.value.has(id))));
+const hiddenKnownShown = computed(() => (showHidden.value ? 0 : hiddenKnown.value.size));
 const shownIds = computed(() => {
   const ids = new Set<string>();
   for (const t of doc.value?.catalog.tables ?? []) {
@@ -168,7 +187,7 @@ const chips = computed(() => {
   if (!state.value.audit) out.push({ key: 'audit', label: 'audit edges hidden' });
   if (state.value.junction) out.push({ key: 'junction', label: 'junctions collapsed' });
   if (state.value.views) out.push({ key: 'views', label: 'views shown' });
-  const n = hidden.value.size, tables = n === 1 ? 'table' : 'tables';
+  const n = hiddenKnown.value.size, tables = n === 1 ? 'table' : 'tables';
   if (n && showHidden.value) out.push({ key: 'show-hidden', label: `${n} hidden ${tables} shown` });
   else if (n) out.push({ key: 'hidden', label: `${n} ${tables} hidden` });
   return out;
@@ -177,8 +196,8 @@ function removeChip(key: string) {
   if (key === 'audit') update({ audit: true });
   else if (key === 'junction') update({ junction: false });
   else if (key === 'views') update({ views: false });
-  else if (key === 'hidden') hidden.value = new Set();
-  else if (key === 'show-hidden') showHidden.value = false;
+  else if (key === 'hidden') personal.clearHidden();
+  else if (key === 'show-hidden') personal.setShowHidden(false);
 }
 </script>
 <template>
@@ -186,17 +205,18 @@ function removeChip(key: string) {
     <ErrorPanel v-if="error" class="solo" :error="error" @retry="reload" />
     <p v-else-if="loading || !doc" class="loading solo">Loading schema…</p>
     <template v-else>
-      <TopBar :doc="doc" :mode="mode" @open-palette="openPalette" @toggle-theme="toggleTheme" @open-report="openReport" @refresh="refresh" />
-      <Panel v-model:open="leftOpen" side="left" title="Tables">
-        <Rail :doc="doc" :selected="state.sel" :focused="state.view === 'focus' ? state.t : null" :collapsed="railCollapsed"
-              @select="(id) => update({ sel: id })" @focus="focus" @frame-cluster="frameCluster" @toggle="toggleCluster" />
+      <TopBar :doc="doc" :mode="mode" :theme="theme" @open-palette="openPalette" @toggle-theme="toggleTheme" @open-report="openReport" @refresh="refresh" />
+      <Panel :open="leftOpen" side="left" title="Tables" @update:open="(v: boolean) => personal.setPanel('left', v)">
+        <Rail :doc="doc" :selected="state.sel" :focused="state.view === 'focus' ? state.t : null" :collapsed="railCollapsed" :cluster-names="clusterNames"
+              @select="(id) => update({ sel: id })" @focus="focus" @frame-cluster="frameCluster" @toggle="personal.toggleRailCluster" @rename="renameCluster" />
       </Panel>
       <section class="stage">
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
-        <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" />
-        <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :path-tables="pathTables" :path-edges="pathEdges" @toggle-fold="toggleFold" />
+        <Notices :items="noticeItems" @dismiss="dismissNotice" />
+        <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :cluster-names="clusterNames" />
+        <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :pinned="pinned" :path-tables="pathTables" :path-edges="pathEdges" @toggle-fold="toggleFold" />
       </section>
-      <Panel v-model:open="rightOpen" side="right" title="Inspector">
+      <Panel :open="rightOpen" side="right" title="Inspector" @update:open="(v: boolean) => personal.setPanel('right', v)">
         <div class="right-stack">
           <p v-if="pendingPathStart" class="path-hint" role="status">
             Finding a path from <code>{{ pendingPathStart }}</code>. Pick the destination table — search with ⌘K/Ctrl K or click a table.
@@ -210,7 +230,7 @@ function removeChip(key: string) {
         </div>
       </Panel>
       <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
-      <StatusStrip :shown="shownIds.size" :hidden="effectiveHidden.size" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
+      <StatusStrip :shown="shownIds.size" :hidden="hiddenKnownShown" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
     </template>
   </main>
 </template>

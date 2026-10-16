@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import { describe, it, expect } from 'vitest';
+import { ref, nextTick } from 'vue';
+import { usePersonalState } from '../app/composables/usePersonalState';
+import { useTheme } from '../app/composables/useTheme';
+describe('usePersonalState', () => {
+  it('persists per fingerprint and reloads', async () => {
+    localStorage.clear();
+    const fp = ref<string | null>('abc');
+    const a = usePersonalState(fp); a.toggleHidden('t1'); a.setNote('t1', 'hello'); a.toggleFold('t2');
+    await new Promise((r) => setTimeout(r, 250));
+    expect(JSON.parse(localStorage.getItem('flowerd:abc')!)).toMatchObject({ hidden: ['t1'], notes: { t1: 'hello' }, unfolded: ['t2'] });
+    const b = usePersonalState(ref('abc')); await nextTick();
+    expect(b.hidden.value.has('t1')).toBe(true); expect(b.notes.value['t1']).toBe('hello');
+  });
+  it('switching fingerprint starts clean and lists previous keys', async () => {
+    localStorage.clear(); localStorage.setItem('flowerd:old', JSON.stringify({ hidden: ['x'], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null }));
+    const s = usePersonalState(ref('new')); await nextTick();
+    expect(s.hidden.value.size).toBe(0); expect(s.previousKeys()).toEqual(['old']); expect(s.fresh.value).toBe(true);
+    s.importFrom('old'); expect(s.hidden.value.has('x')).toBe(true);
+    await new Promise((r) => setTimeout(r, 250)); // let the debounced save of the import land before the next test clears storage
+  });
+  it('persists pins, cluster names, view settings and the last URL, and excludes the theme key from previous keys', async () => {
+    localStorage.clear(); localStorage.setItem('flowerd:theme', 'dark');
+    const a = usePersonalState(ref('fp1'));
+    a.togglePinned('p'); a.renameCluster('app', 'Application'); a.setShowHidden(true); a.toggleRailCluster('app'); a.setPanel('left', false); a.setLastUrl('/?view=map');
+    await new Promise((r) => setTimeout(r, 250));
+    const b = usePersonalState(ref('fp1'));
+    expect([...b.pinned.value]).toEqual(['p']); expect(b.clusterNames.value).toEqual({ app: 'Application' }); expect(b.showHidden.value).toBe(true);
+    expect([...b.railCollapsed.value]).toEqual(['app']); expect(b.leftOpen.value).toBe(false); expect(b.rightOpen.value).toBe(true); expect(b.lastUrl.value).toBe('/?view=map');
+    expect(b.fresh.value).toBe(false);
+    expect(usePersonalState(ref('other')).previousKeys()).toEqual(['fp1']);
+  });
+  it('an empty note or cluster name removes the entry; malformed stored JSON loads as empty', async () => {
+    localStorage.clear(); localStorage.setItem('flowerd:bad', '{"hidden":"nope","notes":[1]}');
+    const s = usePersonalState(ref('bad')); expect(s.hidden.value.size).toBe(0); expect(s.notes.value).toEqual({});
+    s.setNote('t', 'x'); s.setNote('t', '  '); expect(s.notes.value).toEqual({}); s.renameCluster('c', 'N'); s.renameCluster('c', ''); expect(s.clusterNames.value).toEqual({});
+  });
+  it('keeps working in memory when storage is unavailable', async () => {
+    const orig = Object.getOwnPropertyDescriptor(window, 'localStorage')!;
+    Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('denied', 'SecurityError'); } });
+    try {
+      const s = usePersonalState(ref('abc')); expect(s.available).toBe(false);
+      s.toggleHidden('t'); s.setNote('t', 'n'); await new Promise((r) => setTimeout(r, 250));
+      expect(s.hidden.value.has('t')).toBe(true); expect(s.previousKeys()).toEqual([]);
+    } finally { Object.defineProperty(window, 'localStorage', orig); }
+  });
+});
+describe('useTheme', () => {
+  it('cycles system, dark, light, system; sets data-theme and remembers it', async () => {
+    localStorage.clear(); document.documentElement.removeAttribute('data-theme');
+    const t = useTheme(); expect(t.theme.value).toBe('system'); expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
+    t.cycle(); await nextTick(); expect(t.theme.value).toBe('dark'); expect(document.documentElement.getAttribute('data-theme')).toBe('dark'); expect(localStorage.getItem('flowerd:theme')).toBe('dark');
+    t.cycle(); await nextTick(); expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(useTheme().theme.value).toBe('light');
+    t.cycle(); await nextTick(); expect(t.theme.value).toBe('system'); expect(document.documentElement.hasAttribute('data-theme')).toBe(false); expect(localStorage.getItem('flowerd:theme')).toBeNull();
+  });
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SchemaDocument } from '@flowerd/core/browser';
-const props = defineProps<{ doc: SchemaDocument; mode: 'static' | 'live' }>();
+const props = withDefaults(defineProps<{ doc: SchemaDocument; mode: 'static' | 'live'; theme?: 'system' | 'light' | 'dark' }>(), { theme: 'system' });
+const next = computed(() => (props.theme === 'system' ? 'dark' : props.theme === 'dark' ? 'light' : 'system'));
 defineEmits<{ openPalette: []; toggleTheme: []; openReport: []; refresh: [] }>();
 const extracted = computed(() => {
   const at = Date.parse(props.doc.catalog.database.extractedAt);
@@ -23,7 +24,7 @@ const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
     <button class="search" @click="$emit('openPalette')"><span>Search tables, columns, comments…</span><kbd>{{ shortcut }}</kbd></button>
     <button v-if="warnings" class="icon warn" :title="`${warnings} extraction warnings`" @click="$emit('openReport')">⚠ {{ warnings }}</button>
     <button v-if="mode === 'live'" class="icon" title="Re-read the database" aria-label="Refresh" @click="$emit('refresh')">↻</button>
-    <button class="icon" title="Toggle theme" aria-label="Toggle theme" @click="$emit('toggleTheme')">◐</button>
+    <button class="icon" :title="`Theme: ${theme}. Click for ${next}.`" :aria-label="`Theme: ${theme}. Switch to ${next}`" @click="$emit('toggleTheme')">◐</button>
   </header>
 </template>
 <style scoped>

@@ -1,0 +1,82 @@
+import { ref, watch, type Ref } from 'vue';
+import { safeStorage } from '../utils/storage';
+
+export interface PersonalState {
+  hidden: string[]; pinned: string[]; notes: Record<string, string>; clusterNames: Record<string, string>; unfolded: string[]; lastUrl: string | null;
+  showHidden?: boolean; railCollapsed?: string[]; leftOpen?: boolean; rightOpen?: boolean; updatedAt?: number;
+}
+const EMPTY = (): PersonalState => ({ hidden: [], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null });
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const strMap = (v: unknown): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, x] of Object.entries(v)) if (typeof x === 'string') out[k] = x;
+  return out;
+};
+/** Stored JSON from any version: wrong types fall back to empty rather than breaking the page. */
+function parse(raw: string | null): { state: PersonalState; found: boolean } {
+  if (!raw) return { state: EMPTY(), found: false };
+  try {
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    if (!o || typeof o !== 'object') return { state: EMPTY(), found: false };
+    return { found: true, state: {
+      hidden: strings(o.hidden), pinned: strings(o.pinned), unfolded: strings(o.unfolded), notes: strMap(o.notes), clusterNames: strMap(o.clusterNames),
+      lastUrl: typeof o.lastUrl === 'string' ? o.lastUrl : null, showHidden: o.showHidden === true, railCollapsed: strings(o.railCollapsed),
+      leftOpen: o.leftOpen !== false, rightOpen: o.rightOpen !== false, updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0,
+    } };
+  } catch { return { state: EMPTY(), found: false }; }
+}
+
+/** Reader state (hidden, pinned, notes, ...) stored under flowerd:<fingerprint>; every setter replaces its value and saves after 200 ms. */
+export function usePersonalState(fingerprint: Ref<string | null>) {
+  const storage = safeStorage();
+  const hidden = ref(new Set<string>()), pinned = ref(new Set<string>()), unfolded = ref(new Set<string>()), railCollapsed = ref(new Set<string>());
+  const notes = ref<Record<string, string>>({}), clusterNames = ref<Record<string, string>>({}), lastUrl = ref<string | null>(null);
+  const showHidden = ref(false), leftOpen = ref(true), rightOpen = ref(true);
+  /** True when nothing is stored for the current fingerprint yet. */
+  const fresh = ref(true);
+  const key = () => (fingerprint.value ? `flowerd:${fingerprint.value}` : null);
+  function apply(s: PersonalState) {
+    hidden.value = new Set(s.hidden); pinned.value = new Set(s.pinned); unfolded.value = new Set(s.unfolded);
+    notes.value = s.notes; clusterNames.value = s.clusterNames;
+  }
+  function load() {
+    const k = key(); const { state: s, found } = parse(k ? storage.get(k) : null);
+    apply(s); lastUrl.value = s.lastUrl; showHidden.value = s.showHidden ?? false; railCollapsed.value = new Set(s.railCollapsed);
+    leftOpen.value = s.leftOpen ?? true; rightOpen.value = s.rightOpen ?? true; fresh.value = !found;
+  }
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  function save() {
+    if (!key()) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null; const k = key(); if (!k) return;
+      const s: PersonalState = {
+        hidden: [...hidden.value], pinned: [...pinned.value], notes: notes.value, clusterNames: clusterNames.value, unfolded: [...unfolded.value], lastUrl: lastUrl.value,
+        showHidden: showHidden.value, railCollapsed: [...railCollapsed.value], leftOpen: leftOpen.value, rightOpen: rightOpen.value, updatedAt: Date.now(),
+      };
+      if (storage.set(k, JSON.stringify(s))) fresh.value = false;
+    }, 200);
+  }
+  watch(fingerprint, () => { if (timer) { clearTimeout(timer); timer = null; } load(); }, { immediate: true });
+  const toggle = (set: Ref<Set<string>>, id: string) => { const n = new Set(set.value); if (n.has(id)) n.delete(id); else n.add(id); set.value = n; save(); };
+  return {
+    hidden, pinned, unfolded, notes, clusterNames, lastUrl, showHidden, railCollapsed, leftOpen, rightOpen, fresh, available: storage.available,
+    toggleHidden: (id: string) => toggle(hidden, id), togglePinned: (id: string) => toggle(pinned, id), toggleFold: (id: string) => toggle(unfolded, id),
+    toggleRailCluster: (id: string) => toggle(railCollapsed, id),
+    clearHidden() { hidden.value = new Set(); save(); },
+    setShowHidden(v: boolean) { showHidden.value = v; save(); },
+    setPanel(side: 'left' | 'right', open: boolean) { (side === 'left' ? leftOpen : rightOpen).value = open; save(); },
+    setNote(id: string, text: string) { const n = { ...notes.value }; if (text.trim()) n[id] = text; else delete n[id]; notes.value = n; save(); },
+    renameCluster(id: string, name: string) { const n = { ...clusterNames.value }; if (name.trim()) n[id] = name.trim(); else delete n[id]; clusterNames.value = n; save(); },
+    setLastUrl(url: string) { if (lastUrl.value === url) return; lastUrl.value = url; save(); },
+    /** Other fingerprints with stored state, most recently saved first. */
+    previousKeys: () => storage.keys().filter((k) => k.startsWith('flowerd:') && k !== key() && k !== 'flowerd:theme' && k !== 'flowerd:probe')
+      .map((k) => ({ fp: k.slice('flowerd:'.length), at: parse(storage.get(k)) }))
+      .filter((e) => e.at.found).sort((a, b) => (b.at.state.updatedAt ?? 0) - (a.at.state.updatedAt ?? 0)).map((e) => e.fp),
+    /** Copies notes, hidden tables, pins, folds and cluster names (not view settings) from another fingerprint's stored state. */
+    importFrom(fp: string) {
+      const { state: s, found } = parse(storage.get(`flowerd:${fp}`)); if (!found) return;
+      apply(s); save();
+    },
+  };
+}

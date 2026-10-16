@@ -78,3 +78,25 @@ describe('Rail', () => {
     expect(none.findAll('button')[0]!.attributes('tabindex')).toBe('0');
   });
 });
+
+describe('Rail cluster rename', () => {
+  it('shows the custom name, and double-click edits it inline and emits rename', async () => {
+    const cluster = doc.analysis.clusters[0]!;
+    const w = mount(Rail, { props: { doc, selected: null, focused: null, collapsed: new Set<string>(), clusterNames: { [cluster.id]: 'Renamed' } }, attachTo: document.body });
+    const btn = w.find(`[data-key="name:${cluster.id}"]`);
+    expect(btn.text()).toContain('Renamed');
+    await btn.trigger('dblclick');
+    const input = w.find('input.rename'); expect((input.element as HTMLInputElement).value).toBe('Renamed');
+    await input.setValue('Mine'); await input.trigger('keydown', { key: 'Enter' });
+    expect(w.emitted('rename')?.[0]).toEqual([cluster.id, 'Mine']); expect(w.find('input.rename').exists()).toBe(false);
+    w.unmount();
+  });
+  it('Escape cancels without emitting', async () => {
+    const cluster = doc.analysis.clusters[0]!;
+    const w = mount(Rail, { props: { doc, selected: null, focused: null, collapsed: new Set<string>() }, attachTo: document.body });
+    await w.find(`[data-key="name:${cluster.id}"]`).trigger('dblclick');
+    const input = w.find('input.rename'); await input.setValue('X'); await input.trigger('keydown', { key: 'Escape' });
+    expect(w.emitted('rename')).toBeUndefined(); expect(w.find('input.rename').exists()).toBe(false);
+    w.unmount();
+  });
+});

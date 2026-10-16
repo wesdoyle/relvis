@@ -4,10 +4,11 @@ import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { readableFitRect, type Rect } from '~/utils/viewport';
 
-const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
+const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
 const emit = defineEmits<{ toggleFold: [id: string] }>();
+const noPins = new Set<string>();
 const { state, update, focus } = useViewState();
-const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded') });
+const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded'), pinned: computed(() => props.pinned ?? noPins) });
 const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; centerOn: (x: number, y: number, animate?: boolean) => void; size: { w: number; h: number }; visibleRect: Rect } | null>(null);
 // A new scene opens on the focus table at a readable scale; a background double-click fits the whole scene.
 function showScene(s: FocusScene) {

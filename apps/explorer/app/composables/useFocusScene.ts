@@ -4,6 +4,7 @@ import type { ViewState } from '../utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../utils/layoutTypes';
 import { buildFocusGraph, bareFocusGraph, applyFocusLayout, type FocusMeta, type FocusScene } from '../utils/focusLayout';
 import { gridLayout } from '../utils/layoutClient';
+import { withPinned } from '../utils/pinned';
 import { useLayoutClient } from './useLayoutClient';
 
 export const FOCUS_CAP = 40;
@@ -12,11 +13,11 @@ export const FOCUS_CACHE_MAX = 50;
 declare global { interface Window { __flowerdLastLayoutMs?: number } }
 
 type LayoutFn = { layout: (req: LayoutRequest) => Promise<LayoutResult> };
-type Personal = { hidden: Ref<Set<string>>; unfolded: Ref<Set<string>> };
+type Personal = { hidden: Ref<Set<string>>; unfolded: Ref<Set<string>>; pinned?: Ref<Set<string>> };
 
 /** Cache key for one focus layout: everything that changes what is laid out, nothing else (selection is excluded). */
-export function focusViewKey(s: Pick<ViewState, 't' | 'd' | 'audit' | 'junction' | 'views'>, hidden: Set<string>, unfolded: Set<string>, fingerprint: string): string {
-  return `${fingerprint}|${s.t}|${s.d}|${s.audit}|${s.junction}|${s.views}|${[...hidden].sort()}|${[...unfolded].sort()}`;
+export function focusViewKey(s: Pick<ViewState, 't' | 'd' | 'audit' | 'junction' | 'views'>, hidden: Set<string>, unfolded: Set<string>, fingerprint: string, pinned: Set<string> = new Set()): string {
+  return `${fingerprint}|${s.t}|${s.d}|${s.audit}|${s.junction}|${s.views}|${[...hidden].sort()}|${[...unfolded].sort()}${pinned.size ? `|pin:${[...pinned].sort()}` : ''}`;
 }
 
 const gridResult = (id: string, graph: LayoutRequest['graph']): LayoutResult => ({ id, graph: gridLayout(graph), ms: 0, fallback: true });
@@ -36,11 +37,13 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
     const s = state.value; if (s.view !== 'focus' || !s.t) return '';
     return JSON.stringify({ t: s.t, d: s.d, audit: s.audit, junction: s.junction, views: s.views || viewIds.value.has(s.t) });
   });
-  const key = computed(() => { if (!params.value) return ''; return focusViewKey(JSON.parse(params.value), personal.hidden.value, personal.unfolded.value, doc.value?.catalog.database.fingerprint ?? ''); });
+  const key = computed(() => { if (!params.value) return ''; return focusViewKey(JSON.parse(params.value), personal.hidden.value, personal.unfolded.value, doc.value?.catalog.database.fingerprint ?? '', personal.pinned?.value); });
   const nb = computed<Neighborhood | null>(() => {
     const d = doc.value; if (!d || !params.value) return null;
     const s = JSON.parse(params.value) as Pick<ViewState, 'd' | 'audit' | 'junction' | 'views'> & { t: string };
-    return neighborhood(d, s.t, { depth: s.d, cap: FOCUS_CAP, hidden: personal.hidden.value, includeAudit: s.audit, collapseJunctions: s.junction, includeViews: s.views });
+    const o = { depth: s.d, cap: FOCUS_CAP, hidden: personal.hidden.value, includeAudit: s.audit, collapseJunctions: s.junction, includeViews: s.views };
+    const base = neighborhood(d, s.t, o);
+    return personal.pinned ? withPinned(d, base, personal.pinned.value, o, s.t) : base;
   });
 
   watch([nb, () => personal.unfolded.value], async ([n]) => {
