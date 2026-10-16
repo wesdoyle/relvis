@@ -76,7 +76,8 @@ export function separate(boxes: Box[], gap = CLUSTER_GAP, maxIter = 200): void {
       const a = boxes[i]!, b = boxes[j]!;
       const ox = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) + gap;
       const oy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) + gap;
-      if (ox <= 0 || oy <= 0) continue;
+      // A pair exactly `gap` apart can compute as overlapping by a rounding error; that is not an overlap.
+      if (ox <= 1e-6 || oy <= 1e-6) continue;
       moved = true;
       const acx = a.x + a.width / 2, bcx = b.x + b.width / 2, acy = a.y + a.height / 2, bcy = b.y + b.height / 2;
       if (ox < oy) { const d = (acx < bcx || (acx === bcx && i < j) ? -1 : 1) * ox / 2; a.x += d; b.x -= d; }

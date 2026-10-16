@@ -69,6 +69,10 @@ describe('mapLayout', () => {
 });
 
 describe('mapLayout partitions and edge cases', () => {
+  it('separate leaves boxes alone that are the gap apart up to floating-point rounding', () => {
+    const boxes = [{ x: 528.3280570109109, y: 0, width: 494, height: 216 }, { x: 528.3280570109109 + 494 + CLUSTER_GAP + 1e-13 - 2e-13, y: 0, width: 494, height: 216 }];
+    const before = JSON.stringify(boxes); separate(boxes); expect(JSON.stringify(boxes)).toBe(before);
+  });
   it('a partitioned parent is one tile carrying its partition count; partitions get no tiles', () => {
     const { graph, tiles } = buildMapGraph(pagila);
     const scene = applyMapLayout(gridLayout(graph), tiles, pagila);
