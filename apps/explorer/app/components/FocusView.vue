@@ -4,6 +4,8 @@ import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { readableFitRect, type Rect } from '~/utils/viewport';
 import type { NavScene, NavigableViewExpose } from '~/utils/spatialNav';
+import { prefersReducedMotion } from '~/utils/motion';
+import { ANIMATION_MS } from '~/composables/useCanvas';
 import { focusCounts, hiddenNearby, type StatusCounts } from '~/utils/statusCounts';
 
 const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pinned?: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
@@ -83,6 +85,25 @@ const anyHover = computed(() => hover.value !== null || pathActive.value);
 // The scene can change under the pointer (re-layout), leaving a stale hover on a table that is gone.
 watch(scene, () => { hover.value = null; });
 
+/**
+ * Layout transitions (spec 8.2): when a new layout replaces one that shares tables with it (depth change, hub expansion,
+ * fold, hide or filter toggles), tables glide from their old positions to the new ones over ANIMATION_MS, tables new to
+ * the view fade in, and the edges, which are routed for the new positions, fade in once the tables have arrived. The
+ * first layout appears without animation, and nothing animates when the reader prefers reduced motion.
+ */
+const transition = shallowRef<{ entering: Set<string> } | null>(null);
+const edgeGeneration = ref(0);
+let transitionTimer: ReturnType<typeof setTimeout> | null = null;
+watch(scene, (s, old) => {
+  if (transitionTimer) { clearTimeout(transitionTimer); transitionTimer = null; }
+  const before = new Set(old?.nodes.map((n) => n.id) ?? []);
+  if (!s || !old || s === old || !s.nodes.some((n) => before.has(n.id)) || prefersReducedMotion()) { transition.value = null; return; }
+  transition.value = { entering: new Set(s.nodes.filter((n) => !before.has(n.id)).map((n) => n.id)) };
+  edgeGeneration.value++; // remounts the edges so their fade-in replays
+  transitionTimer = setTimeout(() => { transition.value = null; transitionTimer = null; }, ANIMATION_MS * 2);
+});
+onBeforeUnmount(() => { if (transitionTimer) clearTimeout(transitionTimer); });
+
 /** Hub badge: inbound references to the hub that are not drawn in this view. */
 const drawnInbound = computed(() => {
   const m = new Map<string, number>();
@@ -113,11 +134,13 @@ const notices = computed(() => [
   <div class="focus-view">
     <Canvas ref="canvas" @background-click="update({ sel: null })" @fit-request="refit">
       <template #default="{ lod, isVisible }">
-        <g v-if="scene && meta" class="focus-scene" :class="{ busy }" :data-busy="busy || undefined">
-          <EdgePath v-for="e in scene.edges" :key="e.id" :edge="e" :lod="lod" :highlighted="highlight.edges.has(e.id)" :dimmed="anyHover && !highlight.edges.has(e.id)"
-                    @hover="hoverEdge" @select="onEdgeSelect" />
+        <g v-if="scene && meta" class="focus-scene" :class="{ busy, animate: !!transition }" :data-busy="busy || undefined">
+          <g :key="edgeGeneration" class="edges">
+            <EdgePath v-for="e in scene.edges" :key="e.id" :edge="e" :lod="lod" :highlighted="highlight.edges.has(e.id)" :dimmed="anyHover && !highlight.edges.has(e.id)"
+                      @hover="hoverEdge" @select="onEdgeSelect" />
+          </g>
           <template v-for="n in scene.nodes" :key="n.id">
-            <TableBox v-if="isVisible(n) && tables.get(n.id) && meta.tables.get(n.id)" :table="tables.get(n.id)!" :columns="meta.tables.get(n.id)!.shownColumns" :folded-count="meta.tables.get(n.id)!.foldedCount"
+            <TableBox v-if="isVisible(n) && tables.get(n.id) && meta.tables.get(n.id)" :class="{ entering: transition?.entering.has(n.id) }" :table="tables.get(n.id)!" :columns="meta.tables.get(n.id)!.shownColumns" :folded-count="meta.tables.get(n.id)!.foldedCount"
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
               :selected="state.sel === n.id" :tab-stop="tabStop === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
               :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
@@ -137,4 +160,13 @@ const notices = computed(() => [
 .focus-view { position: relative; width: 100%; height: 100%; min-height: 0; }
 .focus-scene { transition: opacity 120ms; }
 .focus-scene.busy { opacity: 0.6; }
+/* Layout transitions: ANIMATION_MS (250 ms) for the tables; the edges fade in as the tables arrive. */
+.focus-scene.animate :deep(.table) { transition: transform 250ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.focus-scene.animate :deep(.table.entering) { animation: node-in 250ms ease-out both; }
+.focus-scene.animate .edges { animation: edges-in 180ms ease-out 200ms both; }
+@keyframes node-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes edges-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .focus-scene.animate :deep(.table), .focus-scene.animate :deep(.table.entering), .focus-scene.animate .edges { transition: none; animation: none; }
+}
 </style>

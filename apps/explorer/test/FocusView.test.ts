@@ -29,6 +29,29 @@ let w: VueWrapper | null = null;
 afterEach(() => { w?.unmount(); w = null; });
 
 describe('FocusView', () => {
+  it('animates between layouts that share tables (depth change), not on first show, and not with reduced motion', async () => {
+    view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.teams', sel: 'app.teams', d: 1 };
+    w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    expect(w.find('.focus-scene').classes()).not.toContain('animate');
+    const before = new Set(w.findAll('[data-table]').map((t) => t.attributes('data-table')));
+    view.value = { ...view.value, d: 2 };
+    await flush(); await new Promise((r) => setTimeout(r, 50)); await flush();
+    expect(w.find('.focus-scene').classes()).toContain('animate');
+    const entering = w.findAll('[data-table].entering').map((t) => t.attributes('data-table'));
+    expect(entering.length).toBeGreaterThan(0);
+    for (const id of entering) expect(before.has(id)).toBe(false);
+    expect(w.find(`[data-table="app.teams"]`).classes()).not.toContain('entering');
+    await new Promise((r) => setTimeout(r, 600)); await flush();
+    expect(w.find('.focus-scene').classes()).not.toContain('animate');
+
+    const mm = window.matchMedia; window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      view.value = { ...view.value, d: 1 };
+      await flush(); await new Promise((r) => setTimeout(r, 50)); await flush();
+      expect(w.find('.focus-scene').classes()).not.toContain('animate');
+    } finally { window.matchMedia = mm; view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' }; }
+  });
   it('exposes status counts for the drawn scene, with hidden neighbours counted', async () => {
     w = mount(FocusView, { props: { doc, hidden: new Set(['app.teams']), unfolded: new Set<string>() }, attachTo: document.body });
     await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();

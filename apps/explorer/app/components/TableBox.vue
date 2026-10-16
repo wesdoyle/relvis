@@ -14,7 +14,7 @@ const typeX = computed(() => props.width - 10);
 </script>
 <template>
   <!-- Focusable (one tab stop per scene, chosen by the view; arrows move focus between tables): Enter focuses the table, Space selects it, as on map tiles. -->
-  <g class="table" :class="{ selected, dimmed }" :transform="`translate(${x ?? 0} ${y ?? 0})`" :data-table="table.id"
+  <g class="table" :class="{ selected, dimmed }" :style="{ transform: `translate(${x ?? 0}px, ${y ?? 0}px)` }" :data-table="table.id"
      :tabindex="tabStop ? 0 : -1" role="button" :aria-label="table.id" :aria-current="selected ? 'true' : undefined"
      @click.stop="emit('select', table.id)" @dblclick.stop="emit('focus', table.id)" @keydown.enter.prevent.stop="emit('focus', table.id)" @keydown.space.prevent.stop="emit('select', table.id)">
     <rect class="body" :width="width" :height="height" rx="8" />

@@ -1,6 +1,7 @@
 import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, type Transform, type Rect } from '~/utils/viewport';
+import { prefersReducedMotion } from '~/utils/motion';
 
-/** Duration of animated fits and pans, in milliseconds. */
+/** Duration of animated fits and pans, and of focus layout transitions, in milliseconds. */
 export const ANIMATION_MS = 250;
 const NON_BACKGROUND = '[data-table],[data-cluster],[data-edge],[data-node]';
 
@@ -35,6 +36,7 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
   }
   function animateTo(target: Transform, ms = ANIMATION_MS): Promise<void> {
     cancelAnimation();
+    if (prefersReducedMotion()) { transform.value = { ...target }; return Promise.resolve(); }
     const from = { ...transform.value }; const t0 = performance.now();
     const done = new Promise<void>((resolve) => { settle = resolve; });
     const step = (now: number) => {
