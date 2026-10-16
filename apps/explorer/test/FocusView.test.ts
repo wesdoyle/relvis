@@ -29,6 +29,21 @@ let w: VueWrapper | null = null;
 afterEach(() => { w?.unmount(); w = null; });
 
 describe('FocusView', () => {
+  it('hovering an edge shows a tooltip with the constraint name, columns, cardinality and actions', async () => {
+    w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    expect(w.find('[data-edge-tooltip]').exists()).toBe(false);
+    const edge = w.find('[data-edge="app.teams.teams_owner_fk"]');
+    await edge.trigger('pointerenter');
+    const tip = w.find('[data-edge-tooltip]');
+    expect(tip.attributes('role')).toBe('tooltip');
+    expect(tip.text()).toContain('teams_owner_fk');
+    expect(tip.text()).toMatch(/teams\.owner_id → users\.id/);
+    expect(tip.text()).toMatch(/many-to-one, (optional|mandatory)/);
+    expect(tip.text()).toContain('ON DELETE');
+    await edge.trigger('pointerleave');
+    expect(w.find('[data-edge-tooltip]').exists()).toBe(false);
+  });
   it('animates between layouts that share tables (depth change), not on first show, and not with reduced motion', async () => {
     view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.teams', sel: 'app.teams', d: 1 };
     w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });

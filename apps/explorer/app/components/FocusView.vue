@@ -4,6 +4,7 @@ import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { readableFitRect, type Rect } from '~/utils/viewport';
 import type { NavScene, NavigableViewExpose } from '~/utils/spatialNav';
+import { edgeTooltip } from '~/utils/edgeTooltip';
 import { prefersReducedMotion } from '~/utils/motion';
 import { ANIMATION_MS } from '~/composables/useCanvas';
 import { focusCounts, hiddenNearby, type StatusCounts } from '~/utils/statusCounts';
@@ -65,6 +66,21 @@ const empty = new Set<string>();
 // Hover: a table highlights its edges; an edge highlights itself. Both ends' tables and columns are highlighted.
 const hover = ref<{ kind: 'table' | 'edge'; id: string } | null>(null);
 function hoverEdge(id: string | null) { hover.value = id ? { kind: 'edge', id } : null; }
+// Edge tooltip (spec 9.2), placed next to the pointer within the view and kept inside it.
+const root = ref<HTMLElement | null>(null);
+const pointer = ref({ x: 0, y: 0 });
+function onPointerMove(e: PointerEvent) {
+  if (hover.value?.kind !== 'edge' || !root.value) return;
+  const r = root.value.getBoundingClientRect();
+  pointer.value = { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+const tooltip = computed(() => {
+  const h = hover.value; if (h?.kind !== 'edge') return null;
+  const e = scene.value?.edges.find((x) => x.id === h.id); if (!e) return null;
+  const w = root.value?.clientWidth ?? 0;
+  const x = w && pointer.value.x + 14 + 340 > w ? Math.max(4, pointer.value.x - 14 - 340) : pointer.value.x + 14;
+  return { ...edgeTooltip(props.doc, e.meta), x, y: pointer.value.y + 14 };
+});
 // The chosen path is highlighted like a hover while nothing is hovered, once any of its edges is drawn in this scene.
 const pathActive = computed(() => !!state.value.path && !!props.pathEdges?.size && !!scene.value?.edges.some((e) => props.pathEdges!.has(e.id)));
 const highlight = computed(() => {
@@ -131,7 +147,7 @@ const notices = computed(() => [
 ]);
 </script>
 <template>
-  <div class="focus-view">
+  <div ref="root" class="focus-view" @pointermove="onPointerMove">
     <Canvas ref="canvas" @background-click="update({ sel: null })" @fit-request="refit">
       <template #default="{ lod, isVisible }">
         <g v-if="scene && meta" class="focus-scene" :class="{ busy, animate: !!transition }" :data-busy="busy || undefined">
@@ -152,6 +168,7 @@ const notices = computed(() => [
         </g>
       </template>
     </Canvas>
+    <EdgeTooltip v-if="tooltip" :title="tooltip.title" :lines="tooltip.lines" :x="tooltip.x" :y="tooltip.y" />
     <CanvasNotices :notices="notices" />
     <Minimap v-if="showMinimap && scene" :bounds="scene.bounds" :nodes="scene.nodes" :viewport="visibleRect" @jump="centerOn" />
   </div>
