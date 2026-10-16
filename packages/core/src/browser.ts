@@ -6,6 +6,7 @@ export { parseDocument, emptyAnalysis } from './model/document.ts';
 export { partitionRoots } from './model/partitions.ts';
 export { statsWindow } from './findings/window.ts';
 export { rolledUpTableStats } from './findings/rollup.ts';
+export { cleanupScores } from './findings/score.ts';
 export { coverageLine, formatFindingsMarkdown, formatFindingsText, type FindingsFormatOptions } from './findings/format.ts';
 export type { CleanupOptions } from './findings/cleanup.ts';
 export * from './query/index.ts';

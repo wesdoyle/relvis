@@ -21,6 +21,8 @@ const { theme, cycle: toggleTheme } = useTheme();
 const noTables = new Set<string>();
 const effectiveHidden = computed(() => (showHidden.value ? noTables : hidden.value));
 const dimmedTables = computed(() => (showHidden.value ? hidden.value : noTables));
+// Finding ids the reader has dismissed; the map styling ignores them. Nothing populates it yet.
+const dismissedFindings = new Set<string>();
 const frameCluster = (id: string) => update({ view: 'map', t: null, c: id });
 
 const refreshError = ref<string | null>(null);
@@ -203,7 +205,7 @@ const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden,
       <section ref="stageEl" class="stage" tabindex="-1" aria-label="Diagram">
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
         <Notices :items="noticeItems" @dismiss="dismissNotice" />
-        <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :cluster-names="clusterNames" />
+        <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :cluster-names="clusterNames" :lens="state.lens" :dismissed="dismissedFindings" />
         <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :pinned="pinned" :path-tables="pathTables" :path-edges="pathEdges" @toggle-fold="toggleFold" />
       </section>
       <Panel :open="rightOpen" side="right" title="Inspector" @update:open="(v: boolean) => personal.setPanel('right', v)">

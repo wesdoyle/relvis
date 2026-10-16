@@ -201,4 +201,63 @@ describe('MapView', () => {
     expect(header.attributes('aria-label')).toContain(`${n} tables`);
     expect(header.find('title').text()).toContain(`${n} tables`);
   });
+  describe('cleanup lens', () => {
+    const tiles = () => w!.findAll('g.tile');
+    const positions = () => Object.fromEntries(tiles().map((t) => [t.attributes('data-table'), t.attributes('transform')]));
+    it('ghosts strong candidates only under the cleanup lens, and never moves a tile', async () => {
+      await mountMap(synthetic, { lens: 'structure' });
+      expect(tiles().length).toBeGreaterThan(100);
+      expect(tiles().some((t) => t.classes().includes('ghost'))).toBe(false);
+      expect(w!.find('[data-findings]').exists()).toBe(false);
+      const before = positions();
+      const clusterBefore = w!.findAll('[data-cluster]').map((c) => c.attributes('transform'));
+      const keysBefore = Object.keys(sessionStorage);
+      await w!.setProps({ lens: 'cleanup' }); await flush();
+      expect(tiles().some((t) => t.classes().includes('ghost'))).toBe(true);
+      expect(tiles().some((t) => t.classes().includes('band-0'))).toBe(true);
+      expect(positions()).toEqual(before);
+      expect(w!.findAll('[data-cluster]').map((c) => c.attributes('transform'))).toEqual(clusterBefore);
+      expect(Object.keys(sessionStorage)).toEqual(keysBefore);
+    });
+    it('a cleanup-lens mount reuses the scene stored by a structure-lens mount', async () => {
+      await mountMap(synthetic, { lens: 'structure' });
+      const before = positions();
+      w!.unmount(); w = null; resetMapCache(); layoutCalls.length = 0;
+      await mountMap(synthetic, { lens: 'cleanup' });
+      expect(layoutCalls).toHaveLength(0);
+      expect(positions()).toEqual(before);
+    });
+    it('cluster headers carry the number of drawn tables with findings', async () => {
+      await mountMap(synthetic, { lens: 'cleanup' });
+      const flagged = new Set(synthetic.analysis.findings.map((f) => f.subject.table));
+      const headers = w!.findAll('[data-cluster]');
+      let total = 0;
+      for (const c of headers) {
+        const cluster = synthetic.analysis.clusters.find((x) => x.id === c.attributes('data-cluster'))!;
+        const n = Number(c.find('[data-cluster-header]').attributes('data-findings'));
+        expect(n).toBe(cluster.tables.filter((t) => flagged.has(t)).length);
+        total += n;
+      }
+      expect(total).toBeGreaterThan(0);
+    });
+    it('dismissed findings are ignored by the map styling', async () => {
+      const ghostFinding = synthetic.analysis.findings.find((f) => f.severity === 'high' && f.confidence === 'high')!;
+      const dismissed = new Set(synthetic.analysis.findings.filter((f) => f.subject.table === ghostFinding.subject.table).map((f) => f.id));
+      await mountMap(synthetic, { lens: 'cleanup', dismissed });
+      const t = w!.find(`g.tile[data-table="${ghostFinding.subject.table}"]`);
+      expect(t.classes()).toContain('band-0');
+      expect(t.classes()).not.toContain('ghost');
+    });
+    it('a document without statistics draws no hatching', async () => {
+      const { stats: _s, ...rest } = synthetic;
+      await mountMap(rest as SchemaDocument, { lens: 'cleanup' });
+      expect(tiles().some((t) => t.classes().includes('no-stats'))).toBe(false);
+    });
+    it('tables missing from a stats-bearing document are hatched; views never are', async () => {
+      const drop = synthetic.catalog.tables[0]!.id;
+      const { [drop]: _d, ...kept } = synthetic.stats!.tables;
+      await mountMap({ ...synthetic, stats: { ...synthetic.stats!, tables: kept } } as SchemaDocument, { lens: 'cleanup' });
+      expect(tiles().filter((t) => t.classes().includes('no-stats')).map((t) => t.attributes('data-table'))).toEqual([drop]);
+    });
+  });
 });

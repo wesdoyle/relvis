@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 // (faded) edges are the inactive state and are exempt.
 const css = readFileSync(resolve(process.cwd(), 'app/assets/css/main.css'), 'utf8');
 function tokens(block: string): Record<string, string> {
-  return Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1]!, m[2]!]));
+  return Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1]!, m[2]!]));
 }
 const light = tokens(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
 const darkStart = css.indexOf(':root[data-theme="dark"] {');
@@ -27,6 +27,12 @@ describe('theme contrast (WCAG AA)', () => {
       for (const fg of ['text', 'text-muted', 'accent', 'warn']) for (const bg of ['bg', 'surface', 'accent-soft'])
         expect(ratio(t[fg]!, t[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       expect(ratio(t['on-accent']!, t['accent']!), 'on-accent on accent').toBeGreaterThanOrEqual(4.5);
+    });
+    it(`${name}: tile text reaches 4.5:1 on every cleanup-lens band`, () => {
+      for (const n of [1, 2, 3, 4]) {
+        expect(t[`cleanup-${n}`], `cleanup-${n} defined`).toBeDefined();
+        expect(ratio(t['text']!, t[`cleanup-${n}`]!), `text on cleanup-${n}`).toBeGreaterThanOrEqual(4.5);
+      }
     });
     it(`${name}: edges reach 3:1 on the canvas and table boxes`, () => {
       for (const bg of ['bg', 'surface']) expect(ratio(t['edge']!, t[bg]!), `edge on ${bg}`).toBeGreaterThanOrEqual(3);

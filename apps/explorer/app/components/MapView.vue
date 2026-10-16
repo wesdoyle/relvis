@@ -34,8 +34,9 @@ import { intersects } from '~/utils/viewport';
 import { placeOverviewLabels, quantiseScale, estimateWidth, type LabelInput, type PlacedLabel, type Measure } from '~/utils/overviewLabels';
 import { readMapScene, writeMapScene } from '~/utils/mapSceneCache';
 import { mapCounts, type StatusCounts } from '~/utils/statusCounts';
+import { cleanupView, scoreBand, type ScoreBand } from '~/utils/cleanupLens';
 
-const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string> }>();
+const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
 const nameOf = (c: MapCluster) => clusterLabel(c, props.clusterNames);
 const { state, update, focus } = useViewState();
 const scene = shallowRef<MapScene | null>(null);
@@ -47,6 +48,28 @@ const hue = (id: string) => hues.value.get(id) ?? 'var(--c0)';
 let entry: MapCacheEntry | null = null;
 const hubs = computed(() => new Set(props.doc.analysis.hubs.map((h) => h.table)));
 const junctions = computed(() => new Set(props.doc.analysis.junctions.map((j) => j.table)));
+// The cleanup lens is styling over the cached scene: nothing here feeds the layout or the scene cache key. Computed once
+// per document, lens or dismissed-set change, so a pan frame only does map lookups.
+const noFindings = new Set<string>();
+interface TileCleanup { band: ScoreBand; ghost: boolean; noStats: boolean; findings: number }
+const cleanup = computed<Map<string, TileCleanup> | null>(() => {
+  if (props.lens !== 'cleanup') return null;
+  const cv = cleanupView(props.doc, props.dismissed ?? noFindings);
+  const withStats = !!props.doc.stats;
+  const out = new Map<string, TileCleanup>();
+  for (const c of scene.value?.clusters ?? []) for (const t of c.tiles) {
+    out.set(t.id, { band: scoreBand(cv.score.get(t.id) ?? 0), ghost: cv.ghost.has(t.id), findings: cv.byTable.get(t.id)?.length ?? 0,
+      // Plain views have no usage counters in Postgres, so a missing entry for one is not a coverage gap.
+      noStats: withStats && !cv.hasStats.has(t.id) && t.kind !== 'view' });
+  }
+  return out;
+});
+/** Drawn tables with at least one finding, per cluster, under the cleanup lens. */
+const findingCounts = computed<Map<string, number> | null>(() => {
+  const cl = cleanup.value; if (!cl) return null;
+  return new Map((scene.value?.clusters ?? []).map((c) => [c.id, c.tiles.filter((t) => !hiddenSet.value.has(t.id) && (cl.get(t.id)?.findings ?? 0) > 0).length]));
+});
+const findingsText = (n: number) => ` · ${n} with findings`;
 const multiSchema = computed(() => new Set(props.doc.analysis.clusters.map((c) => c.schema)).size > 1);
 
 watch(() => props.doc, async (d) => {
@@ -111,7 +134,8 @@ function drawnCount(c: MapCluster): number { let n = 0; for (const t of c.tiles)
 function headerFor(c: MapCluster): { schema: string; name: string } {
   const label = nameOf(c);
   const showSchema = multiSchema.value && label !== c.schema;
-  const room = Math.floor((c.width - 28) / 7.4) - String(drawnCount(c)).length - 3;
+  const flagged = findingCounts.value?.get(c.id) ?? 0;
+  const room = Math.floor((c.width - 28) / 7.4) - String(drawnCount(c)).length - 3 - (flagged ? findingsText(flagged).length : 0);
   const schema = showSchema ? `${c.schema} / ` : '';
   return { schema, name: fitLabel(label, Math.max(6, room - schema.length)) };
 }
@@ -200,6 +224,12 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
     <Canvas ref="canvas" @background-click="update({ sel: null, c: null })" @fit-request="refit">
       <template #default="{ lod, k, isVisible }">
         <g v-if="scene" class="map" :class="{ hovering: !!hoverCluster }">
+          <!-- Tables without usage statistics in a stats-bearing document: neutral with a hatch, never drawn as clean. -->
+          <defs v-if="cleanup">
+            <pattern id="no-stats-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect class="hatch-bg" width="6" height="6" /><line class="hatch-line" x1="0" y1="0" x2="0" y2="6" />
+            </pattern>
+          </defs>
           <g class="ribbons">
             <line v-for="r in ribbons" :key="`${r.from}|${r.to}`" class="ribbon" :class="{ lit: hoverCluster && (r.from === hoverCluster || r.to === hoverCluster), 'via-hub': viaHub(r) }"
                   :x1="r.x1" :y1="r.y1" :x2="r.x2" :y2="r.y2" :style="{ strokeWidth: ribbonWidth(r.shown, k) }" :data-ribbon="`${r.from}|${r.to}`"><title>{{ ribbonTitle(r) }}</title></line>
@@ -208,15 +238,15 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
             <g v-if="isVisible(c)" class="cluster" :class="{ framed: state.c === c.id, dimmed: hoverCluster && !linked.has(c.id) }" :transform="`translate(${c.x} ${c.y})`" :data-cluster="c.id"
                @pointerenter="hoverCluster = c.id" @pointerleave="hoverCluster = null">
               <rect class="box" :width="c.width" :height="c.height" rx="10" :style="{ stroke: hue(c.id) }" />
-              <g class="header" data-cluster-header :tabindex="tabStop === clusterNavId(c.id) ? 0 : -1" role="button" :aria-label="`Cluster ${c.id}, ${drawnCount(c)} tables: frame it`"
+              <g class="header" data-cluster-header :tabindex="tabStop === clusterNavId(c.id) ? 0 : -1" role="button" :aria-label="`Cluster ${c.id}, ${drawnCount(c)} tables${findingCounts?.get(c.id) ? `, ${findingCounts.get(c.id)} with findings` : ''}: frame it`" :data-findings="findingCounts?.get(c.id)"
                  @click.stop="update({ c: c.id, sel: null })" @keydown.enter.prevent.stop="update({ c: c.id, sel: null })" @keydown.space.prevent.stop="update({ c: c.id, sel: null })" @focusin="onItemFocus(clusterNavId(c.id))">
-                <title>{{ c.id }} · {{ drawnCount(c) }} tables{{ hubIds.has(c.id) ? ` · linked to ${degree.get(c.id)} clusters` : '' }}</title>
+                <title>{{ c.id }} · {{ drawnCount(c) }} tables{{ hubIds.has(c.id) ? ` · linked to ${degree.get(c.id)} clusters` : '' }}{{ findingCounts?.get(c.id) ? findingsText(findingCounts.get(c.id)!) : '' }}</title>
                 <path class="band" :d="`M0 10 a10 10 0 0 1 10 -10 H${c.width - 10} a10 10 0 0 1 10 10 V${CLUSTER_HEADER} H0 Z`" :style="{ fill: hue(c.id) }" />
-                <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ headers.get(c.id)?.schema }}</tspan>{{ headers.get(c.id)?.name }} <tspan class="count">{{ drawnCount(c) }}</tspan><tspan v-if="hubIds.has(c.id)" class="count"> · linked to {{ degree.get(c.id) }} clusters</tspan></text>
+                <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ headers.get(c.id)?.schema }}</tspan>{{ headers.get(c.id)?.name }} <tspan class="count">{{ drawnCount(c) }}</tspan><tspan v-if="findingCounts?.get(c.id)" class="count findings">{{ findingsText(findingCounts.get(c.id)!) }}</tspan><tspan v-if="hubIds.has(c.id)" class="count"> · linked to {{ degree.get(c.id) }} clusters</tspan></text>
               </g>
               <template v-for="t in c.tiles" :key="t.id">
                 <ClusterTile v-if="!hiddenSet.has(t.id)" :tile="t" :lod="lod === 'full' ? 'full' : 'blocks'" :hue="hue(c.id)" :selected="state.sel === t.id"
-                             :hub="hubs.has(t.id)" :junction="junctions.has(t.id)" :dimmed="dimmedSet.has(t.id)" :tab-stop="tabStop === t.id"
+                             :hub="hubs.has(t.id)" :junction="junctions.has(t.id)" :dimmed="dimmedSet.has(t.id)" :tab-stop="tabStop === t.id" :cleanup="cleanup?.get(t.id)"
                              @select="update({ sel: $event })" @focus="focus($event)" @focusin="onItemFocus(t.id)" />
               </template>
             </g>
@@ -261,4 +291,6 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
 .overview text { font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 0.3em; stroke-linejoin: round; pointer-events: none; transition: opacity 120ms; }
 .overview .schema { font-weight: 400; fill: var(--text-muted); }
 .overview text.dimmed { opacity: 0.3; }
+.hatch-bg { fill: var(--surface); }
+.hatch-line { stroke: var(--border); stroke-width: 2; }
 </style>
