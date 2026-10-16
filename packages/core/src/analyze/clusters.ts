@@ -121,8 +121,7 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       // Two clusters of one schema can derive the same name (two `invoice` communities); the later one is told apart by its
       // highest-degree member whose name is not the shared name itself, so the map and rail never show the same label twice
       // in a schema. Ids keep the `-2` form.
-      let name = base;
-      for (const m of byDegree.map((x) => x.slice(schema.length + 1)).filter((x) => x !== base)) { if (!usedNames.has(name)) break; name = `${base} (${m})`; }
+      const name = uniqueClusterName(base, byDegree.map((x) => x.slice(schema.length + 1)), usedNames);
       usedNames.add(name);
       const cluster: Cluster = { id, schema, name, tables: [] };
       for (const m of members) add(cluster, m);
@@ -157,6 +156,17 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
   for (const [p, root] of roots) add(byId.get(tableCluster[root]!)!, p);
   for (const k of clusters) k.tables.sort(compareStrings);
   return { clusters: clusters.sort((a, b) => compareStrings(a.id, b.id)), tableCluster };
+}
+
+/**
+ * A display name not in `used`: `base` itself, else `base (<member>)` for the first member (highest degree first) whose
+ * name differs from `base` and gives a free label, else `base (2)`, `base (3)`, ... when no member name helps (a group
+ * whose only members carry the shared name).
+ */
+export function uniqueClusterName(base: string, membersByDegree: string[], used: ReadonlySet<string>): string {
+  if (!used.has(base)) return base;
+  for (const m of membersByDegree) { const n = `${base} (${m})`; if (m !== base && !used.has(n)) return n; }
+  for (let i = 2; ; i++) { const n = `${base} (${i})`; if (!used.has(n)) return n; }
 }
 
 function edgesBetween2(g: ReturnType<typeof buildFkGraph>, node: string, members: string[]): number {

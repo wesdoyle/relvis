@@ -5,7 +5,7 @@ import { makeCatalog } from './helpers/catalog.ts';
 import { syntheticCatalog } from '../src/fixtures/synthetic.ts';
 import { deriveRelationships } from '../src/analyze/relationships.ts';
 import { findHubs } from '../src/analyze/hubs.ts';
-import { findClusters, clusterEdges, commonPrefix, clusterName } from '../src/analyze/clusters.ts';
+import { findClusters, clusterEdges, commonPrefix, clusterName, uniqueClusterName } from '../src/analyze/clusters.ts';
 
 function chainSchema(prefixes: string[], perGroup: number, hubCount: number) {
   const tables: Record<string, { columns: string[]; pk: string[] }> = {}; const fks: Array<[string, string]> = [];
@@ -133,6 +133,14 @@ describe('clusterName', () => {
     expect(first.tables).not.toContain(`crm.${member}`);
     // The same name in different schemas is left alone.
     expect(clusters.filter((c) => c.name === 'invoice').map((c) => c.schema).length).toBeGreaterThan(1);
+  });
+  it('uniqueClusterName: a member name when one gives a free label, else a numeric suffix', () => {
+    expect(uniqueClusterName('invoice', ['invoice', 'invoice_note_7'], new Set())).toBe('invoice');
+    expect(uniqueClusterName('invoice', ['invoice', 'invoice_note_7'], new Set(['invoice']))).toBe('invoice (invoice_note_7)');
+    // The only member carries the shared name, or every member label is taken: numbered.
+    expect(uniqueClusterName('invoice', ['invoice'], new Set(['invoice']))).toBe('invoice (2)');
+    expect(uniqueClusterName('invoice', ['invoice_note_7'], new Set(['invoice', 'invoice (invoice_note_7)']))).toBe('invoice (2)');
+    expect(uniqueClusterName('invoice', [], new Set(['invoice', 'invoice (2)']))).toBe('invoice (3)');
   });
   it('uses the 60% common prefix first', () => { expect(clusterName(['order_item', 'order_line', 'order_note', 'invoice', 'ship'], 'invoice')).toBe('order'); });
   it('else the most frequent leading name token when at least 40% of members share it', () => {

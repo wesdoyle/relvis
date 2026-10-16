@@ -333,7 +333,9 @@ Runs in `packages/core` after extraction, in both modes, and writes the
   becomes `campaign_note`). When two clusters in the same schema
   derive the same name, the later one (in community order) is named
   `<name> (<member>)` after its highest-degree member whose name is
-  not the shared name, for example `invoice (invoice_note_7)`; its id
+  not the shared name, for example `invoice (invoice_note_7)`, or
+  `<name> (2)`, `<name> (3)` when no member name gives a free label;
+  display names within a schema are always unique. Its id
   keeps the `-2` suffix form (`crm:invoice-2`). The same name in
   different schemas is left as is.
   Clusters smaller than 3 tables merge into their best-connected
