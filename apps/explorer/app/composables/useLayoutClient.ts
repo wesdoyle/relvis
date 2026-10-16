@@ -1,4 +1,6 @@
-import { createLayoutClient, gridLayout, makeLayoutWorker } from '../utils/layoutClient';
+import { createLayoutClient, gridLayout } from '../utils/layoutClient';
+// Resolved by nuxt.config: the URL module worker, or the embedded Blob worker in `flowerd build` output.
+import { makeLayoutWorker } from '#layout-worker';
 
 let client: ReturnType<typeof createLayoutClient> | null = null;
 

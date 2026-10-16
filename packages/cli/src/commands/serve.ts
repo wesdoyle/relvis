@@ -1,20 +1,7 @@
 import { defineCommand } from 'citty';
-import { spawn, type ChildProcess } from 'node:child_process';
 import { guarded, CliError } from '../io.ts';
 import { explorerDir, nuxtBin } from '../explorer.ts';
-
-/** Runs a child to completion; Ctrl-C / SIGTERM are passed on to it, and its exit status is returned. */
-function runChild(cmd: string, args: string[], opts: { cwd: string; env: NodeJS.ProcessEnv }): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(cmd, args, { ...opts, stdio: 'inherit' });
-    const forward = (sig: NodeJS.Signals) => () => { child.kill(sig); };
-    const onInt = forward('SIGINT'); const onTerm = forward('SIGTERM');
-    process.on('SIGINT', onInt); process.on('SIGTERM', onTerm);
-    const done = () => { process.off('SIGINT', onInt); process.off('SIGTERM', onTerm); };
-    child.on('error', (e) => { done(); reject(e); });
-    child.on('exit', (code, signal) => { done(); resolve(code ?? (signal ? 128 + (signal === 'SIGINT' ? 2 : 15) : 1)); });
-  });
-}
+import { runChild } from '../proc.ts';
 
 export default defineCommand({
   meta: { name: 'serve', description: 'Run the explorer against a live database' },
@@ -32,12 +19,16 @@ export default defineCommand({
     // other users can read from the process list.
     // The production server binds to localhost unless HOST says otherwise (Nitro's default is every interface).
     const env = { ...process.env, NUXT_PUBLIC_MODE: 'live', NUXT_DATABASE_URL: url, PORT: args.port, HOST: process.env['HOST'] ?? 'localhost', FLOWERD_SINGLE_BUNDLE: '' };
-    let code: number;
-    if (!args.prod) code = await runChild(process.execPath, [nuxt, 'dev', '--port', args.port], { cwd: dir, env });
-    else {
-      if (await runChild(process.execPath, [nuxt, 'build'], { cwd: dir, env }) !== 0) throw new CliError('nuxt build failed', 1);
-      code = await runChild(process.execPath, ['.output/server/index.mjs'], { cwd: dir, env });
+    if (args.prod) {
+      const b = await runChild(process.execPath, [nuxt, 'build'], { cwd: dir, env });
+      // Ctrl-C during the build is an interruption, not a build failure.
+      if (b.interrupted) throw new CliError('interrupted', b.code);
+      if (b.code !== 0) throw new CliError('nuxt build failed', 1);
     }
-    process.exitCode = code;
+    const r = args.prod
+      ? await runChild(process.execPath, ['.output/server/index.mjs'], { cwd: dir, env })
+      : await runChild(process.execPath, [nuxt, 'dev', '--port', args.port], { cwd: dir, env });
+    // Ctrl-C is the normal way to stop the server; the exit status still reports it (130).
+    process.exitCode = r.code;
   }),
 });

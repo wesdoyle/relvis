@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { checkOutputDir, relocateIndexHtml, schemaScript } from '../src/staticSite.ts';
+import { checkOutputDir, markerText, MARKER, relocateIndexHtml, schemaScript } from '../src/staticSite.ts';
 import { CliError } from '../src/io.ts';
 
 // The shape `nuxt generate` writes for this app with FLOWERD_SINGLE_BUNDLE=1 (one script, one stylesheet).
@@ -63,15 +63,31 @@ describe('schemaScript', () => {
 describe('checkOutputDir', () => {
   const ctx = { cwd: '/work/project', explorer: '/opt/flowerd/apps/explorer' };
   const base = mkdtempSync(join(tmpdir(), 'flowerd-out-'));
-  it('accepts a missing, empty or previous-build directory', () => {
+  it('accepts a missing, empty or marked previous-build directory', () => {
     expect(() => checkOutputDir(join(base, 'missing'), ctx)).not.toThrow();
     mkdirSync(join(base, 'empty')); expect(() => checkOutputDir(join(base, 'empty'), ctx)).not.toThrow();
-    mkdirSync(join(base, 'prev')); writeFileSync(join(base, 'prev', 'index.html'), ''); writeFileSync(join(base, 'prev', 'schema.json'), '');
+    mkdirSync(join(base, 'prev')); writeFileSync(join(base, 'prev', 'index.html'), ''); writeFileSync(join(base, 'prev', MARKER), markerText());
     expect(() => checkOutputDir(join(base, 'prev'), ctx)).not.toThrow();
   });
-  it('refuses to empty a directory that is not a flowerd build', () => {
+  it('refuses a non-empty directory without a valid marker, even one that looks like a site', () => {
     mkdirSync(join(base, 'docs')); writeFileSync(join(base, 'docs', 'notes.md'), 'x');
-    expect(() => checkOutputDir(join(base, 'docs'), ctx)).toThrow(CliError);
+    expect(() => checkOutputDir(join(base, 'docs'), ctx)).toThrow(/no \.flowerd-build marker/);
+    mkdirSync(join(base, 'site'));
+    for (const f of ['index.html', 'schema.json', 'other.txt']) writeFileSync(join(base, 'site', f), 'x');
+    expect(() => checkOutputDir(join(base, 'site'), ctx)).toThrow(CliError);
+    writeFileSync(join(base, 'site', MARKER), '{"tool":"something-else"}');
+    expect(() => checkOutputDir(join(base, 'site'), ctx)).toThrow(CliError);
+    writeFileSync(join(base, 'site', MARKER), 'not json');
+    expect(() => checkOutputDir(join(base, 'site'), ctx)).toThrow(CliError);
+  });
+  it('resolves symlinks before the safety checks', () => {
+    const link = join(base, 'home-link'); symlinkSync(homedir(), link);
+    expect(() => checkOutputDir(link, ctx)).toThrow(/home directory/);
+    const cwdLink = join(base, 'cwd-link'); mkdirSync(join(base, 'work', 'project'), { recursive: true }); symlinkSync(join(base, 'work'), cwdLink);
+    expect(() => checkOutputDir(cwdLink, { ...ctx, cwd: join(base, 'work', 'project') })).toThrow(/working directory/);
+  });
+  it('writes a marker naming the tool and version', () => {
+    expect(JSON.parse(markerText())).toMatchObject({ tool: 'flowerd', version: expect.any(String) });
   });
   it('refuses the working directory, its ancestors, the home and root directories, and the explorer', () => {
     for (const d of ['/work/project', '/work', parse(process.cwd()).root, homedir(), '/opt/flowerd/apps/explorer', '/opt/flowerd/apps/explorer/public', '/opt/flowerd'])

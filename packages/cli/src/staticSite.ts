@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { CliError } from './io.ts';
 
 /**
@@ -51,22 +51,47 @@ function contains(parent: string, child: string): boolean {
   return r === '' || (!r.startsWith('..') && !isAbsolute(r));
 }
 
+/** The canonical form of a path: symlinks resolved for the part that exists (macOS /tmp is /private/tmp). */
+function canonical(path: string): string {
+  const p = resolve(path);
+  if (existsSync(p)) return realpathSync(p);
+  const parent = dirname(p);
+  return parent === p ? p : join(canonical(parent), basename(p));
+}
+
+/** Written into every build's output directory; only a directory holding a valid one is ever emptied. */
+export const MARKER = '.flowerd-build';
+export const CLI_VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
+export function markerText(): string {
+  return JSON.stringify({ tool: 'flowerd', version: CLI_VERSION }) + '\n';
+}
+
+function hasMarker(dir: string): boolean {
+  try {
+    const m = JSON.parse(readFileSync(join(dir, MARKER), 'utf8')) as { tool?: unknown };
+    return m !== null && typeof m === 'object' && m.tool === 'flowerd';
+  } catch { return false; }
+}
+
 /**
  * `flowerd build` empties its output directory (no stale hashed assets survive a rebuild). Refuse directories where
- * that would destroy something that is not a previous build.
+ * that could destroy something other than a previous build: anything non-empty without a valid `.flowerd-build`
+ * marker, and (after resolving symlinks) the root, home and working directories, any parent of the working
+ * directory, and anything overlapping the explorer package.
  */
 export function checkOutputDir(out: string, ctx: { cwd: string; explorer: string }): void {
-  const dir = resolve(out);
-  const refuse = (why: string) => { throw new CliError(`refusing to use ${dir} as the output directory: ${why}`); };
+  const dir = canonical(out);
+  const refuse = (why: string) => { throw new CliError(`refusing to use ${resolve(out)} as the output directory: ${why}`); };
   if (dir === parse(dir).root) refuse('it is the root directory');
-  if (dir === resolve(homedir())) refuse('it is the home directory');
-  if (contains(dir, resolve(ctx.cwd))) refuse('it contains the working directory');
-  if (contains(dir, ctx.explorer) || contains(ctx.explorer, dir)) refuse('it overlaps the explorer package');
+  if (dir === canonical(homedir())) refuse('it is the home directory');
+  if (contains(dir, canonical(ctx.cwd))) refuse('it contains the working directory');
+  const explorer = canonical(ctx.explorer);
+  if (contains(dir, explorer) || contains(explorer, dir)) refuse('it overlaps the explorer package');
   if (!existsSync(dir)) return;
   if (!statSync(dir).isDirectory()) refuse('it is not a directory');
-  const entries = readdirSync(dir);
-  if (entries.length > 0 && !(entries.includes('index.html') && entries.includes('schema.json')))
-    refuse('it is not empty and does not look like a previous flowerd build (index.html and schema.json); it would be emptied');
+  if (readdirSync(dir).length > 0 && !hasMarker(dir))
+    refuse(`it is not empty and has no ${MARKER} marker from a previous flowerd build, and it would be emptied`);
 }
 
 /** Removes everything inside `dir`, keeping the directory itself. */
@@ -74,11 +99,16 @@ export function emptyDir(dir: string): void {
   for (const name of readdirSync(dir)) rmSync(join(dir, name), { recursive: true, force: true });
 }
 
-/** Rewrites a copied `nuxt generate` output in place: relocatable index.html, schema.js, no SPA fallback pages. */
+/**
+ * Rewrites a copied `nuxt generate` output in place: relocatable index.html, the user's document as schema.json and
+ * schema.js (replacing the explorer's sample copied from its public/), the build marker, no SPA fallback pages.
+ */
 export function finalizeStaticSite(out: string, doc: unknown): void {
   const index = join(out, 'index.html');
   writeFileSync(index, relocateIndexHtml(readFileSync(index, 'utf8')));
+  writeFileSync(join(out, 'schema.json'), JSON.stringify(doc) + '\n');
   writeFileSync(join(out, 'schema.js'), schemaScript(doc));
+  writeFileSync(join(out, MARKER), markerText());
   // 200.html/404.html are SPA fallbacks with absolute asset paths; every view is a query on index.html, so a static
   // host never needs them.
   for (const name of ['200.html', '404.html']) rmSync(join(out, name), { force: true });
