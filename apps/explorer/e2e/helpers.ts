@@ -52,3 +52,11 @@ export async function selectTable(page: Page, id: string): Promise<void> {
   await table(page, id).click({ position: { x: 40, y: 12 } });
   await expect(page).toHaveURL(new RegExp(`[?&]sel=${id.replace('.', '\\.')}(&|$)`));
 }
+
+/** Fits the whole scene (F): a focus view opens at a readable scale on its focus table, which can leave neighbours out of view. */
+export async function fitScene(page: Page): Promise<void> {
+  const before = await page.locator('.stage svg > g').first().getAttribute('transform');
+  await page.keyboard.press('f');
+  await expect.poll(() => page.locator('.stage svg > g').first().getAttribute('transform')).not.toBe(before);
+  await page.waitForTimeout(300); // the fit animates over 250 ms
+}

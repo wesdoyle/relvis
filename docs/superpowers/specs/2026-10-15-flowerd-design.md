@@ -377,6 +377,15 @@ previous positions are passed as ELK interactive-mode seeds so
 already-visible tables keep their relative order. The transition
 between layouts is animated over 250 ms.
 
+Opening transform: a new focus view (a new focus table or depth)
+opens at scale `min(1, max(fit, 0.85))`, where `fit` is the scale that
+shows the whole scene. When the whole scene does not fit at 85%, the
+view is a viewport-sized window at 85% centred on the focus table and
+clamped inside the scene. This opening scale is separate from the
+level-of-detail thresholds in §10: at 40% boxes are drawn in full but
+their text is only a few pixels high. F and a background double-click
+fit the whole scene.
+
 Hubs: a hub table's inbound edges from tables outside the current
 view are not laid out; the table shows a badge with the count. Clicking
 the badge expands the hub's referencing tables as a new view (the
@@ -517,7 +526,9 @@ map, cluster overview labels (collision-placed) are drawn at constant
 screen size at every zoom below 40%, where cluster header text is not
 drawn, so a large map that opens below 15% is still readable. Edges
 switch to single-pixel lines without end marks below 40%. Off-screen
-elements are not rendered.
+elements are not rendered. These thresholds decide what is drawn at a
+zoom, not the zoom a view opens at: a focus view opens at 85% or the
+whole scene (§8.2).
 
 Typography: Inter for text, JetBrains Mono for types and identifiers,
 both bundled locally so the static build works offline. Colour: a

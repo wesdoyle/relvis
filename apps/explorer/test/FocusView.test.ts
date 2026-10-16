@@ -42,6 +42,20 @@ describe('FocusView', () => {
     expect(w.findAll('.column.sel')).toHaveLength(0);
     view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' };
   });
+  it('opens on the focus table at the opening scale (85%) when the whole scene does not fit at it; fitting shows the whole scene', async () => {
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 420, bottom: 320, width: 420, height: 320, toJSON() {} }) as DOMRect;
+    try {
+      view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users', d: 2 };
+      w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
+      await flush(); await new Promise((r) => setTimeout(r, 400)); await flush();
+      const scale = () => Number(/scale\(([\d.e-]+)\)/.exec(w!.find('svg > g').attributes('transform') ?? '')![1]);
+      expect(scale()).toBeCloseTo(0.85, 3);
+      const vm = w.vm as unknown as { fit: () => void; visibleRect: { x: number; y: number; width: number; height: number } };
+      vm.fit(); await new Promise((r) => setTimeout(r, 400)); await flush();
+      expect(scale()).toBeLessThan(0.85);
+    } finally { HTMLElement.prototype.getBoundingClientRect = orig; view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' }; }
+  });
   it('hovering an edge shows a tooltip with the constraint name, columns, cardinality and actions', async () => {
     w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
     await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();

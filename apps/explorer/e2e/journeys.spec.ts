@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { open, settled, table, paletteInput, search, query, selectTable } from './helpers';
+import { open, settled, table, paletteInput, search, query, selectTable, fitScene } from './helpers';
 
 const FILM = 'public.film';
 const pathPanel = (page: Page) => page.getByRole('region', { name: 'Path' });
@@ -28,6 +28,7 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   await page.keyboard.press('+');
   await expect(page).toHaveURL(/[?&]d=2(&|$)/);
   await settled(page);
+  await fitScene(page);
   await expect(table(page, 'public.rental')).toBeVisible();
 
   // Find path: inspector button, then pick the destination in the palette.
@@ -48,6 +49,7 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   await page.reload();
   await settled(page);
   expect(page.url()).toBe(url);
+  await fitScene(page);
   await expect(table(page, 'public.rental')).toBeVisible();
   await expect(routes).toHaveCount(routeCount);
 
@@ -66,6 +68,7 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
 
 test('a hidden table stays hidden across a reload', async ({ page }) => {
   await open(page, 'pagila', `?view=focus&t=${FILM}`);
+  await fitScene(page);
   await expect(table(page, 'public.language')).toBeVisible();
   await selectTable(page, 'public.language');
   await page.getByRole('button', { name: 'Hide', exact: true }).click();
@@ -195,6 +198,7 @@ test('an ignored resume offer does not keep the old view: the view navigated to 
 
 test('a different database on the same origin is not offered an import of the first one\'s notes', async ({ page }) => {
   await open(page, 'pagila', `?view=focus&t=${FILM}`);
+  await fitScene(page);
   await selectTable(page, 'public.language');
   await page.getByRole('button', { name: 'Hide', exact: true }).click();
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k)).length)).toBe(1);

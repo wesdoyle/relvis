@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, readableFitRect } from '../app/utils/viewport';
+import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, readableFitRect, K_OPEN } from '../app/utils/viewport';
 
 describe('viewport', () => {
   it('zoomAt keeps the point under the cursor fixed', () => {
@@ -48,5 +48,19 @@ describe('readableFitRect', () => {
     const b = { x: -24, y: -24, width: 1450, height: 10280 };
     const focus = { x: 0, y: 4800, width: 230, height: 300 };
     for (const h of [899.4, 899.65, 733.3]) expect(lod(fitBounds(readableFitRect(b, focus, 1180, h), 1180, h).k)).toBe('full');
+  });
+  it('with the opening scale, a scene that does not fit at it opens at that scale on the focus, clamped to the scene', () => {
+    const b = { x: 0, y: 0, width: 2400, height: 1600 };
+    const focus = { x: 2200, y: 700, width: 200, height: 200 };
+    const r = readableFitRect(b, focus, view.w, view.h, K_OPEN);
+    expect(fitBounds(r, view.w, view.h).k).toBeCloseTo(K_OPEN, 4);
+    expect(r.x + r.width).toBeCloseTo(b.x + b.width, 4); // clamped at the right edge, focus inside
+    expect(r.x).toBeLessThanOrEqual(focus.x); expect(r.y).toBeLessThanOrEqual(focus.y); expect(r.y + r.height).toBeGreaterThanOrEqual(focus.y + focus.height);
+  });
+  it('with the opening scale, a scene that fits at it or larger opens on the whole scene (never above 100%)', () => {
+    const b = { x: 0, y: 0, width: 600, height: 400 };
+    const r = readableFitRect(b, { x: 0, y: 0, width: 200, height: 200 }, view.w, view.h, K_OPEN);
+    expect(r).toEqual(b);
+    expect(fitBounds(r, view.w, view.h).k).toBe(1);
   });
 });
