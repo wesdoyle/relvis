@@ -51,29 +51,49 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
     if (e.ctrlKey || e.metaKey) transform.value = zoomAt(transform.value, e.clientX - rect.left, e.clientY - rect.top, Math.exp(-dy * 0.01));
     else transform.value = { ...transform.value, x: transform.value.x - dx, y: transform.value.y - dy };
   }
-  let drag: { id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null = null;
+  // A press anywhere (background or node) may become a pan. It becomes one only after moving 3px: then the canvas
+  // takes pointer capture and pans, and the click the browser sends after the release is swallowed so a drag that
+  // started on a node does not also select it. A press that never moves is left alone, so node clicks still select.
+  let drag: { id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean; background: boolean } | null = null;
+  let swallowTimer: ReturnType<typeof setTimeout> | null = null;
+  const swallowClick = (e: MouseEvent) => { e.stopPropagation(); e.preventDefault(); stopSwallowing(); };
+  function stopSwallowing() {
+    el.value?.removeEventListener('click', swallowClick, true);
+    if (swallowTimer) { clearTimeout(swallowTimer); swallowTimer = null; }
+  }
+  function swallowNextClick() {
+    stopSwallowing();
+    el.value?.addEventListener('click', swallowClick, true);
+    // The click follows pointerup in the same task; drop the listener if none arrives (release outside the canvas).
+    swallowTimer = setTimeout(stopSwallowing, 0);
+  }
+  onBeforeUnmount(stopSwallowing);
   function clearDrag() { drag = null; }
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
-    if ((e.target as Element).closest(NON_BACKGROUND)) return;
-    cancelAnimation();
-    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: transform.value.x, oy: transform.value.y, moved: false };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    stopSwallowing();
+    const background = !(e.target as Element).closest(NON_BACKGROUND);
+    if (background) cancelAnimation();
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: transform.value.x, oy: transform.value.y, moved: false, background };
   }
   function onPointerMove(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 3) {
+      drag.moved = true;
+      cancelAnimation();
+      el.value?.setPointerCapture(e.pointerId);
+    }
     if (drag.moved) transform.value = { ...transform.value, x: drag.ox + dx, y: drag.oy + dy };
   }
-  /** Returns true when the press was a background click (a drag record existed and it did not move). */
+  /** Returns true when the press was a background click (it started on the background and did not move). */
   function onPointerUp(e: PointerEvent): boolean {
     if (!drag || e.pointerId !== drag.id) return false;
-    const click = !drag.moved;
+    const { moved, background } = drag;
     drag = null;
-    const target = e.currentTarget as HTMLElement | null;
-    if (target?.hasPointerCapture?.(e.pointerId)) target.releasePointerCapture(e.pointerId);
-    return click;
+    if (moved) swallowNextClick();
+    if (el.value?.hasPointerCapture?.(e.pointerId)) el.value.releasePointerCapture(e.pointerId);
+    return background && !moved;
   }
   const visible = computed(() => visibleWorldRect(transform.value, size.value.w, size.value.h));
   const isVisible = (box: Rect) => intersects(visible.value, box);

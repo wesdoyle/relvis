@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { createApp, h, type App } from 'vue';
+import { createApp, h, nextTick, type App } from 'vue';
 import Canvas from '../app/components/Canvas.vue';
 
 beforeAll(() => {
@@ -14,15 +14,16 @@ let app: App | null = null;
 afterEach(() => { app?.unmount(); app = null; document.body.innerHTML = ''; });
 
 function mount() {
-  const events = { backgroundClick: 0, fitRequest: 0 };
+  const events = { backgroundClick: 0, fitRequest: 0, tableClick: 0 };
   const host = document.createElement('div');
   document.body.appendChild(host);
   app = createApp({
     render: () => h(Canvas, { onBackgroundClick: () => { events.backgroundClick++; }, onFitRequest: () => { events.fitRequest++; } },
-      { default: () => h('g', { 'data-table': 't' }, [h('rect')]) }),
+      { default: () => h('g', { 'data-table': 't', onClick: () => { events.tableClick++; } }, [h('rect')]) }),
   });
   app.mount(host);
-  return { events, root: host.querySelector('.canvas') as HTMLElement, table: host.querySelector('[data-table]') as Element };
+  const transform = () => host.querySelector('svg > g')!.getAttribute('transform');
+  return { events, transform, root: host.querySelector('.canvas') as HTMLElement, table: host.querySelector('[data-table]') as Element };
 }
 const ptr = (type: string, x = 0, y = 0) => new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y });
 
@@ -51,5 +52,40 @@ describe('Canvas', () => {
     const { events, root } = mount();
     root.dispatchEvent(ptr('pointerdown')); root.dispatchEvent(new Event('pointercancel', { bubbles: true })); root.dispatchEvent(ptr('pointerup'));
     expect(events.backgroundClick).toBe(0);
+  });
+  it('a drag that starts on a table pans the canvas and suppresses the click that follows', async () => {
+    const { events, table, transform, root } = mount();
+    const before = transform();
+    table.dispatchEvent(ptr('pointerdown', 0, 0)); table.dispatchEvent(ptr('pointermove', 40, 25)); table.dispatchEvent(ptr('pointerup', 40, 25));
+    table.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(transform()).not.toBe(before);
+    expect(transform()).toContain('translate(40 25)');
+    expect(events.tableClick).toBe(0); expect(events.backgroundClick).toBe(0);
+    // only the one click after the drag is swallowed
+    root.dispatchEvent(ptr('pointerdown', 40, 25)); table.dispatchEvent(ptr('pointerup', 40, 25));
+    table.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(events.tableClick).toBe(1);
+  });
+  it('a press on a table without movement does not pan; the click reaches the table and no backgroundClick fires', async () => {
+    const { events, table, transform } = mount();
+    const before = transform();
+    table.dispatchEvent(ptr('pointerdown', 5, 5)); table.dispatchEvent(ptr('pointermove', 6, 6)); table.dispatchEvent(ptr('pointerup', 6, 6));
+    table.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(transform()).toBe(before);
+    expect(events.tableClick).toBe(1); expect(events.backgroundClick).toBe(0);
+  });
+  it('pointer capture is taken only once the press has moved past 3px', () => {
+    const { root, table } = mount();
+    let captured = 0; const orig = HTMLElement.prototype.setPointerCapture;
+    HTMLElement.prototype.setPointerCapture = () => { captured++; };
+    try {
+      table.dispatchEvent(ptr('pointerdown', 0, 0)); expect(captured).toBe(0);
+      table.dispatchEvent(ptr('pointermove', 2, 0)); expect(captured).toBe(0);
+      table.dispatchEvent(ptr('pointermove', 10, 0)); expect(captured).toBe(1);
+      table.dispatchEvent(ptr('pointermove', 20, 0)); expect(captured).toBe(1);
+      root.dispatchEvent(ptr('pointerup', 20, 0));
+    } finally { HTMLElement.prototype.setPointerCapture = orig; }
   });
 });
