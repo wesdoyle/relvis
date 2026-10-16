@@ -27,4 +27,19 @@ describe('TableBox', () => {
     await w.find('[data-fold]').trigger('click'); expect(w.findComponent(TableBox).emitted('toggle-fold')).toBeTruthy();
     await w.find('[data-hub]').trigger('click'); expect(w.findComponent(TableBox).emitted('expand-hub')).toBeTruthy();
   });
+  it('truncated label is a muted group without a background rect', () => {
+    const w = mountSvg({ ...base, lod: 'full', truncated: 4 });
+    const g = w.find('[data-truncated]');
+    expect(g.text()).toContain('+4 more'); expect(g.classes()).toContain('muted'); expect(g.find('rect').exists()).toBe(false);
+  });
+  it('non-table kinds render an SVG kind glyph with a title', () => {
+    const w = mountSvg({ ...base, table: { ...table, kind: 'view' as const }, lod: 'full' });
+    expect(w.find('[data-kind="view"]').exists()).toBe(true); expect(w.find('[data-kind="view"] title').text()).toBe('view');
+    expect(mountSvg({ ...base, lod: 'full' }).find('[data-kind]').exists()).toBe(false);
+  });
+  it('a PK+FK column shows both glyphs and every name shifts right', () => {
+    const w = mountSvg({ ...base, lod: 'full', pkColumns: new Set(['id']), fkColumns: new Set(['id', 'created_by']) });
+    expect(w.findAll('[data-column="id"] [data-glyph]').length).toBe(2);
+    expect(w.find('[data-column="email"] .colname').attributes('x')).toBe('34');
+  });
 });
