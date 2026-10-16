@@ -8,7 +8,7 @@ function keepArrows(e: KeyboardEvent) { if (e.key.startsWith('Arrow')) e.stopPro
 </script>
 <template>
   <aside class="panel" :class="[side, { open }]" :aria-label="title" @keydown="keepArrows">
-    <button class="toggle" :aria-label="`Toggle ${title}`" :aria-expanded="open" :aria-controls="contentId" @click="$emit('update:open', !open)">{{ open ? (side === 'left' ? '‹' : '›') : (side === 'left' ? '›' : '‹') }}</button>
+    <button class="toggle" :aria-label="`Toggle ${title}`" :aria-expanded="open" :aria-controls="open ? contentId : undefined" @click="$emit('update:open', !open)">{{ open ? (side === 'left' ? '‹' : '›') : (side === 'left' ? '›' : '‹') }}</button>
     <div v-if="open" :id="contentId" class="content"><h2>{{ title }}</h2><slot /></div>
   </aside>
 </template>

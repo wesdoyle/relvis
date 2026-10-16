@@ -12,6 +12,8 @@ describe('Panel', () => {
     expect(w.find(`#${CSS.escape(btn.attributes('aria-controls')!)}`).exists()).toBe(true);
     await w.setProps({ open: false });
     expect(btn.attributes('aria-label')).toBe('Toggle Tables'); expect(btn.attributes('aria-expanded')).toBe('false');
+    // Closed, the content is not rendered, so the toggle must not point at a missing element.
+    expect(btn.attributes('aria-controls')).toBeUndefined();
   });
   it('arrow keys inside a panel do not reach the window (canvas) bindings', async () => {
     const w = mount(Panel, { props: { side: 'right', open: true, title: 'Inspector' }, slots: { default: '<button class="inner">x</button>' }, attachTo: document.body });
