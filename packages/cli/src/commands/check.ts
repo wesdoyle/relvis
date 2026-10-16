@@ -26,6 +26,10 @@ export function formatCheck(r: CheckReport): { lines: string[]; warnings: string
   const lines = [`connected to ${r.target.host}, database ${r.target.database}`, ...rows.map(([k, v]) => `  ${k.padEnd(width)}${v}`)];
   const warnings: string[] = [];
   if (r.canWrite) warnings.push('this role can modify data; flowerd only reads, but a read-only role is recommended');
+  if (r.publicCreateSchemas.length) {
+    const list = r.publicCreateSchemas.join(', ');
+    warnings.push(`every role (PUBLIC) can create objects in schema ${list} (the default for public before PostgreSQL 15); to remove it: REVOKE CREATE ON SCHEMA ${list} FROM PUBLIC`);
+  }
   if (!r.tls.inUse) warnings.push('the connection is not encrypted; for a hosted database use --sslmode verify-full with --sslrootcert');
   else if (!r.tls.verified) warnings.push('the server certificate was not verified; for a hosted database pass --sslrootcert <CA bundle> and --sslmode verify-full');
   for (const w of r.warnings) warnings.push(w.message);

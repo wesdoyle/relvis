@@ -162,6 +162,16 @@ describe.skipIf(!dockerAvailable())('hosted connections from the CLI (TLS-only c
     noSecrets(r.all);
   });
 
+  it('check: CREATE for PUBLIC on schema public is named with the REVOKE that removes it', () => {
+    pg.sql(db, 'GRANT CREATE ON SCHEMA public TO PUBLIC;');
+    try {
+      const r = flowerd(['check', ...flags(), '--user', 'flowerd_ro'], { env: { PGPASSWORD: RO_PW } });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toMatch(/write access\s+CREATE on schema public/);
+      expect(r.stdout).toMatch(/warning: every role \(PUBLIC\) can create objects in schema public .*REVOKE CREATE ON SCHEMA public FROM PUBLIC/);
+    } finally { pg.sql(db, 'REVOKE CREATE ON SCHEMA public FROM PUBLIC;'); }
+  });
+
   it('check: the superuser gets the write warning', () => {
     const r = flowerd(['check', ...flags(), '--user', 'postgres'], { env: { PGPASSWORD: SU_PW } });
     expect(r.status, r.stderr).toBe(0);

@@ -123,7 +123,16 @@ describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', (
     expect(r.tls).toMatchObject({ inUse: true, verified: 'certificate and host name' });
     expect(r.tls.protocol).toMatch(/^TLSv1\.[23]$/);
     expect(r.denied).toEqual(['view dependencies', 'table sizes']);
+    expect(r.publicCreateSchemas).toEqual([]);
     expect(r.session).toEqual({ applicationName: 'flowerd', statementTimeout: '1min', lockTimeout: '5s', idleInTransactionSessionTimeout: '1min' });
+  });
+
+  it('check names schemas where PUBLIC holds CREATE (the pre-15 default for public)', async () => {
+    pg.sql(db, 'GRANT CREATE ON SCHEMA public TO PUBLIC;');
+    try {
+      const r = await checkConnection(ro(), { env });
+      expect(r).toMatchObject({ canWrite: true, writeAccess: ['CREATE on schema public'], publicCreateSchemas: ['public'] });
+    } finally { pg.sql(db, 'REVOKE CREATE ON SCHEMA public FROM PUBLIC;'); }
   });
 
   it('check reports the superuser as able to write', async () => {

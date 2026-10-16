@@ -16,6 +16,8 @@ export interface CheckReport {
   canWrite: boolean;
   /** What makes the role able to write, e.g. "INSERT/UPDATE/DELETE/TRUNCATE on 3 tables". */
   writeAccess: string[];
+  /** Schemas where PUBLIC (every role) holds CREATE — the default for schema public before PostgreSQL 15. */
+  publicCreateSchemas: string[];
   /** flowerd's own session: always read-only transactions. */
   sessionReadOnly: boolean;
   /** The role (or role-in-database) setting default_transaction_read_only = on. */
@@ -48,7 +50,7 @@ export async function checkConnection(conn: string | ConnectionOptions, options:
       where split_part(cfg, '=', 1) = 'default_transaction_read_only'
         and s.setrole in (0, (select oid from pg_roles where rolname = current_user))
         and s.setdatabase in (0, (select oid from pg_database where datname = current_database()))`;
-    const [priv] = await tx<[{ writable_tables: number; create_schemas: string[] | null; create_db: boolean }]>`
+    const [priv] = await tx<[{ writable_tables: number; create_schemas: string[] | null; public_create: string[] | null; create_db: boolean }]>`
       select
         (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where c.relkind in ('r','p','v','m','f') and n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%'
@@ -56,6 +58,8 @@ export async function checkConnection(conn: string | ConnectionOptions, options:
         (select array_agg(n.nspname order by n.nspname) from pg_namespace n
           where n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%' and n.nspname not like 'pg_temp%'
             and has_schema_privilege(n.oid, 'CREATE')) as create_schemas,
+        (select array_agg(n.nspname order by n.nspname) from pg_namespace n
+          where exists (select 1 from aclexplode(n.nspacl) a where a.grantee = 0 and a.privilege_type = 'CREATE')) as public_create,
         has_database_privilege(current_database(), 'CREATE') as create_db`;
     const [ssl] = await tx<[{ ssl: boolean; version: string | null; cipher: string | null } | undefined]>`
       select ssl, version, cipher from pg_stat_ssl where pid = pg_backend_pid()`;
@@ -72,7 +76,7 @@ export async function checkConnection(conn: string | ConnectionOptions, options:
     return {
       target: connectionLabel(r),
       serverVersion: info.version, database: info.db, currentUser: info.usr, superuser: info.superuser,
-      canWrite: writeAccess.length > 0, writeAccess,
+      canWrite: writeAccess.length > 0, writeAccess, publicCreateSchemas: priv.public_create ?? [],
       sessionReadOnly: info.tx_read_only === 'on', roleReadOnly: ro?.role_read_only ?? false, inRecovery: info.in_recovery,
       tls: { inUse, protocol: inUse ? ssl?.version ?? null : null, cipher: inUse ? ssl?.cipher ?? null : null, verified, sslmode: r.sslmode },
       session: { applicationName: info.app, statementTimeout: info.stmt, lockTimeout: info.lock, idleInTransactionSessionTimeout: info.idle },
