@@ -5,6 +5,8 @@ import { NOTE_MAX } from '../utils/notes';
 export interface PersonalState {
   hidden: string[]; pinned: string[]; notes: Record<string, string>; clusterNames: Record<string, string>; unfolded: string[]; lastUrl: string | null;
   showHidden?: boolean; railCollapsed?: string[]; leftOpen?: boolean; rightOpen?: boolean; updatedAt?: number;
+  /** The catalog's database name, so an import is only offered between versions of the same database. */
+  database?: string;
 }
 const EMPTY = (): PersonalState => ({ hidden: [], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null });
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -23,12 +25,17 @@ function parse(raw: string | null): { state: PersonalState; found: boolean } {
       hidden: strings(o.hidden), pinned: strings(o.pinned), unfolded: strings(o.unfolded), notes: strMap(o.notes), clusterNames: strMap(o.clusterNames),
       lastUrl: typeof o.lastUrl === 'string' ? o.lastUrl : null, showHidden: o.showHidden === true, railCollapsed: strings(o.railCollapsed),
       leftOpen: o.leftOpen !== false, rightOpen: o.rightOpen !== false, updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0,
+      ...(typeof o.database === 'string' ? { database: o.database } : {}),
     } };
   } catch { return { state: EMPTY(), found: false }; }
 }
 
-/** Reader state (hidden, pinned, notes, ...) stored under flowerd:<fingerprint>; every setter replaces its value and saves after 200 ms. */
-export function usePersonalState(fingerprint: Ref<string | null>) {
+/**
+ * Reader state (hidden, pinned, notes, ...) stored under flowerd:<fingerprint>; every setter replaces its value and saves after 200 ms.
+ * `database` is the catalog's database name, stored with the state: every static build opened from disk (and every local
+ * serve) shares one browser origin, so the name is what tells a previous version of this database from an unrelated one.
+ */
+export function usePersonalState(fingerprint: Ref<string | null>, database: Ref<string | null> = ref(null)) {
   const storage = safeStorage();
   const hidden = ref(new Set<string>()), pinned = ref(new Set<string>()), unfolded = ref(new Set<string>()), railCollapsed = ref(new Set<string>());
   const notes = ref<Record<string, string>>({}), clusterNames = ref<Record<string, string>>({}), lastUrl = ref<string | null>(null);
@@ -52,6 +59,7 @@ export function usePersonalState(fingerprint: Ref<string | null>) {
     const s: PersonalState = {
       hidden: [...hidden.value], pinned: [...pinned.value], notes: notes.value, clusterNames: clusterNames.value, unfolded: [...unfolded.value], lastUrl: lastUrl.value,
       showHidden: showHidden.value, railCollapsed: [...railCollapsed.value], leftOpen: leftOpen.value, rightOpen: rightOpen.value, updatedAt: Date.now(),
+      ...(database.value ? { database: database.value } : {}),
     };
     if (storage.set(k, JSON.stringify(s))) { fresh.value = false; saveFailed.value = false; } else if (storage.available) saveFailed.value = true;
   }
@@ -91,10 +99,13 @@ export function usePersonalState(fingerprint: Ref<string | null>) {
     setNote(id: string, text: string) { const n = { ...notes.value }; if (text.trim()) n[id] = text.slice(0, NOTE_MAX); else delete n[id]; notes.value = n; save(); },
     renameCluster(id: string, name: string) { const n = { ...clusterNames.value }; if (name.trim()) n[id] = name.trim(); else delete n[id]; clusterNames.value = n; save(); },
     setLastUrl(url: string) { if (lastUrl.value === url) return; lastUrl.value = url; save(); },
-    /** Other fingerprints with stored state, most recently saved first. */
+    /**
+     * Other fingerprints with stored state for the same database name, most recently saved first. State saved without a
+     * name (older versions) is not offered: it cannot be told apart from another database's.
+     */
     previousKeys: () => storage.keys().filter((k) => k.startsWith('flowerd:') && k !== key() && k !== 'flowerd:theme' && k !== 'flowerd:probe')
       .map((k) => ({ fp: k.slice('flowerd:'.length), at: parse(storage.get(k)) }))
-      .filter((e) => e.at.found).sort((a, b) => (b.at.state.updatedAt ?? 0) - (a.at.state.updatedAt ?? 0)).map((e) => e.fp),
+      .filter((e) => e.at.found && !!database.value && e.at.state.database === database.value).sort((a, b) => (b.at.state.updatedAt ?? 0) - (a.at.state.updatedAt ?? 0)).map((e) => e.fp),
     /** Copies notes, hidden tables, pins, folds and cluster names (not view settings) from another fingerprint's stored state. */
     importFrom(fp: string) {
       const { state: s, found } = parse(storage.get(`flowerd:${fp}`)); if (!found) return;

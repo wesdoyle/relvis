@@ -192,3 +192,14 @@ test('an ignored resume offer does not keep the old view: the view navigated to 
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page).toHaveURL(/[?&]view=focus&t=public\.film(&|$)/);
 });
+
+test('a different database on the same origin is not offered an import of the first one\'s notes', async ({ page }) => {
+  await open(page, 'pagila', `?view=focus&t=${FILM}`);
+  await selectTable(page, 'public.language');
+  await page.getByRole('button', { name: 'Hide', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k)).length)).toBe(1);
+  await open(page, 'synthetic');
+  // The synthetic build's state is saved (its last view), so the offer would have been decided by now.
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k)).length)).toBe(2);
+  await expect(page.locator('[data-notice="import"]')).toHaveCount(0);
+});

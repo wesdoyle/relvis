@@ -467,6 +467,11 @@ walk the exploration trail. Copying the URL reproduces the view.
 Keyed by the catalog fingerprint, so a regenerated database with the
 same structure keeps the reader's state and a changed one starts
 clean (with an offer to import the previous key's notes). The
+database name is stored with the state, and the import is offered only
+from a key saved for the same database name: every static build opened
+from disk, and every local serve, shares one browser origin, so
+unrelated databases see each other's keys. State saved without a name
+is not offered. The
 fingerprint covers structure only: it excludes the server version,
 extraction source and time, warnings, statistics (row estimates and
 sizes), schema owners, and view column types (a dump cannot know

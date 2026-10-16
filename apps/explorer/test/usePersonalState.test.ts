@@ -14,22 +14,36 @@ describe('usePersonalState', () => {
     expect(b.hidden.value.has('t1')).toBe(true); expect(b.notes.value['t1']).toBe('hello');
   });
   it('switching fingerprint starts clean and lists previous keys', async () => {
-    localStorage.clear(); localStorage.setItem('flowerd:old', JSON.stringify({ hidden: ['x'], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null }));
-    const s = usePersonalState(ref('new')); await nextTick();
+    localStorage.clear(); localStorage.setItem('flowerd:old', JSON.stringify({ hidden: ['x'], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null, database: 'db' }));
+    const s = usePersonalState(ref('new'), ref('db')); await nextTick();
     expect(s.hidden.value.size).toBe(0); expect(s.previousKeys()).toEqual(['old']); expect(s.fresh.value).toBe(true);
     s.importFrom('old'); expect(s.hidden.value.has('x')).toBe(true);
     await new Promise((r) => setTimeout(r, 250)); // let the debounced save of the import land before the next test clears storage
   });
   it('persists pins, cluster names, view settings and the last URL, and excludes the theme key from previous keys', async () => {
     localStorage.clear(); localStorage.setItem('flowerd:theme', 'dark');
-    const a = usePersonalState(ref('fp1'));
+    const a = usePersonalState(ref('fp1'), ref('db'));
     a.togglePinned('p'); a.renameCluster('app', 'Application'); a.setShowHidden(true); a.toggleRailCluster('app'); a.setPanel('left', false); a.setLastUrl('/?view=map');
     await new Promise((r) => setTimeout(r, 250));
     const b = usePersonalState(ref('fp1'));
     expect([...b.pinned.value]).toEqual(['p']); expect(b.clusterNames.value).toEqual({ app: 'Application' }); expect(b.showHidden.value).toBe(true);
     expect([...b.railCollapsed.value]).toEqual(['app']); expect(b.leftOpen.value).toBe(false); expect(b.rightOpen.value).toBe(true); expect(b.lastUrl.value).toBe('/?view=map');
     expect(b.fresh.value).toBe(false);
-    expect(usePersonalState(ref('other')).previousKeys()).toEqual(['fp1']);
+    expect(usePersonalState(ref('other'), ref('db')).previousKeys()).toEqual(['fp1']);
+  });
+  it('offers an import only from state saved for the same database name', async () => {
+    localStorage.clear();
+    const entry = (database: string | undefined, updatedAt: number) => JSON.stringify({ hidden: ['x'], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null, updatedAt, ...(database ? { database } : {}) });
+    localStorage.setItem('flowerd:pagila1', entry('pagila', 1));
+    localStorage.setItem('flowerd:synth', entry('synthetic', 3));
+    localStorage.setItem('flowerd:legacy', entry(undefined, 2));
+    expect(usePersonalState(ref('pagila2'), ref('pagila')).previousKeys()).toEqual(['pagila1']);
+    expect(usePersonalState(ref('synth2'), ref('synthetic')).previousKeys()).toEqual(['synth']);
+    expect(usePersonalState(ref('other'), ref('unrelated')).previousKeys()).toEqual([]);
+    // The name is written with the state.
+    const s = usePersonalState(ref('pagila2'), ref('pagila')); s.toggleHidden('t');
+    await new Promise((r) => setTimeout(r, 250));
+    expect(JSON.parse(localStorage.getItem('flowerd:pagila2')!).database).toBe('pagila');
   });
   it('an empty note or cluster name removes the entry; malformed stored JSON loads as empty', async () => {
     localStorage.clear(); localStorage.setItem('flowerd:bad', '{"hidden":"nope","notes":[1]}');

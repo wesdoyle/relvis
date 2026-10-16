@@ -19,7 +19,7 @@ describe('useStartupOffers', () => {
   beforeEach(() => localStorage.clear());
   it('keeps recording the last view while an ignored resume offer is showing, and withdraws the offer on navigation', async () => {
     localStorage.setItem('flowerd:fp', JSON.stringify({ hidden: [], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: '/?view=focus&t=public.rental', database: 'pagila' }));
-    const fp = ref<string | null>('fp'); const personal = usePersonalState(fp);
+    const fp = ref<string | null>('fp'); const personal = usePersonalState(fp, ref('pagila'));
     const nav = fakeNav();
     const offers = useStartupOffers(fp, personal, nav);
     await nextTick();
@@ -33,7 +33,7 @@ describe('useStartupOffers', () => {
   });
   it('resume still goes to the offered view after the current view has been recorded', async () => {
     localStorage.setItem('flowerd:fp', JSON.stringify({ hidden: [], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: '/?view=focus&t=public.rental', database: 'pagila' }));
-    const fp = ref<string | null>('fp'); const personal = usePersonalState(fp);
+    const fp = ref<string | null>('fp'); const personal = usePersonalState(fp, ref('pagila'));
     const nav = fakeNav(); const offers = useStartupOffers(fp, personal, nav);
     await nextTick();
     expect(personal.lastUrl.value).toBe('/');
@@ -45,7 +45,7 @@ describe('useStartupOffers', () => {
   });
   it('saves the last view for a new fingerprint while the import offer is ignored', async () => {
     localStorage.setItem('flowerd:old', JSON.stringify({ hidden: ['x'], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null, database: 'pagila', updatedAt: 1 }));
-    const fp = ref<string | null>('new'); const personal = usePersonalState(fp);
+    const fp = ref<string | null>('new'); const personal = usePersonalState(fp, ref('pagila'));
     const nav = fakeNav(); const offers = useStartupOffers(fp, personal, nav);
     await nextTick();
     expect(offers.notices.value.map((n) => n.id)).toEqual(['import']);
