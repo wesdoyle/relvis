@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
+import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -84,5 +85,39 @@ describe('Inspector', () => {
     expect(mount(Inspector, { props: { ...base, sel: c.id } }).text()).toContain(c.name);
     const ty = doc.catalog.types[0];
     if (ty) expect(mount(Inspector, { props: { ...base, sel: ty.id } }).text()).toContain(ty.id);
+  });
+  it('lists every foreign key a column belongs to', () => {
+    const rel = doc.analysis.relationships.find((r) => r.from === 'app.tasks')!;
+    const second = { ...rel, id: 'app.tasks.second_fk', to: 'app.teams', toColumns: ['id'] };
+    const d: SchemaDocument = { ...doc, analysis: { ...doc.analysis, relationships: [...doc.analysis.relationships, second] } };
+    const w = mount(Inspector, { props: { ...base, doc: d, sel: `${rel.from}.${rel.fromColumns[0]}` } });
+    expect(w.text()).toContain(rel.id.split('.').pop()!); expect(w.text()).toContain('second_fk');
+  });
+  it('renders relationship targets missing from the catalog as plain text', () => {
+    const rel = doc.analysis.relationships.find((r) => r.from === 'app.tasks')!;
+    const ghost = { ...rel, id: 'app.tasks.ghost_fk', to: 'other.ghost' };
+    const d: SchemaDocument = { ...doc, analysis: { ...doc.analysis, relationships: [...doc.analysis.relationships, ghost] } };
+    const t = mount(Inspector, { props: { ...base, doc: d, sel: 'app.tasks' } });
+    const row = t.find('[data-ref-out="app.tasks.ghost_fk"]');
+    expect(row.exists()).toBe(true); expect(row.element.tagName).not.toBe('BUTTON'); expect(row.text()).toContain('other.ghost');
+    const r = mount(Inspector, { props: { ...base, doc: d, sel: 'rel:app.tasks.ghost_fk' } });
+    expect(r.findAll('button').some((b) => b.text() === 'other.ghost')).toBe(false); expect(r.text()).toContain('other.ghost');
+    expect(r.findAll('button').some((b) => b.text() === 'app.tasks')).toBe(true);
+  });
+  it('moves focus to the heading after a selection change from inside the inspector', async () => {
+    const w = mount(Inspector, { props: { ...base, sel: 'app.users' }, attachTo: document.body });
+    (w.find('[data-col]').element as HTMLElement).focus();
+    await w.setProps({ sel: 'app.users.id' });
+    await nextTick(); await nextTick();
+    expect(document.activeElement?.tagName).toBe('H2');
+    w.unmount();
+  });
+  it('does not steal focus when the selection changes from outside', async () => {
+    const outside = document.createElement('button'); document.body.appendChild(outside);
+    const w = mount(Inspector, { props: { ...base, sel: 'app.users' }, attachTo: document.body });
+    outside.focus();
+    await w.setProps({ sel: 'app.teams' }); await nextTick(); await nextTick();
+    expect(document.activeElement).toBe(outside);
+    w.unmount(); outside.remove();
   });
 });

@@ -19,6 +19,7 @@ const hub = computed(() => props.doc.analysis.hubs.find((h) => h.table === props
 const junction = computed(() => props.doc.analysis.junctions.find((j) => j.table === props.table.id));
 const children = computed(() => props.doc.catalog.tables.filter((t) => t.partitionOf === props.table.id || t.inherits.includes(props.table.id)));
 const shownChildren = computed(() => children.value.slice(0, MAX_CHILDREN));
+const known = computed(() => new Set(props.doc.catalog.tables.map((t) => t.id)));
 const ddl = computed(() => tableDdl(props.doc, props.table.id));
 const metaParts = computed(() => [props.table.rowEstimate !== null ? `≈ ${props.table.rowEstimate.toLocaleString()} rows` : null, size(props.table.sizeBytes)].filter((x): x is string => !!x));
 const isView = computed(() => props.table.kind === 'view' || props.table.kind === 'materialized_view');
@@ -26,7 +27,7 @@ const size = (b: number | null) => b === null ? null : b < 1e6 ? `${Math.round(b
 </script>
 <template>
   <section>
-    <h2 class="mono">{{ table.id }} <span class="badge">{{ table.kind.replace('_', ' ') }}</span><span v-if="hub" class="badge">hub · {{ hub.inbound }} in</span><span v-if="junction" class="badge">junction</span></h2>
+    <h2 class="mono" tabindex="-1">{{ table.id }} <span class="badge">{{ table.kind.replace('_', ' ') }}</span><span v-if="hub" class="badge">hub · {{ hub.inbound }} in</span><span v-if="junction" class="badge">junction</span></h2>
     <p v-if="table.comment" class="comment">{{ table.comment }}</p>
     <p v-if="metaParts.length || cluster" class="meta">
       <template v-for="(m, i) in metaParts" :key="m"><template v-if="i">{{ ' · ' }}</template>{{ m }}</template>
@@ -49,19 +50,21 @@ const size = (b: number | null) => b === null ? null : b < 1e6 ? `${Math.round(b
     </ul>
     <h3>References out ({{ out.length }})</h3>
     <ul>
-      <li v-for="r in out" :key="r.id"><button type="button" class="link rowlink" :data-ref-out="r.id" @click="$emit('focus', r.to)">{{ r.fromColumns.join(', ') }} → <span class="mono">{{ r.to }}</span> ({{ r.toColumns.join(', ') }})<span v-if="r.audit" class="badge">audit</span></button></li>
+      <li v-for="r in out" :key="r.id"><button v-if="known.has(r.to)" type="button" class="link rowlink" :data-ref-out="r.id" @click="$emit('focus', r.to)">{{ r.fromColumns.join(', ') }} → <span class="mono">{{ r.to }}</span> ({{ r.toColumns.join(', ') }})<span v-if="r.audit" class="badge">audit</span></button>
+        <span v-else class="rowlink" :data-ref-out="r.id">{{ r.fromColumns.join(', ') }} → <span class="mono">{{ r.to }}</span> ({{ r.toColumns.join(', ') }})<span v-if="r.audit" class="badge">audit</span></span></li>
     </ul>
     <h3>Referenced by ({{ inn.length }})</h3>
     <ul>
-      <li v-for="r in inn" :key="r.id"><button type="button" class="link rowlink" :data-ref-in="r.id" @click="$emit('focus', r.from)"><span class="mono">{{ r.from }}</span> ({{ r.fromColumns.join(', ') }}) → {{ r.toColumns.join(', ') }}<span v-if="r.audit" class="badge">audit</span></button></li>
+      <li v-for="r in inn" :key="r.id"><button v-if="known.has(r.from)" type="button" class="link rowlink" :data-ref-in="r.id" @click="$emit('focus', r.from)"><span class="mono">{{ r.from }}</span> ({{ r.fromColumns.join(', ') }}) → {{ r.toColumns.join(', ') }}<span v-if="r.audit" class="badge">audit</span></button>
+        <span v-else class="rowlink" :data-ref-in="r.id"><span class="mono">{{ r.from }}</span> ({{ r.fromColumns.join(', ') }}) → {{ r.toColumns.join(', ') }}<span v-if="r.audit" class="badge">audit</span></span></li>
     </ul>
     <template v-if="otherCons.length"><h3>Constraints</h3><ul><li v-for="k in otherCons" :key="k.id" class="mono">{{ k.name }}: {{ k.definition ?? `${k.kind.toUpperCase()} (${k.columns.join(', ')})` }}</li></ul></template>
     <template v-if="idx.length"><h3>Indexes ({{ idx.length }})</h3><ul><li v-for="i in idx" :key="i.id" class="mono" :title="i.definition">{{ i.name }} ({{ i.columns.join(', ') }}){{ i.unique ? ' unique' : '' }}{{ i.predicate ? ' partial' : '' }}</li></ul></template>
     <template v-if="table.partitionOf || table.inherits.length || children.length">
       <h3>Hierarchy</h3>
       <ul>
-        <li v-if="table.partitionOf">partition of <button type="button" class="link mono" @click="$emit('focus', table.partitionOf!)">{{ table.partitionOf }}</button> {{ table.partitionBound }}</li>
-        <li v-for="p in table.inherits" :key="p">inherits <button type="button" class="link mono" @click="$emit('focus', p)">{{ p }}</button></li>
+        <li v-if="table.partitionOf">partition of <TableLink :id="table.partitionOf!" :known="known" @focus="$emit('focus', $event)" /> {{ table.partitionBound }}</li>
+        <li v-for="p in table.inherits" :key="p">inherits <TableLink :id="p" :known="known" @focus="$emit('focus', $event)" /></li>
         <li v-if="children.length" class="muted" data-children-count>{{ children.length }} {{ children.length === 1 ? 'child' : 'children' }}</li>
         <li v-for="c in shownChildren" :key="c.id"><button type="button" class="link mono" @click="$emit('focus', c.id)">{{ c.id }}</button> <span class="type">{{ c.kind }}</span></li>
         <li v-if="children.length > MAX_CHILDREN" class="muted">and {{ children.length - MAX_CHILDREN }} more</li>

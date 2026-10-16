@@ -1,22 +1,48 @@
 import type { SchemaDocument } from '@flowerd/core/browser';
 
+const RESERVED = new Set(['user', 'order', 'group', 'table', 'select', 'from', 'where', 'limit', 'offset', 'default', 'check', 'column', 'constraint', 'primary', 'foreign', 'references', 'unique', 'index', 'view', 'all', 'and', 'or', 'not', 'null', 'true', 'false']);
+
+/** Quote an identifier unless it is a plain lower-case name that is not a reserved word. */
+export function quoteIdent(name: string): string {
+  return /^[a-z_][a-z0-9_$]*$/.test(name) && !RESERVED.has(name) ? name : `"${name.replace(/"/g, '""')}"`;
+}
+
 /** DDL excerpt rebuilt from the catalog model. It is for reading, not for executing. */
 export function tableDdl(doc: SchemaDocument, tableId: string): string {
   const t = doc.catalog.tables.find((x) => x.id === tableId); if (!t) return '';
+  const byId = new Map(doc.catalog.tables.map((x) => [x.id, x]));
+  const qualified = (id: string) => {
+    const x = byId.get(id);
+    if (x) return `${quoteIdent(x.schema)}.${quoteIdent(x.name)}`;
+    const i = id.indexOf('.');
+    return i < 0 ? quoteIdent(id) : `${quoteIdent(id.slice(0, i))}.${quoteIdent(id.slice(i + 1))}`;
+  };
+  const list = (names: string[]) => names.map(quoteIdent).join(', ');
+  const me = qualified(t.id);
   const cols = doc.catalog.columns.filter((c) => c.table === tableId).sort((a, b) => a.ordinal - b.ordinal);
   const cons = doc.catalog.constraints.filter((k) => k.table === tableId);
   const pk = cons.find((k) => k.kind === 'primary');
-  const lines = cols.map((c) => `  ${c.name} ${c.type}${c.identity ? ` GENERATED ${c.identity.toUpperCase()} AS IDENTITY` : ''}${c.generated ? ` GENERATED ALWAYS AS (${c.generated}) STORED` : ''}${c.default ? ` DEFAULT ${c.default}` : ''}${c.nullable ? '' : ' NOT NULL'}`);
-  if (pk) lines.push(`  CONSTRAINT ${pk.name} PRIMARY KEY (${pk.columns.join(', ')})`);
-  const kw = t.kind === 'view' ? 'VIEW' : t.kind === 'materialized_view' ? 'MATERIALIZED VIEW' : 'TABLE';
-  const out = [`CREATE ${kw} ${t.id} (`, lines.join(',\n'), `)${t.partitionOf ? ` PARTITION OF ${t.partitionOf} ${t.partitionBound ?? ''}`.trimEnd() : ''};`];
+  const out: string[] = [];
+  if (t.kind === 'view' || t.kind === 'materialized_view') {
+    out.push('-- view definition not captured in the schema document');
+    out.push(`-- columns: ${cols.map((c) => quoteIdent(c.name)).join(', ')}`);
+    out.push(`CREATE ${t.kind === 'view' ? 'VIEW' : 'MATERIALIZED VIEW'} ${me} AS ...;`);
+  } else if (t.partitionOf) {
+    out.push(`CREATE TABLE ${me} PARTITION OF ${qualified(t.partitionOf)}${t.partitionBound ? ` ${t.partitionBound}` : ''};`);
+  } else {
+    const lines = cols.map((c) => `  ${quoteIdent(c.name)} ${c.type}${c.identity ? ` GENERATED ${c.identity.toUpperCase()} AS IDENTITY` : ''}${c.generated ? ` GENERATED ALWAYS AS (${c.generated}) STORED` : ''}${c.default ? ` DEFAULT ${c.default}` : ''}${c.nullable ? '' : ' NOT NULL'}`);
+    if (pk) lines.push(`  CONSTRAINT ${quoteIdent(pk.name)} PRIMARY KEY (${list(pk.columns)})`);
+    out.push(`CREATE TABLE ${me} (`, lines.join(',\n'), ');');
+  }
+  const add = (k: { name: string }, body: string) => out.push(`ALTER TABLE ${me} ADD CONSTRAINT ${quoteIdent(k.name)} ${body};`);
   for (const k of cons) {
     if (k.kind === 'foreign' && k.references) {
       const r = k.references;
-      out.push(`ALTER TABLE ${t.id} ADD CONSTRAINT ${k.name} FOREIGN KEY (${k.columns.join(', ')}) REFERENCES ${r.table} (${r.columns.join(', ')})${r.onDelete !== 'no action' ? ` ON DELETE ${r.onDelete.toUpperCase()}` : ''}${r.onUpdate !== 'no action' ? ` ON UPDATE ${r.onUpdate.toUpperCase()}` : ''};`);
-    } else if (k.kind === 'unique') out.push(`ALTER TABLE ${t.id} ADD CONSTRAINT ${k.name} UNIQUE (${k.columns.join(', ')});`);
-    else if ((k.kind === 'check' || k.kind === 'exclusion') && k.definition) out.push(`ALTER TABLE ${t.id} ADD CONSTRAINT ${k.name} ${k.definition};`);
+      add(k, `FOREIGN KEY (${list(k.columns)}) REFERENCES ${qualified(r.table)} (${list(r.columns)})${r.match === 'full' ? ' MATCH FULL' : ''}${r.onDelete !== 'no action' ? ` ON DELETE ${r.onDelete.toUpperCase()}` : ''}${r.onUpdate !== 'no action' ? ` ON UPDATE ${r.onUpdate.toUpperCase()}` : ''}${r.deferrable ? ' DEFERRABLE' : ''}${r.initiallyDeferred ? ' INITIALLY DEFERRED' : ''}`);
+    } else if (k.kind === 'unique') add(k, `UNIQUE (${list(k.columns)})`);
+    else if ((k.kind === 'check' || k.kind === 'exclusion') && k.definition) add(k, k.definition);
   }
-  for (const i of doc.catalog.indexes.filter((x) => x.table === tableId && !x.primary)) out.push(`${i.definition};`);
+  const backing = new Set(cons.filter((k) => k.kind === 'primary' || k.kind === 'unique' || k.kind === 'exclusion').map((k) => k.name));
+  for (const i of doc.catalog.indexes.filter((x) => x.table === tableId && !x.primary && !backing.has(x.name))) out.push(`${i.definition};`);
   return out.join('\n');
 }

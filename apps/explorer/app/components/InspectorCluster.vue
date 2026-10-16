@@ -8,7 +8,7 @@ const other = (e: { from: string; to: string }) => (e.from === props.cluster.id 
 </script>
 <template>
   <section>
-    <h2>{{ cluster.name }} <span class="badge">{{ cluster.schema }}</span></h2>
+    <h2 tabindex="-1">{{ cluster.name }} <span class="badge">{{ cluster.schema }}</span></h2>
     <p class="muted">{{ cluster.tables.length }} tables · {{ edges.reduce((n, e) => n + e.count, 0) }} relationships to other clusters</p>
     <h3>Tables</h3>
     <ul><li v-for="t in rows" :key="t"><button type="button" class="link rowlink mono" @click="$emit('focus', t)">{{ t }}</button></li></ul>
