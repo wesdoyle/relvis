@@ -13,10 +13,10 @@ const colNameX = computed(() => (props.columns.some((c) => props.pkColumns.has(c
 const typeX = computed(() => props.width - 10);
 </script>
 <template>
-  <!-- Focusable (one tab stop per scene, chosen by the view; arrows move focus between tables): Enter focuses the table. -->
+  <!-- Focusable (one tab stop per scene, chosen by the view; arrows move focus between tables): Enter focuses the table, Space selects it, as on map tiles. -->
   <g class="table" :class="{ selected, dimmed }" :transform="`translate(${x ?? 0} ${y ?? 0})`" :data-table="table.id"
      :tabindex="tabStop ? 0 : -1" role="button" :aria-label="table.id" :aria-current="selected ? 'true' : undefined"
-     @click.stop="emit('select', table.id)" @dblclick.stop="emit('focus', table.id)" @keydown.enter.prevent.stop="emit('focus', table.id)">
+     @click.stop="emit('select', table.id)" @dblclick.stop="emit('focus', table.id)" @keydown.enter.prevent.stop="emit('focus', table.id)" @keydown.space.prevent.stop="emit('select', table.id)">
     <rect class="body" :width="width" :height="height" rx="8" />
     <rect class="stripe" :width="width" :height="4" rx="2" :style="{ fill: hue }" />
     <template v-if="lod !== 'blocks'">

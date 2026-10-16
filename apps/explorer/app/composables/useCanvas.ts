@@ -51,8 +51,10 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
     const t = fitBounds(bounds, size.value.w, size.value.h);
     if (animate) void animateTo(t); else { cancelAnimation(); transform.value = t; }
   }
-  /** Pans so the world point (x, y) is at the middle of the viewport, keeping the scale. */
-  /** Resolves when the pan has finished (at once without animation; early if the animation is cancelled). */
+  /**
+   * Pans so the world point (x, y) is at the middle of the viewport, keeping the scale. Resolves when the pan has
+   * finished (at once without animation; early if the animation is cancelled).
+   */
   function centerOn(x: number, y: number, animate = true): Promise<void> {
     const k = transform.value.k;
     const t = { k, x: size.value.w / 2 - x * k, y: size.value.h / 2 - y * k };

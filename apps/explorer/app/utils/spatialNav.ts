@@ -2,7 +2,13 @@ import type { Ref } from 'vue';
 import type { Rect } from './viewport';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
-export interface NavNode { id: string; x: number; y: number; width: number; height: number }
+/**
+ * A keyboard-navigable item as a world rectangle. Tables (the default kind) have the table id; map cluster headers have
+ * kind 'cluster' and the id `cluster:<cluster id>` (see `clusterNavId`).
+ */
+export interface NavNode { id: string; x: number; y: number; width: number; height: number; kind?: 'table' | 'cluster' }
+export const CLUSTER_NAV_PREFIX = 'cluster:';
+export const clusterNavId = (clusterId: string) => CLUSTER_NAV_PREFIX + clusterId;
 /** What keyboard navigation moves among in a view: node rectangles in world coordinates, and the scene bounds. */
 export interface NavScene { nodes: NavNode[]; bounds: Rect }
 /**
@@ -20,9 +26,11 @@ export interface NavigableViewExpose {
 export interface NavigableView { navScene: NavScene | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; visibleRect: Rect }
 
 /**
- * The node to move to from `currentId` in direction `dir`: among nodes whose centre lies in the 90° cone opening that
- * way from the current node's centre, the one with the smallest distance along the direction plus twice the
- * perpendicular offset, so a node in line wins over a slightly nearer one off to the side. Null when none qualifies.
+ * The node to move to from `currentId` in direction `dir`. Each candidate is measured at its point nearest the current
+ * node's centre (for same-sized nodes in a grid, effectively its centre; for a wide cluster header, the part of it above
+ * or below the current tile). Among candidates whose point lies in the 90° cone opening that way, the one with the
+ * smallest distance along the direction plus twice the perpendicular offset wins, so a node in line beats a slightly
+ * nearer one off to the side. Null when none qualifies.
  */
 export function nextInDirection(nodes: NavNode[], currentId: string, dir: Direction): string | null {
   const cur = nodes.find((n) => n.id === currentId); if (!cur) return null;
@@ -30,7 +38,7 @@ export function nextInDirection(nodes: NavNode[], currentId: string, dir: Direct
   let best: { id: string; d: number } | null = null;
   for (const n of nodes) {
     if (n.id === currentId) continue;
-    const dx = n.x + n.width / 2 - cx, dy = n.y + n.height / 2 - cy;
+    const dx = Math.min(n.x + n.width, Math.max(n.x, cx)) - cx, dy = Math.min(n.y + n.height, Math.max(n.y, cy)) - cy;
     const along = dir === 'right' ? dx : dir === 'left' ? -dx : dir === 'down' ? dy : -dy;
     const perp = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
     if (along <= 0 || perp > along) continue;

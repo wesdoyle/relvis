@@ -8,6 +8,7 @@ import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
 import { gridLayout } from '../app/utils/layoutClient';
 import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../app/utils/layoutTypes';
+import { nextInDirection, type NavNode } from '../app/utils/spatialNav';
 
 const view = ref<ViewState>({ ...DEFAULT_VIEW });
 const focused: string[] = [];
@@ -79,7 +80,7 @@ describe('MapView', () => {
     await mountMap(synthetic);
     const c = synthetic.analysis.clusters[2]!;
     const header = w!.find(`[data-cluster="${c.id}"] [data-cluster-header]`);
-    expect(header.attributes('tabindex')).toBe('0'); expect(header.attributes('role')).toBe('button');
+    expect(['0', '-1']).toContain(header.attributes('tabindex')); expect(header.attributes('role')).toBe('button');
     expect(header.attributes('aria-label')).toContain(c.id);
     const tile = w!.find(`[data-cluster="${c.id}"] [data-table]`);
     const id = tile.attributes('data-table')!;
@@ -114,24 +115,37 @@ describe('MapView', () => {
     const node = framed.find((n) => n.id === first.attributes('data-table'))!;
     expect(node.x).toBeCloseTo(Number(cl[1]) + Number(t[1])); expect(node.y).toBeCloseTo(Number(cl[2]) + Number(t[2]));
   });
-  it('tiles use a roving tab stop: at most one per cluster, the selected tile, else the last focused one', async () => {
+  it('the whole map is one tab stop: the selected tile, else the last focused item, else the first header in reading order', async () => {
     await mountMap(synthetic);
+    const stops = () => w!.findAll('[tabindex="0"]').map((e) => e.attributes('data-table') ?? `header:${e.element.closest('[data-cluster]')!.getAttribute('data-cluster')}`);
+    const scene = (w!.vm as unknown as { navScene: { nodes: NavNode[] } }).navScene;
+    const headers = scene.nodes.filter((n) => n.kind === 'cluster').sort((p, q) => p.y - q.y || p.x - q.x);
+    expect(stops()).toEqual([`header:${headers[0]!.id.slice('cluster:'.length)}`]);
     const c = synthetic.analysis.clusters[2]!;
-    const stops = () => w!.findAll(`[data-cluster="${c.id}"] [data-table]`).filter((t) => t.attributes('tabindex') === '0').map((t) => t.attributes('data-table'));
-    for (const cl of w!.findAll('[data-cluster]')) expect(cl.findAll('[data-table]').filter((t) => t.attributes('tabindex') === '0').length).toBeLessThanOrEqual(1);
-    expect(stops()).toEqual([]); // nothing selected or focused there yet: Tab goes header to header
     const ids = w!.findAll(`[data-cluster="${c.id}"] [data-table]`).map((t) => t.attributes('data-table')!);
     view.value = { ...view.value, sel: ids[0]! }; await flush();
     expect(stops()).toEqual([ids[0]]);
     expect(w!.find(`[data-table="${ids[0]}"]`).attributes('aria-current')).toBe('true');
     expect(w!.find(`[data-table="${ids[1]}"]`).attributes('aria-current')).toBeUndefined();
-    // Arrowing selects the next tile and focuses it: it now holds the stop.
-    view.value = { ...view.value, sel: ids[1]! }; await flush();
-    (w!.find(`[data-table="${ids[1]}"]`).element as SVGElement).focus(); await flush();
-    expect(stops()).toEqual([ids[1]]);
-    // With the selection elsewhere, the last focused tile keeps the stop.
-    (w!.find(`[data-table="${ids[2]}"]`).element as SVGElement).focus(); view.value = { ...view.value, sel: null }; await flush();
+    // Focus moved by arrows to a header: with the selection cleared, the last focused item keeps the stop.
+    (w!.find(`[data-cluster="${c.id}"] [data-cluster-header]`).element as SVGElement).focus(); view.value = { ...view.value, sel: null }; await flush();
+    expect(stops()).toEqual([`header:${c.id}`]);
+    (w!.find(`[data-table="${ids[2]}"]`).element as SVGElement).focus(); await flush();
     expect(stops()).toEqual([ids[2]]);
+  });
+  it('arrows move between headers and tiles; a framed cluster confines them to its header and tiles', async () => {
+    await mountMap(synthetic);
+    const vm = w!.vm as unknown as { navScene: { nodes: NavNode[] } };
+    const c = synthetic.analysis.clusters[2]!;
+    const hid = `cluster:${c.id}`;
+    const down = nextInDirection(vm.navScene.nodes, hid, 'down');
+    const ids = new Set(w!.findAll(`[data-cluster="${c.id}"] [data-table]`).map((t) => t.attributes('data-table')!));
+    expect(ids.has(down!)).toBe(true); // header → a tile of its cluster
+    expect(nextInDirection(vm.navScene.nodes, down!, 'up')).toBe(hid); // top-row tile → its header
+    view.value = { ...view.value, c: c.id }; await flush();
+    const framed = vm.navScene.nodes;
+    expect(new Set(framed.map((n) => n.id))).toEqual(new Set([hid, ...ids]));
+    expect(nextInDirection(framed, hid, 'up')).toBeNull(); // nothing outside the framed cluster
   });
   it('cluster headers count only the drawn (not hidden) tables', async () => {
     const c = synthetic.analysis.clusters[2]!;

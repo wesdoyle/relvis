@@ -13,4 +13,12 @@ describe('nextInDirection', () => {
     const row = [n('a', 0, 0), n('inline', 400, 0), n('side', 250, 200)];
     expect(nextInDirection(row, 'a', 'right')).toBe('inline');
   });
+  it('a wide node (a cluster header) is reached from any tile below it, and reaches the tile under its middle', () => {
+    const header = { id: 'h', x: 0, y: 0, width: 480, height: 30 };
+    const tiles = [n('t0', 10, 50), n('t1', 190, 50), n('t2', 370, 50), n('below', 190, 120)];
+    const all = [header, ...tiles];
+    for (const t of ['t0', 't1', 't2']) expect(nextInDirection(all, t, 'up')).toBe('h');
+    expect(nextInDirection(all, 'h', 'down')).toBe('t1');
+    expect(nextInDirection(all, 'below', 'up')).toBe('t1');
+  });
 });

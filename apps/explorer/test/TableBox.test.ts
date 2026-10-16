@@ -69,4 +69,13 @@ describe('TableBox', () => {
     expect(mountSvg({ ...base, lod: 'full' }).find('text.name tspan').exists()).toBe(false);
     expect(mountSvg({ ...base, lod: 'full' }).find('text.name').text()).toBe('users');
   });
+  it('a focused table box: Enter focuses the table, Space selects it (as map tiles do)', async () => {
+    const w = mountSvg({ ...base, lod: 'full', tabStop: true });
+    const g = w.find('g.table');
+    expect(g.attributes('tabindex')).toBe('0'); expect(g.attributes('role')).toBe('button');
+    await g.trigger('keydown', { key: ' ' });
+    await g.trigger('keydown', { key: 'Enter' });
+    const tb = w.findComponent(TableBox);
+    expect(tb.emitted('select')).toHaveLength(1); expect(tb.emitted('focus')).toHaveLength(1);
+  });
 });

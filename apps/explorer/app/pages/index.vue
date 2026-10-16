@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
-import { nextInDirection, nearestTo, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
+import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
+import { ANIMATION_MS } from '~/composables/useCanvas';
 import type { Rect } from '~/utils/viewport';
 import type { NoticeItem } from '~/components/Notices.vue';
 const { doc, error, loading, mode, reload } = useSchemaDocument();
@@ -76,38 +77,49 @@ watch(doc, (d) => { if (d && !qChecked) { qChecked = true; if (state.value.q && 
 const activeView = ref<NavigableView | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const within = (outer: Rect, r: Rect) => outer.x <= r.x && outer.y <= r.y && outer.x + outer.width >= r.x + r.width && outer.y + outer.height >= r.y + r.height;
-const nodeEl = (id: string) => stageEl.value?.querySelector<SVGElement>(`[data-table="${CSS.escape(id)}"]`) ?? null;
-/** The table under keyboard focus on the canvas, if any (a tile or table box reached with Tab or arrows). */
-function domFocusedTable(): string | null {
-  const el = document.activeElement;
-  return el instanceof Element && stageEl.value?.contains(el) ? el.closest('[data-table]')?.getAttribute('data-table') ?? null : null;
+/** The element of a navigable item: a table box or tile, or (map) a cluster header. */
+function navEl(id: string): SVGElement | null {
+  const sel = id.startsWith(CLUSTER_NAV_PREFIX) ? `[data-cluster="${CSS.escape(id.slice(CLUSTER_NAV_PREFIX.length))}"] [data-cluster-header]` : `[data-table="${CSS.escape(id)}"]`;
+  return stageEl.value?.querySelector<SVGElement>(sel) ?? null;
 }
-/** Selects a node by keyboard and pans it into view; when focus is on the canvas, focus moves with the selection. */
+/** The navigable item under keyboard focus on the canvas, if any (a tile, table box or cluster header). */
+function domFocusedItem(): string | null {
+  const el = document.activeElement;
+  if (!(el instanceof Element) || !stageEl.value?.contains(el)) return null;
+  if (el.closest('[data-cluster-header]')) { const c = el.closest('[data-cluster]')?.getAttribute('data-cluster'); return c ? clusterNavId(c) : null; }
+  return el.closest('[data-table]')?.getAttribute('data-table') ?? null;
+}
+/**
+ * Selects an item by keyboard (a table, or on the map a cluster header, which selects the cluster) and pans it into
+ * view; when focus is on the canvas, focus moves with the selection.
+ */
 async function selectByKey(n: NavNode) {
   const moveFocus = !!stageEl.value && stageEl.value.contains(document.activeElement);
-  update({ sel: n.id }, { replace: true });
+  update({ sel: n.kind === 'cluster' ? n.id.slice(CLUSTER_NAV_PREFIX.length) : n.id }, { replace: true });
   const v = activeView.value;
   const pan = v && !within(v.visibleRect, n) ? v.centerOn(n.x + n.width / 2, n.y + n.height / 2) : Promise.resolve();
   if (!moveFocus) return;
   await nextTick();
-  if (nodeEl(n.id)) { nodeEl(n.id)!.focus(); return; }
-  // A node panned in from off screen is only rendered once it is in view, after the pan.
+  const el = navEl(n.id);
+  if (el) { el.focus(); return; }
+  // An item panned in from off screen is only rendered once it is in view, after the pan.
   await pan; await nextTick();
-  nodeEl(n.id)?.focus();
+  navEl(n.id)?.focus();
 }
 function onArrow(dir: Direction) {
   const v = activeView.value; const nodes = v?.navScene?.nodes; const d = doc.value;
   if (!v || !nodes?.length || !d) return;
   const ids = new Set(nodes.map((n) => n.id));
-  const domFocus = domFocusedTable();
+  const domFocus = domFocusedItem();
   let from = domFocus && ids.has(domFocus) ? domFocus : null;
   if (!from) {
     const s = resolveSelection(d, state.value.sel);
     if (s?.kind === 'table' && ids.has(s.table.id)) from = s.table.id;
+    else if (s?.kind === 'cluster' && ids.has(clusterNavId(s.cluster.id))) from = clusterNavId(s.cluster.id);
     else if (state.value.view === 'focus' && state.value.t && ids.has(state.value.t)) from = state.value.t; // a column or relationship is selected
   }
   if (!from) {
-    // Nothing to move from (map with no selected tile here): start at the tile nearest the middle of the view.
+    // Nothing to move from (map with nothing selected here): start at the item nearest the middle of the view.
     const r = v.visibleRect; const id = nearestTo(nodes, r.x + r.width / 2, r.y + r.height / 2);
     const n = nodes.find((x) => x.id === id); if (n) void selectByKey(n);
     return;
@@ -119,21 +131,30 @@ function onArrow(dir: Direction) {
 /**
  * After a view switch (Enter or double-click into focus, Esc or M back to the map) the element that had focus is gone:
  * focus the selected table once it is drawn, and the stage until then. Focus that has moved elsewhere (rail, inspector,
- * a tile the reader picked) is left alone.
+ * a tile the reader picked) is left alone. The restore ends when the table is focused, when the laid-out scene does not
+ * contain it, or shortly after the scene appears if it is still not rendered (off screen), so no later scene or
+ * transform change can take focus.
  */
 let restorePending = false;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+function endRestore() { restorePending = false; if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; } }
 function restoreFocus() {
   if (!restorePending) return;
   const a = document.activeElement;
-  if (a && a !== document.body && a !== stageEl.value) { restorePending = false; return; }
+  if (a && a !== document.body && a !== stageEl.value) { endRestore(); return; }
   const d = doc.value; const s = d ? resolveSelection(d, state.value.sel) : null;
   const id = s?.kind === 'table' || s?.kind === 'column' ? s.table.id : null;
-  const el = id ? nodeEl(id) : null;
-  if (el) { el.focus(); restorePending = false; return; }
+  const el = id ? navEl(id) : null;
+  if (el) { el.focus(); endRestore(); return; }
   if (a !== stageEl.value) stageEl.value?.focus();
-  if (!id) restorePending = false; // nothing to wait for
+  if (!id) { endRestore(); return; } // nothing to wait for
+  const scene = activeView.value?.navScene;
+  if (!scene) return; // still laying out
+  if (!scene.nodes.some((n) => n.id === id)) { endRestore(); return; } // not part of this view
+  // In the scene but not rendered yet: allow the framing or restored transform to bring it into view, then stop.
+  settleTimer ??= setTimeout(endRestore, ANIMATION_MS * 2);
 }
-watch(() => state.value.view, () => { restorePending = true; void nextTick(restoreFocus); });
+watch(() => state.value.view, () => { endRestore(); restorePending = true; void nextTick(restoreFocus); });
 // The node appears when the scene is laid out or, on the map, once the restored or framing transform brings its cluster
 // into view (off-screen clusters are not rendered).
 watch([() => activeView.value?.navScene, () => activeView.value?.visibleRect], () => { if (restorePending) void nextTick(restoreFocus); });

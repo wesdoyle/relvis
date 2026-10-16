@@ -27,7 +27,8 @@ import { clusterHue } from '~/utils/palette';
 import { clusterLabel } from '~/utils/clusterName';
 import { gridLayout } from '~/utils/layoutClient';
 import type { Rect } from '~/utils/viewport';
-import type { NavNode, NavScene, NavigableViewExpose } from '~/utils/spatialNav';
+import { clusterNavId, type NavNode, type NavScene, type NavigableViewExpose } from '~/utils/spatialNav';
+import { intersects } from '~/utils/viewport';
 
 const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string>; clusterNames?: Record<string, string> }>();
 const nameOf = (c: MapCluster) => clusterLabel(c, props.clusterNames);
@@ -105,7 +106,7 @@ function headerFor(c: MapCluster): { schema: string; name: string } {
 }
 /** Cluster header labels, computed once per scene rather than twice per cluster per render. */
 const headers = computed(() => new Map((scene.value?.clusters ?? []).map((c) => [c.id, headerFor(c)])));
-const empty = computed(() => !!scene.value && !scene.value.clusters.some((c) => c.tiles.length));
+const empty = computed(() => !!scene.value && !scene.value.clusters.some((c) => drawnCount(c) > 0));
 const notices = computed(() => [
   ...(fallback.value ? [{ id: 'fallback', text: 'Layout worker unavailable: clusters are shown on a grid.' }] : []),
   ...(empty.value ? [{ id: 'empty', text: 'This database has no tables in the extracted schemas.' }] : []),
@@ -123,14 +124,17 @@ const noTables = new Set<string>();
 const hiddenSet = computed(() => props.hidden ?? noTables);
 const dimmedSet = computed(() => props.dimmedTables ?? noTables);
 /**
- * What keyboard navigation moves among: the drawn tiles of the framed cluster, or of the whole map when none is framed,
- * as world rectangles (tile offsets are relative to their cluster).
+ * What keyboard navigation moves among: cluster headers (kind 'cluster') and drawn tiles, of the framed cluster only when
+ * one is framed, else of the whole map; as world rectangles (tile offsets are relative to their cluster).
  */
 const navScene = computed<NavScene | null>(() => {
   const s = scene.value; if (!s) return null;
   const framed = s.clusters.find((c) => c.id === state.value.c);
   const nodes: NavNode[] = [];
-  for (const c of framed ? [framed] : s.clusters) for (const t of c.tiles) if (!hiddenSet.value.has(t.id)) nodes.push({ id: t.id, x: c.x + t.x, y: c.y + t.y, width: TILE_W, height: TILE_H });
+  for (const c of framed ? [framed] : s.clusters) {
+    nodes.push({ id: clusterNavId(c.id), kind: 'cluster', x: c.x, y: c.y, width: c.width, height: CLUSTER_HEADER });
+    for (const t of c.tiles) if (!hiddenSet.value.has(t.id)) nodes.push({ id: t.id, kind: 'table', x: c.x + t.x, y: c.y + t.y, width: TILE_W, height: TILE_H });
+  }
   return { bounds: s.bounds, nodes };
 });
 const visibleRect = computed<Rect>(() => canvas.value?.visibleRect ?? { x: 0, y: 0, width: 0, height: 0 });
@@ -140,22 +144,22 @@ const showMinimap = computed(() => !!scene.value && scene.value.clusters.length 
 const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas.value?.centerOn(x, y, animate) ?? Promise.resolve();
 defineExpose({ navScene, fit: refit, centerOn, visibleRect } satisfies NavigableViewExpose);
 /**
- * Roving tab stop per cluster, so Tab moves header to header instead of through every tile: the selected tile if it is
- * drawn in that cluster, else the tile last focused there, else none (arrow keys move among tiles).
+ * The whole map is one tab stop (Tab moves past it to the inspector; arrows move within it): the selected tile if it is
+ * drawn, else the map item (header or tile) last focused, else the first cluster header in reading order. Only items in
+ * rendered clusters (those in view) qualify, so the stop always exists in the DOM.
  */
-const lastFocused = ref(new Map<string, string>());
-function onTileFocus(clusterId: string, tableId: string) {
-  if (lastFocused.value.get(clusterId) === tableId) return;
-  lastFocused.value = new Map(lastFocused.value).set(clusterId, tableId);
-}
-const tabStops = computed(() => {
-  const m = new Map<string, string>();
-  for (const c of scene.value?.clusters ?? []) {
-    const drawn = (id: string | null | undefined) => !!id && !hiddenSet.value.has(id) && c.tiles.some((t) => t.id === id);
-    const sel = state.value.sel; const last = lastFocused.value.get(c.id);
-    if (drawn(sel)) m.set(c.id, sel!); else if (drawn(last)) m.set(c.id, last!);
-  }
-  return m;
+const lastFocused = ref<string | null>(null);
+function onItemFocus(id: string) { if (lastFocused.value !== id) lastFocused.value = id; }
+const tabStop = computed<string | null>(() => {
+  const s = scene.value; if (!s) return null;
+  const view = visibleRect.value; const rendered = s.clusters.filter((c) => view.width > 0 && intersects(view, c));
+  const tileIn = (id: string | null) => !!id && !hiddenSet.value.has(id) && rendered.some((c) => c.tiles.some((t) => t.id === id));
+  const headerIn = (id: string | null) => !!id && rendered.some((c) => clusterNavId(c.id) === id);
+  const sel = state.value.sel; const last = lastFocused.value;
+  if (tileIn(sel)) return sel;
+  if (tileIn(last) || headerIn(last)) return last;
+  const first = [...rendered].sort((p, q) => p.y - q.y || p.x - q.x)[0];
+  return first ? clusterNavId(first.id) : null;
 });
 const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: number }) =>
   `${r.from} ↔ ${r.to}: ${r.shown} foreign key${r.shown === 1 ? '' : 's'}${state.value.audit && r.auditCount ? ` (${r.auditCount} audit)` : ''}`;
@@ -173,16 +177,16 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
             <g v-if="isVisible(c)" class="cluster" :class="{ framed: state.c === c.id, dimmed: hoverCluster && !linked.has(c.id) }" :transform="`translate(${c.x} ${c.y})`" :data-cluster="c.id"
                @pointerenter="hoverCluster = c.id" @pointerleave="hoverCluster = null">
               <rect class="box" :width="c.width" :height="c.height" rx="10" :style="{ stroke: hue(c.id) }" />
-              <g class="header" data-cluster-header tabindex="0" role="button" :aria-label="`Cluster ${c.id}, ${drawnCount(c)} tables: frame it`"
-                 @click.stop="update({ c: c.id, sel: null })" @keydown.enter.prevent.stop="update({ c: c.id, sel: null })" @keydown.space.prevent.stop="update({ c: c.id, sel: null })">
+              <g class="header" data-cluster-header :tabindex="tabStop === clusterNavId(c.id) ? 0 : -1" role="button" :aria-label="`Cluster ${c.id}, ${drawnCount(c)} tables: frame it`"
+                 @click.stop="update({ c: c.id, sel: null })" @keydown.enter.prevent.stop="update({ c: c.id, sel: null })" @keydown.space.prevent.stop="update({ c: c.id, sel: null })" @focusin="onItemFocus(clusterNavId(c.id))">
                 <title>{{ c.id }} · {{ drawnCount(c) }} tables{{ hubIds.has(c.id) ? ` · linked to ${degree.get(c.id)} clusters` : '' }}</title>
                 <path class="band" :d="`M0 10 a10 10 0 0 1 10 -10 H${c.width - 10} a10 10 0 0 1 10 10 V${CLUSTER_HEADER} H0 Z`" :style="{ fill: hue(c.id) }" />
                 <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ headers.get(c.id)?.schema }}</tspan>{{ headers.get(c.id)?.name }} <tspan class="count">{{ drawnCount(c) }}</tspan><tspan v-if="hubIds.has(c.id)" class="count"> · linked to {{ degree.get(c.id) }} clusters</tspan></text>
               </g>
               <template v-for="t in c.tiles" :key="t.id">
                 <ClusterTile v-if="!hiddenSet.has(t.id)" :tile="t" :lod="lod === 'full' ? 'full' : 'blocks'" :hue="hue(c.id)" :selected="state.sel === t.id"
-                             :hub="hubs.has(t.id)" :junction="junctions.has(t.id)" :dimmed="dimmedSet.has(t.id)" :tab-stop="tabStops.get(c.id) === t.id"
-                             @select="update({ sel: $event })" @focus="focus($event)" @focusin="onTileFocus(c.id, t.id)" />
+                             :hub="hubs.has(t.id)" :junction="junctions.has(t.id)" :dimmed="dimmedSet.has(t.id)" :tab-stop="tabStop === t.id"
+                             @select="update({ sel: $event })" @focus="focus($event)" @focusin="onItemFocus(t.id)" />
               </template>
             </g>
           </template>
