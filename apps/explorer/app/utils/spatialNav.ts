@@ -25,8 +25,10 @@ export interface NavigableViewExpose {
   visibleRect: Readonly<Ref<Rect>>;
   /** What the status strip reports for this view (null while it is laid out). */
   counts: Readonly<Ref<StatusCounts | null>>;
+  /** The world rectangle of a table drawn anywhere in the view, including outside a framed cluster (map only). */
+  tableRect?: (id: string) => Rect | null;
 }
-export interface NavigableView { navScene: NavScene | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; visibleRect: Rect; counts: StatusCounts | null }
+export interface NavigableView { navScene: NavScene | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; visibleRect: Rect; counts: StatusCounts | null; tableRect?: (id: string) => Rect | null }
 
 /**
  * The node to move to from `currentId` in direction `dir`. Each candidate is measured at its point nearest the current

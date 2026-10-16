@@ -230,3 +230,19 @@ test('the 500-table map opens readable at 1440×900: cluster labels are drawn ev
   await expect(page.locator('[data-overview-label]')).toHaveCount(56);
   await expect(page.locator('[data-overview-label]').first()).toBeVisible();
 });
+
+test('picking a table in the rail on the map pans its tile into view without changing the zoom', async ({ page }) => {
+  const clusters = await page.goto('/synthetic/schema.json').then((r) => r!.json()) as { analysis: { clusters: Array<{ id: string; tables: string[] }> } };
+  const [framed, other] = [clusters.analysis.clusters[0]!, clusters.analysis.clusters.at(-1)!];
+  await open(page, 'synthetic', `?c=${encodeURIComponent(framed.id)}`);
+  await page.waitForTimeout(400); // framing animates
+  const tf = () => page.locator('.stage svg > g').first().getAttribute('transform');
+  const scale = async () => Number(/scale\(([\d.e-]+)\)/.exec((await tf())!)![1]);
+  const target = other.tables[0]!;
+  await expect(table(page, target)).toHaveCount(0); // its cluster is off screen, so not rendered
+  const before = await scale();
+  await page.locator(`.panel [data-table="${target}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`[?&]sel=${target.replace('.', '\\.')}(&|$)`));
+  await expect(table(page, target)).toBeInViewport();
+  expect(await scale()).toBeCloseTo(before, 6);
+});

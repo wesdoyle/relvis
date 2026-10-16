@@ -107,6 +107,14 @@ async function selectByKey(n: NavNode) {
   await pan; await nextTick();
   navEl(n.id)?.focus();
 }
+/** A rail pick selects the table and, on the map, pans its tile into view at the current zoom. */
+function selectFromRail(id: string) {
+  update({ sel: id });
+  const v = activeView.value; if (state.value.view !== 'map' || !v) return;
+  // Not the navigation nodes: with a cluster framed they only cover that cluster, and the pick can be in another one.
+  const r = v.tableRect?.(id);
+  if (r && !within(v.visibleRect, r)) void v.centerOn(r.x + r.width / 2, r.y + r.height / 2);
+}
 function onArrow(dir: Direction) {
   const v = activeView.value; const nodes = v?.navScene?.nodes; const d = doc.value;
   if (!v || !nodes?.length || !d) return;
@@ -189,7 +197,7 @@ const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden,
       <TopBar :doc="doc" :mode="mode" :theme="theme" @open-palette="openPalette" @toggle-theme="toggleTheme" @open-report="openReport" @refresh="refresh" />
       <Panel :open="leftOpen" side="left" title="Tables" @update:open="(v: boolean) => personal.setPanel('left', v)">
         <Rail :doc="doc" :selected="state.sel" :focused="state.view === 'focus' ? state.t : null" :collapsed="railCollapsed" :cluster-names="clusterNames"
-              @select="(id) => update({ sel: id })" @focus="focus" @frame-cluster="frameCluster" @toggle="personal.toggleRailCluster" @rename="renameCluster" />
+              @select="selectFromRail" @focus="focus" @frame-cluster="frameCluster" @toggle="personal.toggleRailCluster" @rename="renameCluster" />
       </Panel>
       <section ref="stageEl" class="stage" tabindex="-1" aria-label="Diagram">
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>

@@ -58,6 +58,16 @@ describe('MapView', () => {
       expect(w!.findAll('[data-cluster] text')).toHaveLength(0); // no tile or header text
     } finally { HTMLElement.prototype.getBoundingClientRect = orig; }
   });
+  it('tableRect gives a tile\'s world rectangle in any cluster, also while another cluster is framed; null for hidden tables', async () => {
+    const [a, b] = [synthetic.analysis.clusters[0]!, synthetic.analysis.clusters.at(-1)!];
+    view.value = { ...DEFAULT_VIEW, c: a.id };
+    await mountMap(synthetic, { hidden: new Set([b.tables[1]!]) });
+    const vm = w!.vm as unknown as { tableRect: (id: string) => { width: number } | null; navScene: { nodes: Array<{ id: string }> } };
+    expect(vm.navScene.nodes.some((n) => n.id === b.tables[0])).toBe(false);
+    expect(vm.tableRect(b.tables[0]!)?.width).toBeGreaterThan(0);
+    expect(vm.tableRect(b.tables[1]!)).toBeNull();
+    expect(vm.tableRect('nope.nope')).toBeNull();
+  });
   it('a reload reuses the scene kept in sessionStorage without laying out again', async () => {
     await mountMap(synthetic);
     expect(layoutCalls.length).toBeGreaterThan(0);

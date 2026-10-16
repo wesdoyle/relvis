@@ -166,7 +166,14 @@ const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= 
 const showMinimap = computed(() => !!scene.value && scene.value.clusters.length > 0 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
 const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas.value?.centerOn(x, y, animate) ?? Promise.resolve();
 const counts = computed<StatusCounts | null>(() => (scene.value ? mapCounts(props.doc, hiddenSet.value, state.value.audit) : null));
-defineExpose({ navScene, fit: refit, centerOn, visibleRect, counts } satisfies NavigableViewExpose);
+function tableRect(id: string): Rect | null {
+  for (const c of scene.value?.clusters ?? []) {
+    const t = c.tiles.find((x) => x.id === id);
+    if (t) return hiddenSet.value.has(id) ? null : { x: c.x + t.x, y: c.y + t.y, width: TILE_W, height: TILE_H };
+  }
+  return null;
+}
+defineExpose({ navScene, fit: refit, centerOn, visibleRect, counts, tableRect } satisfies NavigableViewExpose);
 /**
  * The whole map is one tab stop (Tab moves past it to the inspector; arrows move within it): the selected tile if it is
  * drawn, else the map item (header or tile) last focused, else the first cluster header in reading order. Only items in
