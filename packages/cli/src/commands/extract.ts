@@ -50,6 +50,9 @@ export default defineCommand({
       if (!Number.isInteger(n) || n < 1) throw new CliError(`invalid --${flag} "${String(v)}": must be an integer >= 1`);
       analyzeOpts[key] = n;
     }
+    if (dump && (args['no-stats'] || args['unused-days'] !== undefined || args['min-window-days'] !== undefined)) {
+      console.error('notice: --no-stats, --unused-days and --min-window-days have no effect on dump extraction (usage statistics come only from a live database)');
+    }
     const name = args['name'] as string | undefined;
     let catalog; let stats: Stats | null = null;
     try {

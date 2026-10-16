@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseDocument, buildDocumentFromCatalog, formatFindingsMarkdown } from '@flowerd/core';
+import { parseDocument, buildDocumentFromCatalog } from '@flowerd/core';
 
 const bin = fileURLToPath(new URL('../bin/flowerd.mjs', import.meta.url));
 const tinySql = fileURLToPath(new URL('../../core/fixtures/tiny-schema.sql', import.meta.url));
@@ -31,10 +31,10 @@ describe('flowerd findings', () => {
     expect(r.stdout).toContain('Unused tables');
     expect(r.stdout).toContain('Usage counters cover 212 days');
   });
-  it('markdown equals the shared formatter', () => {
+  it('markdown output for the fixture', () => {
     const r = run('findings', '--schema', docPath, '--format', 'md');
     expect(r.status).toBe(0);
-    expect(r.stdout).toBe(formatFindingsMarkdown(doc) + '\n');
+    expect(r.stdout).toMatchSnapshot();
   });
   it('json equals the document findings', () => {
     const r = run('findings', '--schema', docPath, '--format', 'json');
@@ -53,6 +53,12 @@ describe('flowerd extract stats flags', () => {
     const r = run('extract', '--dump', tinySql, '-o', out);
     expect(r.status, r.stderr).toBe(0);
     expect(JSON.parse(readFileSync(out, 'utf8')).stats).toBeUndefined();
+  });
+  it('warns that stats flags have no effect on a dump', () => {
+    const r = run('extract', '--dump', tinySql, '--no-stats', '--min-window-days', '10');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toMatch(/notice: --no-stats, --unused-days and --min-window-days have no effect on dump extraction/);
+    expect(run('extract', '--dump', tinySql).stderr).not.toMatch(/no effect/);
   });
   it('rejects --unused-days 0', () => {
     const r = run('extract', '--dump', tinySql, '--unused-days', '0');

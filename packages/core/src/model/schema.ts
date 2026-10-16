@@ -90,6 +90,8 @@ export const AnalysisSchema = z.object({
   tableCluster: z.record(z.string(), z.string()),
   findings: z.array(FindingSchema).default([]),
   cleanupScore: z.record(z.string(), z.number()).default({}),
+  // The thresholds the findings were computed with; absent in documents written before they were recorded.
+  cleanupThresholds: z.object({ unusedDays: z.number(), minWindowDays: z.number(), largeIndexBytes: z.number() }).optional(),
 });
 
 export const SchemaDocumentSchema = z.object({ version: z.literal(1), catalog: CatalogSchema, analysis: AnalysisSchema, stats: StatsSchema.optional() })

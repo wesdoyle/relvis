@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`flowerd findings > markdown output for the fixture 1`] = `
+"# Cleanup findings — tiny
+
+_Usage counters cover 212 days (since 2026-03-18) · read from primary · PostgreSQL 16_
+
+## Unused tables (5)
+
+| Table | Severity | Confidence | Evidence |
+|---|---|---|---|
+| app.memberships | high | high | No reads in 212 days (counters since 2026-03-18). 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18). |
+| app.profiles | high | high | No reads in 212 days (counters since 2026-03-18). 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18). |
+| app.projects | high | high | No reads in 212 days (counters since 2026-03-18). 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18). |
+| app.tasks | high | high | No reads in 212 days (counters since 2026-03-18). 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18). |
+| app.teams | high | high | No reads in 212 days (counters since 2026-03-18). 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18). |
+
+## Dead views (1)
+
+| View | Severity | Confidence | Evidence |
+|---|---|---|---|
+| app.open_tasks | medium | high | Depends only on tables with an unused-table finding: app.projects, app.tasks; window 212 days (counters since 2026-03-18). |
+
+"
+`;
