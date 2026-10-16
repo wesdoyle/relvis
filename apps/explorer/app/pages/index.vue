@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SearchHit } from '~/utils/searchIndex';
+import { resolveSelection } from '~/utils/selection';
 const { doc, error, loading, mode, reload } = useSchemaDocument();
 const { state, update, focus } = useViewState();
 // Placeholders until personal state moves to localStorage; replaced (not mutated) so watchers see changes.
@@ -30,16 +31,37 @@ async function refresh() {
 }
 const paletteOpen = ref(false);
 const paletteSeed = ref('');
-// Shift-Enter in the palette records a path start; the find-path task consumes it.
+// The inspector's "Find path from here…" or Shift-Enter in the palette records a start; the next table pick completes the path.
 const pendingPathStart = ref<string | null>(null);
+const { endpoints: pathEndpoints, paths: pathList, pathTables, pathEdges } = usePathQuery(doc, state);
+const knownTables = computed(() => new Set(doc.value?.catalog.tables.map((t) => t.id) ?? []));
+function completePath(picked: string) {
+  const start = pendingPathStart.value;
+  if (!start || picked === start || !knownTables.value.has(picked)) return false;
+  pendingPathStart.value = null;
+  update({ path: [start, picked], pi: 0, q: null });
+  return true;
+}
+// Rail and canvas picks arrive as a selection change; a column selection counts as its table.
+watch(() => state.value.sel, (sel) => {
+  if (!pendingPathStart.value || !doc.value || !sel) return;
+  const s = resolveSelection(doc.value, sel);
+  if (s?.kind === 'table' || s?.kind === 'column') completePath(s.table.id);
+});
+function showPath() {
+  const p = state.value.path; const c = pathList.value[Math.min(state.value.pi, pathList.value.length - 1)];
+  if (!p || !c || !pathEndpoints.value) return;
+  update({ view: 'focus', t: pathEndpoints.value[0], c: null, d: Math.min(3, c.length) as 1 | 2 | 3 });
+}
 function openPalette() { paletteSeed.value = state.value.q ?? ''; paletteOpen.value = true; }
 function closePalette() { if (!paletteOpen.value) return; paletteOpen.value = false; if (state.value.q !== null) update({ q: null }, { replace: true }); }
 function onPaletteQuery(q: string) { update({ q: q || null }, { replace: true }); }
 function pickHit(hit: SearchHit, mods: { shift: boolean }) {
   paletteOpen.value = false;
+  const table = hit.kind === 'type' ? null : (hit.table ?? hit.id);
+  if (pendingPathStart.value && table && completePath(table)) return;
   if (mods.shift) {
-    // TODO(find-path task): start/extend the path query from this hit instead of only recording it.
-    pendingPathStart.value = hit.kind === 'type' ? null : (hit.table ?? hit.id);
+    pendingPathStart.value = table;
     update({ q: null }, { replace: true });
     return;
   }
@@ -53,7 +75,7 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault();
     if (e.repeat) return;
     if (paletteOpen.value) closePalette(); else openPalette();
-  }
+  } else if (e.key === 'Escape' && pendingPathStart.value && !paletteOpen.value) pendingPathStart.value = null;
 }
 // A page loaded with `q` in the URL reopens the palette with that query once the schema is available.
 let qChecked = false;
@@ -102,12 +124,20 @@ function removeChip(key: string) {
       <section class="stage">
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
         <MapView v-if="state.view === 'map'" :doc="doc" />
-        <FocusView v-else :doc="doc" :hidden="hidden" :unfolded="unfolded" @toggle-fold="toggleFold" />
+        <FocusView v-else :doc="doc" :hidden="hidden" :unfolded="unfolded" :path-tables="pathTables" :path-edges="pathEdges" @toggle-fold="toggleFold" />
       </section>
       <Panel v-model:open="rightOpen" side="right" title="Inspector">
-        <Inspector :doc="doc" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
-                   @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"
-                   @toggle-pinned="togglePinned" @start-path="(id) => (pendingPathStart = id)" />
+        <div class="right-stack">
+          <p v-if="pendingPathStart" class="path-hint" role="status">
+            Finding a path from <code>{{ pendingPathStart }}</code>. Pick the destination table — search with ⌘K/Ctrl K or click a table.
+            <button type="button" @click="pendingPathStart = null">Cancel</button>
+          </p>
+          <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables"
+                     @choose="(i) => update({ pi: i })" @show="showPath" @clear="update({ path: null, pi: 0 })" @focus="focus" @enable-audit="update({ audit: true })" />
+          <Inspector :doc="doc" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
+                     @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"
+                     @toggle-pinned="togglePinned" @start-path="(id) => (pendingPathStart = id)" />
+        </div>
       </Panel>
       <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
       <StatusStrip :shown="shownIds.size" :hidden="hidden.size" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
@@ -115,6 +145,9 @@ function removeChip(key: string) {
   </main>
 </template>
 <style scoped>
+.path-hint { margin: 4px 12px 8px; padding: 6px 8px; font-size: 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-soft); color: var(--text); }
+.path-hint code { font-size: 11px; overflow-wrap: anywhere; }
+.path-hint button { font: inherit; font-size: 12px; margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); cursor: pointer; }
 .stage { grid-row: 2; grid-column: 2; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
 .banner { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); font-size: 13px; }
 .banner button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 4px; border-radius: 4px; }

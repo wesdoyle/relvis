@@ -4,7 +4,7 @@ import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { readableFitRect } from '~/utils/viewport';
 
-const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string> }>();
+const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string> }>();
 const emit = defineEmits<{ toggleFold: [id: string] }>();
 const { state, update, focus } = useViewState();
 const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded') });
@@ -46,10 +46,13 @@ const empty = new Set<string>();
 // Hover: a table highlights its edges; an edge highlights itself. Both ends' tables and columns are highlighted.
 const hover = ref<{ kind: 'table' | 'edge'; id: string } | null>(null);
 function hoverEdge(id: string | null) { hover.value = id ? { kind: 'edge', id } : null; }
+// The chosen path is highlighted like a hover while nothing is hovered, once any of its edges is drawn in this scene.
+const pathActive = computed(() => !!state.value.path && !!props.pathEdges?.size && !!scene.value?.edges.some((e) => props.pathEdges!.has(e.id)));
 const highlight = computed(() => {
   const s = scene.value; const h = hover.value;
   const edges = new Set<string>(), tbls = new Set<string>(), cols = new Map<string, Set<string>>();
-  if (!s || !h) return { edges, tables: tbls, cols };
+  if (!s) return { edges, tables: tbls, cols };
+  if (!h) return pathActive.value ? { edges: props.pathEdges!, tables: props.pathTables!, cols } : { edges, tables: tbls, cols };
   if (h.kind === 'table') tbls.add(h.id);
   const addCols = (t: string, cs: string[] | undefined) => { if (cs?.length) cols.set(t, new Set([...(cols.get(t) ?? []), ...cs])); };
   for (const e of s.edges) {
@@ -59,7 +62,7 @@ const highlight = computed(() => {
   }
   return { edges, tables: tbls, cols };
 });
-const anyHover = computed(() => hover.value !== null);
+const anyHover = computed(() => hover.value !== null || pathActive.value);
 // The scene can change under the pointer (re-layout), leaving a stale hover on a table that is gone.
 watch(scene, () => { hover.value = null; });
 
