@@ -36,7 +36,6 @@ describe('focus layout with real ELK', () => {
     for (const fold of [true, false]) for (const focus of ['public.address', 'public.inventory', 'public.customer', 'public.film']) {
       counts[`${focus}${fold ? '' : ' (partitions unfolded)'}`] = await seededBackwards(focus, fold);
     }
-    console.log('seeded d1->d2 backwards FK edges', JSON.stringify(counts));
     for (const c of Object.values(counts)) { expect(c.total).toBeGreaterThan(0); expect(c.backwards).toBe(0); }
   }, 120_000);
   it.runIf(process.env.FLOWERD_ELK_TESTS === '1')('a hub scene over WIDE_SCENE tables spreads over several columns, parents still left of children', async () => {
@@ -47,7 +46,6 @@ describe('focus layout with real ELK', () => {
     const pos = new Map(s.nodes.map((n) => [n.id, n]));
     let backwards = 0;
     for (const e of s.edges) { if (e.meta.kind !== 'fk' || e.meta.selfLoop) continue; const p = pos.get(e.meta.to)!, c = pos.get(e.meta.from)!; if (p.x + p.width > c.x) backwards++; }
-    console.log('hub core.tenants d1 bounds', Math.round(s.bounds.width), 'x', Math.round(s.bounds.height));
     expect(backwards).toBe(0);
     expect(s.bounds.height / s.bounds.width).toBeLessThan(3); // was about 7.4 with one tall layer
   }, 120_000);
