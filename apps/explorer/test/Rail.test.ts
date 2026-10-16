@@ -56,4 +56,25 @@ describe('Rail', () => {
     expect(w.emitted('focus')?.[0]).toEqual(['app.teams']);
     expect(w.emitted('select')).toBeUndefined();
   });
+  it('is a single tab stop (the selected row, else the first control); Up/Down move focus inside without reaching window keys', async () => {
+    const w = mount(Rail, { props: { doc, selected: 'app.teams', focused: null, collapsed: new Set<string>() }, attachTo: document.body });
+    const stops = () => w.findAll('button').filter((b) => b.attributes('tabindex') === '0');
+    expect(stops().map((b) => b.attributes('data-table'))).toEqual(['app.teams']);
+    const seen: string[] = []; const spy = (e: KeyboardEvent) => seen.push(e.key);
+    window.addEventListener('keydown', spy);
+    try {
+      const row = w.find('[data-table="app.teams"]');
+      (row.element as HTMLElement).focus();
+      await row.trigger('keydown', { key: 'ArrowDown' });
+      const next = document.activeElement as HTMLElement;
+      expect(next).not.toBe(row.element); expect(next.tagName).toBe('BUTTON');
+      await w.vm.$nextTick();
+      expect(next.getAttribute('tabindex')).toBe('0'); expect(stops()).toHaveLength(1);
+      await w.find('[data-table="app.teams"]').trigger('keydown', { key: 'ArrowUp' });
+      expect(seen).toEqual([]);
+    } finally { window.removeEventListener('keydown', spy); w.unmount(); }
+    const none = mount(Rail, { props: { doc, selected: null, focused: null, collapsed: new Set<string>() } });
+    expect(none.findAll('button').filter((b) => b.attributes('tabindex') === '0')).toHaveLength(1);
+    expect(none.findAll('button')[0]!.attributes('tabindex')).toBe('0');
+  });
 });

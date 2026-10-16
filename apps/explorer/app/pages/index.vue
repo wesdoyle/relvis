@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
+import { nextInDirection, nearestTo, type Direction, type NavNode } from '~/utils/spatialNav';
+import type { Rect } from '~/utils/viewport';
 const { doc, error, loading, mode, reload } = useSchemaDocument();
-const { state, update, focus } = useViewState();
+const { state, update, focus, toMap } = useViewState();
+const router = useRouter();
 // Placeholders until personal state moves to localStorage; replaced (not mutated) so watchers see changes.
 const hidden = ref(new Set<string>());
 const unfolded = ref(new Set<string>());
@@ -11,6 +14,11 @@ const pinned = ref(new Set<string>());
 function setNote(id: string, text: string) { const next = { ...notes.value }; if (text) next[id] = text; else delete next[id]; notes.value = next; }
 const flip = (s: Set<string>, id: string) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; };
 function toggleHidden(id: string) { hidden.value = flip(hidden.value, id); }
+// H shows hidden tables (dimmed) without forgetting which ones are hidden; personal state takes this over next.
+const showHidden = ref(false);
+const noTables = new Set<string>();
+const effectiveHidden = computed(() => (showHidden.value ? noTables : hidden.value));
+const dimmedTables = computed(() => (showHidden.value ? hidden.value : noTables));
 function togglePinned(id: string) { pinned.value = flip(pinned.value, id); }
 function toggleFold(id: string) { const next = new Set(unfolded.value); if (next.has(id)) next.delete(id); else next.add(id); unfolded.value = next; }
 
@@ -69,19 +77,78 @@ function pickHit(hit: SearchHit, mods: { shift: boolean }) {
   else if (hit.kind === 'column') update({ view: 'focus', t: hit.table ?? null, sel: hit.id, c: null, q: null });
   else update({ sel: hit.id, q: null });
 }
-// Temporary global binding; the keyboard task replaces it.
-function onKeydown(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
-    e.preventDefault();
-    if (e.repeat) return;
-    if (paletteOpen.value) closePalette(); else openPalette();
-  } else if (e.key === 'Escape' && pendingPathStart.value && !paletteOpen.value) pendingPathStart.value = null;
-}
 // A page loaded with `q` in the URL reopens the palette with that query once the schema is available.
 let qChecked = false;
 watch(doc, (d) => { if (d && !qChecked) { qChecked = true; if (state.value.q && !paletteOpen.value) openPalette(); } }, { immediate: true });
-onMounted(() => window.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+
+/** The canvas view on screen: its navigable nodes (world rectangles), whole-scene fit, centring and visible area. */
+interface ActiveView { scene: { nodes: NavNode[]; bounds: Rect } | null; fit: () => void; centerOn: (x: number, y: number, animate?: boolean) => void; visibleRect: Rect }
+const activeView = ref<ActiveView | null>(null);
+const within = (outer: Rect, r: Rect) => outer.x <= r.x && outer.y <= r.y && outer.x + outer.width >= r.x + r.width && outer.y + outer.height >= r.y + r.height;
+/** The table under keyboard focus on the canvas, if any (a map tile reached with Tab). */
+function domFocusedTable(): string | null {
+  const el = document.activeElement;
+  return el instanceof Element && el.closest('.stage') ? el.closest('[data-table]')?.getAttribute('data-table') ?? null : null;
+}
+/** Selects a node by keyboard: pans it into view, and moves DOM focus with it when a tile had focus. */
+function selectByKey(n: NavNode, moveFocus: boolean) {
+  update({ sel: n.id }, { replace: true });
+  const v = activeView.value;
+  if (v && !within(v.visibleRect, n)) v.centerOn(n.x + n.width / 2, n.y + n.height / 2);
+  if (!moveFocus) return;
+  const focusEl = () => { const el = document.querySelector<SVGElement>(`.stage [data-table="${CSS.escape(n.id)}"]`); el?.focus(); return !!el; };
+  // A tile scrolled in from off screen is only rendered once its cluster is in view (after the pan animation).
+  void nextTick(() => { if (!focusEl()) setTimeout(focusEl, 300); });
+}
+function onArrow(dir: Direction) {
+  const v = activeView.value; const nodes = v?.scene?.nodes; const d = doc.value;
+  if (!v || !nodes?.length || !d) return;
+  const ids = new Set(nodes.map((n) => n.id));
+  const domFocus = domFocusedTable();
+  let from = domFocus && ids.has(domFocus) ? domFocus : null;
+  if (!from) {
+    const s = resolveSelection(d, state.value.sel);
+    if (s?.kind === 'table' && ids.has(s.table.id)) from = s.table.id;
+    else if (state.value.view === 'focus' && state.value.t && ids.has(state.value.t)) from = state.value.t; // a column or relationship is selected
+  }
+  if (!from) {
+    // Nothing to move from (map with no selected tile here): start at the tile nearest the middle of the view.
+    const r = v.visibleRect; const id = nearestTo(nodes, r.x + r.width / 2, r.y + r.height / 2);
+    const n = nodes.find((x) => x.id === id); if (n) selectByKey(n, false);
+    return;
+  }
+  const next = nextInDirection(nodes, from, dir);
+  const n = next ? nodes.find((x) => x.id === next) : undefined;
+  if (n) selectByKey(n, !!domFocus);
+}
+function onEnter() {
+  const d = doc.value; if (!d) return;
+  const s = resolveSelection(d, state.value.sel);
+  if (s?.kind === 'table' || s?.kind === 'column') { if (!(state.value.view === 'focus' && state.value.t === s.table.id)) focus(s.table.id); }
+  else if (s?.kind === 'cluster') frameCluster(s.cluster.id);
+}
+function onEscape() {
+  if (pendingPathStart.value) { pendingPathStart.value = null; return; }
+  // vue-router records the previous in-app entry in history.state.back; without one, back would leave the explorer.
+  if (window.history.state?.back) { router.back(); return; }
+  if (state.value.view === 'focus') toMap();
+  else if (state.value.c || state.value.sel) update({ c: null, sel: null });
+}
+function onDepth(delta: 1 | -1) {
+  if (state.value.view !== 'focus') return;
+  const d = Math.min(3, Math.max(1, state.value.d + delta)) as 1 | 2 | 3;
+  if (d !== state.value.d) update({ d });
+}
+useKeyboard({
+  arrow: onArrow, enter: onEnter, escape: onEscape, depth: onDepth,
+  fit: () => activeView.value?.fit(),
+  map: () => toMap(),
+  toggleHidden: () => { showHidden.value = !showHidden.value; },
+  toggleAudit: () => update({ audit: !state.value.audit }),
+  toggleJunction: () => update({ junction: !state.value.junction }),
+  palette: () => { if (paletteOpen.value) closePalette(); else openPalette(); },
+  paletteOpen: () => paletteOpen.value,
+});
 // Later tasks wire these up.
 const toggleTheme = () => console.debug('toggle-theme');
 const openReport = () => console.debug('open-report');
@@ -89,7 +156,7 @@ const openReport = () => console.debug('open-report');
 const shownIds = computed(() => {
   const ids = new Set<string>();
   for (const t of doc.value?.catalog.tables ?? []) {
-    if (hidden.value.has(t.id)) continue;
+    if (effectiveHidden.value.has(t.id)) continue;
     if (!state.value.views && (t.kind === 'view' || t.kind === 'materialized_view')) continue;
     ids.add(t.id);
   }
@@ -101,7 +168,9 @@ const chips = computed(() => {
   if (!state.value.audit) out.push({ key: 'audit', label: 'audit edges hidden' });
   if (state.value.junction) out.push({ key: 'junction', label: 'junctions collapsed' });
   if (state.value.views) out.push({ key: 'views', label: 'views shown' });
-  if (hidden.value.size) out.push({ key: 'hidden', label: `${hidden.value.size} ${hidden.value.size === 1 ? 'table' : 'tables'} hidden` });
+  const n = hidden.value.size, tables = n === 1 ? 'table' : 'tables';
+  if (n && showHidden.value) out.push({ key: 'show-hidden', label: `${n} hidden ${tables} shown` });
+  else if (n) out.push({ key: 'hidden', label: `${n} ${tables} hidden` });
   return out;
 });
 function removeChip(key: string) {
@@ -109,6 +178,7 @@ function removeChip(key: string) {
   else if (key === 'junction') update({ junction: false });
   else if (key === 'views') update({ views: false });
   else if (key === 'hidden') hidden.value = new Set();
+  else if (key === 'show-hidden') showHidden.value = false;
 }
 </script>
 <template>
@@ -123,8 +193,8 @@ function removeChip(key: string) {
       </Panel>
       <section class="stage">
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
-        <MapView v-if="state.view === 'map'" :doc="doc" />
-        <FocusView v-else :doc="doc" :hidden="hidden" :unfolded="unfolded" :path-tables="pathTables" :path-edges="pathEdges" @toggle-fold="toggleFold" />
+        <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" />
+        <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :path-tables="pathTables" :path-edges="pathEdges" @toggle-fold="toggleFold" />
       </section>
       <Panel v-model:open="rightOpen" side="right" title="Inspector">
         <div class="right-stack">
@@ -140,7 +210,7 @@ function removeChip(key: string) {
         </div>
       </Panel>
       <Palette :doc="doc" :open="paletteOpen" :initial-query="paletteSeed" @close="closePalette" @pick="pickHit" @query="onPaletteQuery" />
-      <StatusStrip :shown="shownIds.size" :hidden="hidden.size" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
+      <StatusStrip :shown="shownIds.size" :hidden="effectiveHidden.size" :edges="edgeCount" :chips="chips" @remove-chip="removeChip" />
     </template>
   </main>
 </template>

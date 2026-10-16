@@ -2,7 +2,7 @@
 import { TILE_W, TILE_H, TILE_LABEL_CHARS, fitLabel, type MapTile } from '~/utils/mapLayout';
 import { KIND_PATHS } from '~/utils/notation';
 import type { Lod } from '~/utils/viewport';
-const props = defineProps<{ tile: MapTile; lod: Lod; hue: string; selected: boolean; hub: boolean; junction: boolean }>();
+const props = defineProps<{ tile: MapTile; lod: Lod; hue: string; selected: boolean; hub: boolean; junction: boolean; dimmed?: boolean }>();
 defineEmits<{ select: [id: string]; focus: [id: string] }>();
 // Partitioned parents show their glyph and partition count on the right instead of a leading kind glyph.
 const leadGlyph = computed(() => (props.tile.partitions ? '' : KIND_PATHS[props.tile.kind] ?? ''));
@@ -24,8 +24,11 @@ const tooltip = computed(() => {
 });
 </script>
 <template>
-  <g class="tile" :class="{ selected, hub, junction, view: isView }" :transform="`translate(${tile.x} ${tile.y})`" :data-table="tile.id" :data-kind="tile.kind"
-     @click.stop="$emit('select', tile.id)" @dblclick.stop="$emit('focus', tile.id)">
+  <!-- A focusable button: Enter focuses the table, Space selects it (as click and double-click do). -->
+  <g class="tile" :class="{ selected, hub, junction, dimmed, view: isView }" :transform="`translate(${tile.x} ${tile.y})`" :data-table="tile.id" :data-kind="tile.kind"
+     tabindex="0" role="button" :aria-label="tooltip" :aria-pressed="selected ? 'true' : 'false'"
+     @click.stop="$emit('select', tile.id)" @dblclick.stop="$emit('focus', tile.id)"
+     @keydown.enter.prevent.stop="$emit('focus', tile.id)" @keydown.space.prevent.stop="$emit('select', tile.id)">
     <title>{{ tooltip }}</title>
     <rect class="body" :width="TILE_W" :height="TILE_H" rx="5" />
     <rect v-if="lod === 'blocks'" class="fill" :width="TILE_W" :height="TILE_H" rx="5" :style="{ fill: hue }" />
@@ -46,6 +49,9 @@ const tooltip = computed(() => {
 .tile .body { fill: var(--surface); stroke: var(--border); }
 .tile.view .body { stroke-dasharray: 4 3; }
 .tile:hover .body { stroke: var(--accent); }
+.tile:focus { outline: none; }
+.tile:focus-visible .body { stroke: var(--accent); stroke-width: 2.5; }
+.tile.dimmed { opacity: 0.4; }
 .tile.selected .body { stroke: var(--accent); stroke-width: 2; fill: var(--accent-soft); }
 /* Without text, a tinted block keeps each table visible and the cluster reads as a mosaic of its tables. */
 .fill { fill-opacity: 0.28; } .tile.selected .fill { fill: var(--accent) !important; fill-opacity: 0.6; }

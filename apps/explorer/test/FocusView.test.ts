@@ -44,4 +44,21 @@ describe('FocusView', () => {
     await teams.trigger('pointerleave');
     expect(w.findAll('.edge.highlighted')).toHaveLength(0); expect(w.findAll('.table.dimmed')).toHaveLength(0);
   });
+  it('dims the tables in dimmedTables (hidden tables shown with H)', async () => {
+    w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>(), dimmedTables: new Set(['app.teams']) }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    expect(w.find('[data-table="app.teams"]').classes()).toContain('dimmed');
+    expect(w.find('[data-table="app.users"]').classes()).not.toContain('dimmed');
+  });
+  it('exposes the scene for keyboard navigation, and shows the minimap only while part of the scene is out of view', async () => {
+    w = mount(FocusView, { props: { doc, hidden: new Set<string>(), unfolded: new Set<string>() }, attachTo: document.body });
+    await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    const vm = w.vm as unknown as { scene: { nodes: Array<{ id: string }> } | null; centerOn: (x: number, y: number, animate?: boolean) => void; fit: () => void };
+    expect(vm.scene!.nodes.map((n) => n.id)).toContain('app.users');
+    expect(w.find('[data-minimap]').exists()).toBe(false); // 4000×3000 viewport: everything fits
+    vm.centerOn(20000, 20000, false); await flush();
+    expect(w.find('[data-minimap]').exists()).toBe(true);
+    vm.fit(); await new Promise((r) => setTimeout(r, 300)); await flush();
+    expect(w.find('[data-minimap]').exists()).toBe(false);
+  });
 });

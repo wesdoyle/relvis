@@ -2,13 +2,13 @@
 import type { SchemaDocument } from '@flowerd/core/browser';
 import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
-import { readableFitRect } from '~/utils/viewport';
+import { readableFitRect, type Rect } from '~/utils/viewport';
 
-const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string> }>();
+const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string>; pathTables?: Set<string>; pathEdges?: Set<string>; dimmedTables?: Set<string> }>();
 const emit = defineEmits<{ toggleFold: [id: string] }>();
 const { state, update, focus } = useViewState();
 const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded') });
-const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; size: { w: number; h: number } } | null>(null);
+const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; centerOn: (x: number, y: number, animate?: boolean) => void; size: { w: number; h: number }; visibleRect: Rect } | null>(null);
 // A new scene opens on the focus table at a readable scale; a background double-click fits the whole scene.
 function showScene(s: FocusScene) {
   const c = canvas.value; if (!c) return;
@@ -24,6 +24,12 @@ watch(scene, (s) => {
   fittedFor = k; nextTick(() => showScene(s));
 });
 function refit() { if (scene.value) canvas.value?.fit(scene.value.bounds); }
+const visibleRect = computed<Rect>(() => canvas.value?.visibleRect ?? { x: 0, y: 0, width: 0, height: 0 });
+const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
+// The minimap is only useful when part of the scene is out of view.
+const showMinimap = computed(() => !!scene.value && scene.value.nodes.length > 1 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
+const centerOn = (x: number, y: number, animate = true) => canvas.value?.centerOn(x, y, animate);
+defineExpose({ scene, fit: refit, centerOn, visibleRect });
 
 const byTable = computed(() => {
   const d = props.doc;
@@ -102,7 +108,7 @@ const notices = computed(() => [
           <template v-for="n in scene.nodes" :key="n.id">
             <TableBox v-if="isVisible(n) && tables.get(n.id) && meta.tables.get(n.id)" :table="tables.get(n.id)!" :columns="meta.tables.get(n.id)!.shownColumns" :folded-count="meta.tables.get(n.id)!.foldedCount"
               :x="n.x" :y="n.y" :width="n.width" :height="n.height" :hue="clusterHue(doc.analysis.tableCluster[n.id] ?? '', clusterIds)" :lod="lod"
-              :selected="state.sel === n.id" :dimmed="anyHover && !highlight.tables.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
+              :selected="state.sel === n.id" :dimmed="(anyHover && !highlight.tables.has(n.id)) || !!dimmedTables?.has(n.id)" :highlighted-columns="highlight.cols.get(n.id)"
               :pk-columns="byTable.pk.get(n.id) ?? empty" :fk-columns="byTable.fk.get(n.id) ?? empty" :indexed-columns="byTable.idx.get(n.id) ?? empty" :audit-columns="byTable.audit.get(n.id) ?? empty"
               :hub-badge="hubBadge(n.id)" :truncated="nb?.truncated[n.id]" :show-schema="meta.showSchema"
               @select="update({ sel: $event })" @focus="focus($event)" @select-column="(t: string, c: string) => update({ sel: `${t}.${c}` })"
@@ -113,6 +119,7 @@ const notices = computed(() => [
       </template>
     </Canvas>
     <CanvasNotices :notices="notices" />
+    <Minimap v-if="showMinimap && scene" :bounds="scene.bounds" :nodes="scene.nodes" :viewport="visibleRect" @jump="centerOn" />
   </div>
 </template>
 <style scoped>

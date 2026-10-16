@@ -41,6 +41,12 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
     const t = fitBounds(bounds, size.value.w, size.value.h);
     if (animate) animateTo(t); else { cancelAnimation(); transform.value = t; }
   }
+  /** Pans so the world point (x, y) is at the middle of the viewport, keeping the scale. */
+  function centerOn(x: number, y: number, animate = true) {
+    const k = transform.value.k;
+    const t = { k, x: size.value.w / 2 - x * k, y: size.value.h / 2 - y * k };
+    if (animate) animateTo(t); else { cancelAnimation(); transform.value = t; }
+  }
   function zoomBy(factor: number) { cancelAnimation(); transform.value = zoomAt(transform.value, size.value.w / 2, size.value.h / 2, factor); }
   function onWheel(e: WheelEvent) {
     e.preventDefault();
@@ -100,5 +106,5 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
   const visible = computed(() => visibleWorldRect(transform.value, size.value.w, size.value.h));
   const isVisible = (box: Rect) => intersects(visible.value, box);
   const level = computed(() => lod(transform.value.k));
-  return { transform, size, ready, fit, zoomBy, onWheel, onPointerDown, onPointerMove, onPointerUp, onPointerCancel: clearDrag, onLostCapture: clearDrag, isVisible, lod: level };
+  return { transform, size, ready, fit, centerOn, visibleRect: visible, zoomBy, onWheel, onPointerDown, onPointerMove, onPointerUp, onPointerCancel: clearDrag, onLostCapture: clearDrag, isVisible, lod: level };
 }

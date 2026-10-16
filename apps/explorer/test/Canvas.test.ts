@@ -97,4 +97,17 @@ describe('Canvas', () => {
     await nextTick();
     expect(transform()).toBe(before);
   });
+  it('centerOn puts a world point at the middle of the viewport at the current scale, and visibleRect follows', async () => {
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON() {} }) as DOMRect;
+    try {
+      const { mount: vtuMount } = await import('@vue/test-utils');
+      const w = vtuMount(Canvas, { attachTo: document.body });
+      const vm = w.vm as unknown as { centerOn: (x: number, y: number, animate?: boolean) => void; visibleRect: { x: number; y: number; width: number; height: number } };
+      vm.centerOn(1000, 2000, false); await nextTick();
+      expect(w.find('svg > g').attributes('transform')).toBe('translate(-600 -1700) scale(1)');
+      expect(vm.visibleRect).toEqual({ x: 600, y: 1700, width: 800, height: 600 });
+      w.unmount();
+    } finally { HTMLElement.prototype.getBoundingClientRect = orig; }
+  });
 });

@@ -10,9 +10,10 @@ import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../app/utils/layoutTypes';
 
 const view = ref<ViewState>({ ...DEFAULT_VIEW });
+const focused: string[] = [];
 const layoutCalls: LayoutRequest[] = [];
 vi.mock('../app/composables/useViewState', () => ({
-  useViewState: () => ({ state: computed(() => view.value), update: (p: Partial<ViewState>) => { view.value = { ...view.value, ...p }; }, focus: () => {}, notices: computed(() => []), toMap: () => {} }),
+  useViewState: () => ({ state: computed(() => view.value), update: (p: Partial<ViewState>) => { view.value = { ...view.value, ...p }; }, focus: (id: string) => { focused.push(id); }, notices: computed(() => []), toMap: () => {} }),
 }));
 vi.mock('../app/composables/useLayoutClient', () => ({
   useLayoutClient: () => ({ layout: async (req: LayoutRequest): Promise<LayoutResult> => { layoutCalls.push(req); return { id: req.id, graph: gridLayout(req.graph), ms: 1, fallback: false }; } }),
@@ -28,10 +29,10 @@ beforeAll(() => {
   HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 1200, bottom: 800, width: 1200, height: 800, toJSON() {} }) as DOMRect;
 });
 let w: VueWrapper | null = null;
-beforeEach(() => { resetMapCache(); layoutCalls.length = 0; view.value = { ...DEFAULT_VIEW }; });
+beforeEach(() => { resetMapCache(); layoutCalls.length = 0; focused.length = 0; view.value = { ...DEFAULT_VIEW }; });
 afterEach(() => { w?.unmount(); w = null; });
 const transform = () => w!.find('svg > g').attributes('transform');
-const mountMap = async (doc: SchemaDocument) => { w = mount(MapView, { props: { doc }, attachTo: document.body }); await flush(); await new Promise((r) => setTimeout(r, 300)); await flush(); };
+const mountMap = async (doc: SchemaDocument, extra: Record<string, unknown> = {}) => { w = mount(MapView, { props: { doc, ...extra }, attachTo: document.body }); await flush(); await new Promise((r) => setTimeout(r, 300)); await flush(); };
 
 describe('MapView', () => {
   it('clicking a cluster header frames that cluster', async () => {
@@ -73,5 +74,44 @@ describe('MapView', () => {
     w!.unmount(); w = null;
     await mountMap(synthetic);
     expect(w!.find('[data-notice="empty"]').exists()).toBe(false);
+  });
+  it('tiles and cluster headers are focusable buttons: Enter on a tile focuses it, Enter on a header frames the cluster', async () => {
+    await mountMap(synthetic);
+    const c = synthetic.analysis.clusters[2]!;
+    const header = w!.find(`[data-cluster="${c.id}"] [data-cluster-header]`);
+    expect(header.attributes('tabindex')).toBe('0'); expect(header.attributes('role')).toBe('button');
+    expect(header.attributes('aria-label')).toContain(c.id);
+    const tile = w!.find(`[data-cluster="${c.id}"] [data-table]`);
+    const id = tile.attributes('data-table')!;
+    expect(tile.attributes('tabindex')).toBe('0'); expect(tile.attributes('role')).toBe('button');
+    expect(tile.attributes('aria-label')).toContain(id);
+    await tile.trigger('keydown', { key: 'Enter' });
+    expect(focused).toEqual([id]);
+    await header.trigger('keydown', { key: 'Enter' });
+    expect(view.value.c).toBe(c.id);
+  });
+  it('hidden tables are not drawn; dimmed ones are drawn faded', async () => {
+    const c = synthetic.analysis.clusters[2]!;
+    await mountMap(synthetic);
+    const tiles = w!.findAll(`[data-cluster="${c.id}"] [data-table]`).map((t) => t.attributes('data-table')!);
+    const [a, b] = tiles;
+    w!.unmount(); w = null;
+    await mountMap(synthetic, { hidden: new Set([a!]), dimmedTables: new Set([b!]) });
+    expect(w!.find(`[data-table="${a}"]`).exists()).toBe(false);
+    expect(w!.find(`[data-table="${b}"]`).classes()).toContain('dimmed');
+  });
+  it('exposes navigable tiles in world coordinates, limited to the framed cluster', async () => {
+    await mountMap(synthetic);
+    const vm = w!.vm as unknown as { scene: { nodes: Array<{ id: string; x: number; y: number }>; bounds: unknown } | null };
+    const all = vm.scene!.nodes.length;
+    const c = synthetic.analysis.clusters[2]!;
+    view.value = { ...view.value, c: c.id }; await flush();
+    const framed = vm.scene!.nodes;
+    expect(framed.length).toBeLessThan(all);
+    const cl = w!.find(`[data-cluster="${c.id}"]`).attributes('transform')!.match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)!;
+    const first = w!.find(`[data-cluster="${c.id}"] [data-table]`);
+    const t = first.attributes('transform')!.match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)!;
+    const node = framed.find((n) => n.id === first.attributes('data-table'))!;
+    expect(node.x).toBeCloseTo(Number(cl[1]) + Number(t[1])); expect(node.y).toBeCloseTo(Number(cl[2]) + Number(t[2]));
   });
 });

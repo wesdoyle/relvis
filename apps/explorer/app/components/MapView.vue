@@ -22,15 +22,17 @@ declare global { interface Window { __flowerdMapLayoutMs?: number } }
 </script>
 <script setup lang="ts">
 import type { SchemaDocument } from '@flowerd/core/browser';
-import { buildMapGraph, applyMapLayout, layoutMap, fitLabel, hubClusters, type MapScene, type MapCluster, CLUSTER_HEADER } from '~/utils/mapLayout';
+import { buildMapGraph, applyMapLayout, layoutMap, fitLabel, hubClusters, type MapScene, type MapCluster, CLUSTER_HEADER, TILE_W, TILE_H } from '~/utils/mapLayout';
 import { clusterHue } from '~/utils/palette';
 import { gridLayout } from '~/utils/layoutClient';
+import type { Rect } from '~/utils/viewport';
+import type { NavNode } from '~/utils/spatialNav';
 
-const props = defineProps<{ doc: SchemaDocument }>();
+const props = defineProps<{ doc: SchemaDocument; hidden?: Set<string>; dimmedTables?: Set<string> }>();
 const { state, update, focus } = useViewState();
 const scene = shallowRef<MapScene | null>(null);
 const fallback = ref(false);
-const canvas = ref<{ fit: (b: MapScene['bounds'], animate?: boolean) => void; transform: Transform } | null>(null);
+const canvas = ref<{ fit: (b: MapScene['bounds'], animate?: boolean) => void; centerOn: (x: number, y: number, animate?: boolean) => void; transform: Transform; visibleRect: Rect } | null>(null);
 // Hues are resolved once per document: the template reads them for every tile on every pan frame.
 const hues = computed(() => { const ids = props.doc.analysis.clusters.map((c) => c.id); return new Map(ids.map((id) => [id, clusterHue(id, ids)])); });
 const hue = (id: string) => hues.value.get(id) ?? 'var(--c0)';
@@ -112,6 +114,26 @@ function overviewPx(c: MapCluster, k: number): number {
   const px = Math.min(13, (2.2 * c.width * k) / (0.6 * chars));
   return px >= 9 ? px : 0;
 }
+const noTables = new Set<string>();
+const hiddenSet = computed(() => props.hidden ?? noTables);
+const dimmedSet = computed(() => props.dimmedTables ?? noTables);
+/**
+ * What keyboard navigation moves among: the drawn tiles of the framed cluster, or of the whole map when none is framed,
+ * as world rectangles (tile offsets are relative to their cluster).
+ */
+const navScene = computed<{ bounds: Rect; nodes: NavNode[] } | null>(() => {
+  const s = scene.value; if (!s) return null;
+  const framed = s.clusters.find((c) => c.id === state.value.c);
+  const nodes: NavNode[] = [];
+  for (const c of framed ? [framed] : s.clusters) for (const t of c.tiles) if (!hiddenSet.value.has(t.id)) nodes.push({ id: t.id, x: c.x + t.x, y: c.y + t.y, width: TILE_W, height: TILE_H });
+  return { bounds: s.bounds, nodes };
+});
+const visibleRect = computed<Rect>(() => canvas.value?.visibleRect ?? { x: 0, y: 0, width: 0, height: 0 });
+const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
+// The minimap is only useful when part of the map is out of view.
+const showMinimap = computed(() => !!scene.value && scene.value.clusters.length > 0 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
+const centerOn = (x: number, y: number, animate = true) => canvas.value?.centerOn(x, y, animate);
+defineExpose({ scene: navScene, fit: refit, centerOn, visibleRect });
 const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: number }) =>
   `${r.from} ↔ ${r.to}: ${r.shown} foreign key${r.shown === 1 ? '' : 's'}${state.value.audit && r.auditCount ? ` (${r.auditCount} audit)` : ''}`;
 </script>
@@ -128,13 +150,16 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
             <g v-if="isVisible(c)" class="cluster" :class="{ framed: state.c === c.id, dimmed: hoverCluster && !linked.has(c.id) }" :transform="`translate(${c.x} ${c.y})`" :data-cluster="c.id"
                @pointerenter="hoverCluster = c.id" @pointerleave="hoverCluster = null">
               <rect class="box" :width="c.width" :height="c.height" rx="10" :style="{ stroke: hue(c.id) }" />
-              <g class="header" data-cluster-header @click.stop="update({ c: c.id, sel: null })">
+              <g class="header" data-cluster-header tabindex="0" role="button" :aria-label="`Cluster ${c.id}, ${c.tiles.length} tables: frame it`"
+                 @click.stop="update({ c: c.id, sel: null })" @keydown.enter.prevent.stop="update({ c: c.id, sel: null })" @keydown.space.prevent.stop="update({ c: c.id, sel: null })">
                 <title>{{ c.id }} · {{ c.tiles.length }} tables{{ hubIds.has(c.id) ? ` · linked to ${degree.get(c.id)} clusters` : '' }}</title>
                 <path class="band" :d="`M0 10 a10 10 0 0 1 10 -10 H${c.width - 10} a10 10 0 0 1 10 10 V${CLUSTER_HEADER} H0 Z`" :style="{ fill: hue(c.id) }" />
                 <text v-if="lod === 'full'" x="14" y="20"><tspan class="schema">{{ headers.get(c.id)?.schema }}</tspan>{{ headers.get(c.id)?.name }} <tspan class="count">{{ c.tiles.length }}</tspan><tspan v-if="hubIds.has(c.id)" class="count"> · linked to {{ degree.get(c.id) }} clusters</tspan></text>
               </g>
-              <ClusterTile v-for="t in c.tiles" :key="t.id" :tile="t" :lod="lod === 'full' ? 'full' : 'blocks'" :hue="hue(c.id)" :selected="state.sel === t.id"
-                           :hub="hubs.has(t.id)" :junction="junctions.has(t.id)" @select="update({ sel: $event })" @focus="focus($event)" />
+              <template v-for="t in c.tiles" :key="t.id">
+                <ClusterTile v-if="!hiddenSet.has(t.id)" :tile="t" :lod="lod === 'full' ? 'full' : 'blocks'" :hue="hue(c.id)" :selected="state.sel === t.id"
+                             :hub="hubs.has(t.id)" :junction="junctions.has(t.id)" :dimmed="dimmedSet.has(t.id)" @select="update({ sel: $event })" @focus="focus($event)" />
+              </template>
             </g>
           </template>
           <!-- Zoomed out, tile text is too small to read: cluster names are drawn at a constant screen size instead. -->
@@ -150,6 +175,7 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
       </template>
     </Canvas>
     <CanvasNotices :notices="notices" />
+    <Minimap v-if="showMinimap && scene" :bounds="scene.bounds" :nodes="scene.clusters" :viewport="visibleRect" @jump="centerOn" />
   </div>
 </template>
 <style scoped>
@@ -164,7 +190,9 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
 .cluster.framed .box { stroke-width: 3; stroke-opacity: 1; }
 .header { cursor: pointer; }
 .header .band { fill-opacity: 0.16; }
-.header:hover .band { fill-opacity: 0.28; }
+.header:hover .band, .header:focus-visible .band { fill-opacity: 0.28; }
+.header:focus { outline: none; }
+.header:focus-visible .band { stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .header text { font-weight: 600; font-size: 13px; fill: var(--text); }
 .header .schema { font-weight: 400; fill: var(--text-muted); }
 .header .count { font-weight: 400; fill: var(--text-muted); font-variant-numeric: tabular-nums; }

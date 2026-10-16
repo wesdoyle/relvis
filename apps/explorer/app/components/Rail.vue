@@ -21,19 +21,47 @@ const groups = computed(() => props.doc.analysis.clusters.map((c) => {
     .sort((a, b) => imp(b.id) - imp(a.id) || a.id.localeCompare(b.id));
   return { ...c, rows };
 }).filter((g) => g.rows.length > 0));
+// One tab stop for the whole rail (a schema can have hundreds of rows): the last control focused in it, else the
+// selected row, else the first control. Up/Down (Home/End) move focus between its controls.
+const keys = computed(() => {
+  const out: string[] = [];
+  for (const c of groups.value) { out.push(`chev:${c.id}`, `name:${c.id}`); if (!props.collapsed.has(c.id)) for (const t of c.rows) out.push(`row:${t.id}`); }
+  return out;
+});
+const lastFocused = ref<string | null>(null);
+const tabStop = computed(() => {
+  const all = new Set(keys.value);
+  if (lastFocused.value && all.has(lastFocused.value)) return lastFocused.value;
+  if (props.selected && all.has(`row:${props.selected}`)) return `row:${props.selected}`;
+  return keys.value[0] ?? null;
+});
+const tab = (key: string) => (key === tabStop.value ? 0 : -1);
+function onFocusin(e: FocusEvent) { const k = (e.target as HTMLElement).dataset?.key; if (k) lastFocused.value = k; }
+function onKeydown(e: KeyboardEvent) {
+  if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  // Arrows here move within the rail; they must not also reach the canvas key bindings on window.
+  e.stopPropagation();
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;
+  e.preventDefault();
+  const nav = e.currentTarget as HTMLElement;
+  const btns = [...nav.querySelectorAll<HTMLElement>('button[data-key]')];
+  const i = btns.indexOf(e.target as HTMLElement);
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : Math.min(btns.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)));
+  btns[j]?.focus();
+}
 </script>
 <template>
-  <nav class="rail" aria-label="Clusters and tables">
+  <nav class="rail" aria-label="Clusters and tables" @focusin="onFocusin" @keydown="onKeydown">
     <section v-for="c in groups" :key="c.id" class="cluster">
       <header>
-        <button class="chev" :aria-expanded="!collapsed.has(c.id)" :aria-label="`${collapsed.has(c.id) ? 'Expand' : 'Collapse'} ${c.name}`" @click="$emit('toggle', c.id)">{{ collapsed.has(c.id) ? '▸' : '▾' }}</button>
+        <button class="chev" :data-key="`chev:${c.id}`" :tabindex="tab(`chev:${c.id}`)" :aria-expanded="!collapsed.has(c.id)" :aria-label="`${collapsed.has(c.id) ? 'Expand' : 'Collapse'} ${c.name}`" @click="$emit('toggle', c.id)">{{ collapsed.has(c.id) ? '▸' : '▾' }}</button>
         <span class="swatch" :style="{ background: clusterHue(c.id, clusterIds) }" />
-        <button class="name" :title="c.id" @click="$emit('frameCluster', c.id)"><span v-if="multiSchema" class="schema">{{ c.schema }} / </span>{{ c.name }}</button>
+        <button class="name" :data-key="`name:${c.id}`" :tabindex="tab(`name:${c.id}`)" :title="c.id" @click="$emit('frameCluster', c.id)"><span v-if="multiSchema" class="schema">{{ c.schema }} / </span>{{ c.name }}</button>
         <span class="count">{{ c.rows.length }}</span>
       </header>
       <ul v-if="!collapsed.has(c.id)">
         <li v-for="t in c.rows" :key="t.id">
-          <button type="button" class="row" :data-table="t.id" :title="t.id" :class="{ selected: selected === t.id, focused: focused === t.id }" :aria-current="selected === t.id ? 'true' : undefined"
+          <button type="button" class="row" :data-key="`row:${t.id}`" :tabindex="tab(`row:${t.id}`)" :data-table="t.id" :title="t.id" :class="{ selected: selected === t.id, focused: focused === t.id }" :aria-current="selected === t.id ? 'true' : undefined"
                   @click="$emit('select', t.id)" @dblclick="$emit('focus', t.id)" @keydown.enter.shift.prevent="$emit('focus', t.id)">
             <span class="kind">{{ GLYPH[t.kind] }}</span><span class="tname">{{ t.name }}</span><span v-if="partitionCount.get(t.id)" class="parts">▤ {{ partitionCount.get(t.id) }}</span>
           </button>
