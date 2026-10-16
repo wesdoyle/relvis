@@ -13,3 +13,27 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+  e2e:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @flowerd/explorer exec playwright install --with-deps chromium
+      # Explorer unit tests including the gated ones that run the real ELK layout.
+      - run: pnpm --filter @flowerd/explorer test
+        env: { FLOWERD_ELK_TESTS: '1' }
+      - run: pnpm --filter @flowerd/explorer e2e:build
+      - run: pnpm --filter @flowerd/explorer e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            apps/explorer/test-results/
+            apps/explorer/playwright-report/
+          retention-days: 14
