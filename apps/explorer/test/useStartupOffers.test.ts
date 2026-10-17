@@ -49,6 +49,7 @@ describe('useStartupOffers', () => {
     const nav = fakeNav(); const offers = useStartupOffers(fp, personal, nav);
     await nextTick();
     expect(offers.notices.value.map((n) => n.id)).toEqual(['import']);
+    expect(offers.notices.value[0]!.text).toBe('Import notes, hidden tables and dismissed findings from the most recent previous version of this schema?');
     nav.route.query = { view: 'focus', t: 'public.film' };
     await nextTick(); await settle();
     expect(JSON.parse(localStorage.getItem('flowerd:new')!).lastUrl).toBe('/?view=focus&t=public.film');

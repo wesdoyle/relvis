@@ -137,6 +137,31 @@ describe('FindingsPanel', () => {
     await w!.find('[data-row="unused-table:app.projects"] button[data-action="dismiss"]').trigger('keydown', { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(rows()[1]!.element);
   });
+  it('after Dismiss hides a row, focus moves to the next row, the previous one when it was last, else the list', async () => {
+    const dismissed = new Set<string>();
+    mountPanel(dismissed);
+    const dismissVia = async (id: string) => {
+      const btn = w!.find(`[data-row="${id}"] button[data-action="dismiss"]`);
+      (btn.element as HTMLElement).focus();
+      await btn.trigger('click');
+      dismissed.add(id);
+      await w!.setProps({ dismissed: new Set(dismissed) }); await flushAll();
+    };
+    const order = ids();
+    await dismissVia(order[1]!);
+    expect(document.activeElement).toBe(w!.find(`button[data-finding="${order[2]}"]`).element);
+    await dismissVia(order.at(-1)!);
+    expect(document.activeElement).toBe(w!.find(`button[data-finding="${order.at(-2)}"]`).element);
+    for (const id of [order[0]!, order[2]!, order[3]!]) await dismissVia(id);
+    expect(rows()).toHaveLength(0);
+    expect(document.activeElement).toBe(w!.find('[data-list]').element);
+  });
+  it('with "Show dismissed" on, a note says dismissed findings are not exported', async () => {
+    mountPanel();
+    expect(w!.find('[data-export-note]').exists()).toBe(false);
+    await w!.find('input[data-filter="show-dismissed"]').setValue(true);
+    expect(w!.find('[data-export-note]').text()).toBe('Dismissed findings are not exported.');
+  });
   it('says so when nothing passes the filters', async () => {
     mountPanel(new Set(findings.map((f) => f.id)));
     expect(rows()).toHaveLength(0);

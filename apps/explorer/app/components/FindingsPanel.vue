@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { coverageLine, formatFindingsMarkdown, FINDING_RULE_ORDER, FINDING_RULE_TITLES, type Finding, type SchemaDocument, type Severity } from '@flowerd/core/browser';
 const props = defineProps<{ doc: SchemaDocument; dismissed: Set<string>; clusterNames?: Record<string, string> }>();
 const emit = defineEmits<{ focus: [tableId: string]; select: [id: string]; dismiss: [id: string]; restore: [id: string] }>();
@@ -55,6 +55,22 @@ function onKeydown(e: KeyboardEvent, f: Finding) {
   if (next) list.querySelector<HTMLElement>(`[data-key="${CSS.escape(next)}"]`)?.focus();
 }
 
+// Dismissing removes the row (unless dismissed rows are shown), and the focused button with it; focus then goes to the
+// row that took its place, the previous row when it was the last, or the list when nothing is left.
+const listEl = ref<HTMLElement | null>(null);
+const rowIds = computed(() => groups.value.flatMap((g) => g.findings.map((f) => f.id)));
+let refocus: { id: string; index: number } | null = null;
+function dismiss(f: Finding) { refocus = { id: f.id, index: rowIds.value.indexOf(f.id) }; emit('dismiss', f.id); }
+watch(rowIds, (now) => {
+  const r = refocus; refocus = null;
+  const list = listEl.value; if (!r || !list) return;
+  const el = (key: string) => list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+  // Still listed (Show dismissed is on): its Dismiss button became Restore.
+  if (now.includes(r.id)) { el(`act:${r.id}`)?.focus(); return; }
+  const next = now[Math.min(r.index, now.length - 1)];
+  if (next) el(`row:${next}`)?.focus(); else list.focus();
+}, { flush: 'post' });
+
 const copyStatus = ref<string | null>(null);
 async function copy() {
   const md = formatFindingsMarkdown(props.doc, { exclude: props.dismissed, minSeverity: minSeverity.value, includeLowConfidence: includeLowConfidence.value });
@@ -80,8 +96,9 @@ async function copy() {
     <div class="export">
       <button type="button" class="link" data-action="copy" @click="copy">Copy as Markdown</button>
       <span class="muted" role="status" data-copy-status>{{ copyStatus }}</span>
+      <span v-if="showDismissed" class="muted" data-export-note>Dismissed findings are not exported.</span>
     </div>
-    <div class="list" data-list @focusin="onFocusin">
+    <div ref="listEl" class="list" data-list tabindex="-1" aria-label="Findings" @focusin="onFocusin">
       <p v-if="!groups.length" class="muted empty">No findings match these filters.</p>
       <section v-for="g in groups" :key="g.rule">
         <h3 :data-rule-heading="g.rule">{{ g.title }} ({{ g.findings.length }})</h3>
@@ -100,7 +117,7 @@ async function copy() {
             <button v-if="dismissed.has(f.id)" type="button" class="link act" data-action="restore" :data-key="`act:${f.id}`" :tabindex="tab(`act:${f.id}`)" :aria-label="actionLabel('Restore', f)"
                     @click="$emit('restore', f.id)" @keydown="onKeydown($event, f)">Restore</button>
             <button v-else type="button" class="link act" data-action="dismiss" :data-key="`act:${f.id}`" :tabindex="tab(`act:${f.id}`)" :aria-label="actionLabel('Dismiss', f)"
-                    @click="$emit('dismiss', f.id)" @keydown="onKeydown($event, f)">Dismiss</button>
+                    @click="dismiss(f)" @keydown="onKeydown($event, f)">Dismiss</button>
           </li>
         </ul>
       </section>
@@ -115,7 +132,7 @@ async function copy() {
 .field { display: inline-flex; gap: 6px; align-items: center; }
 select { font: inherit; font-size: 12px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
 .check { display: inline-flex; gap: 4px; align-items: center; }
-.export { display: flex; gap: 8px; align-items: baseline; margin: 2px 12px 6px 24px; min-height: 18px; }
+.export { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; margin: 2px 12px 6px 24px; min-height: 18px; }
 .list { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px 24px; border-top: 1px solid var(--border); }
 h3 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600; }
 ul { list-style: none; margin: 0; padding: 0; }
@@ -130,5 +147,7 @@ li { display: flex; gap: 6px; align-items: flex-start; border-bottom: 1px solid 
 .link { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 2px 4px; cursor: pointer; border-radius: 4px; text-decoration: underline; }
 .act { flex: none; margin-top: 6px; }
 .empty { margin: 10px 0; }
+.list:focus { outline: none; }
+.list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

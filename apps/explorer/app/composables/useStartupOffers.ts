@@ -39,7 +39,7 @@ export function useStartupOffers(fingerprint: Ref<string | null>, personal: Retu
   function dismiss(id: string) { if (id === 'import') importFrom.value = null; else if (id === 'resume') resumeUrl.value = null; }
   const notices = computed<NoticeItem[]>(() => {
     const out: NoticeItem[] = [];
-    if (importFrom.value) { const fp = importFrom.value; out.push({ id: 'import', text: 'Import notes and hidden tables from the most recent previous version of this schema?', action: { label: 'Import', run: () => { personal.importFrom(fp); importFrom.value = null; } } }); }
+    if (importFrom.value) { const fp = importFrom.value; out.push({ id: 'import', text: 'Import notes, hidden tables and dismissed findings from the most recent previous version of this schema?', action: { label: 'Import', run: () => { personal.importFrom(fp); importFrom.value = null; } } }); }
     if (resumeUrl.value) { const u = resumeUrl.value; out.push({ id: 'resume', text: 'Resume where you left off?', action: { label: 'Resume', run: () => { resumeUrl.value = null; void router.replace({ path: route.path, query: router.resolve(u).query }); } } }); }
     return out;
   });
