@@ -1,14 +1,14 @@
-# flowerd Cleanup Lens Implementation Plan
+# verdant Cleanup Lens Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Collect PostgreSQL usage statistics during live extraction, derive deterministic cleanup findings (unused, write-only, static, empty, orphan, backup-named tables; unused indexes; dead views), and show them in the explorer as a Cleanup lens, an inspector Health section, a Findings panel, and a `flowerd findings` CLI command.
+**Goal:** Collect PostgreSQL usage statistics during live extraction, derive deterministic cleanup findings (unused, write-only, static, empty, orphan, backup-named tables; unused indexes; dead views), and show them in the explorer as a Cleanup lens, an inspector Health section, a Findings panel, and a `verdant findings` CLI command.
 
 **Architecture:** A new optional top-level `stats` block in the schema document (outside `catalog`, so the fingerprint is untouched) is filled by guarded queries in the live extractor's snapshot transaction. A pure findings engine in `packages/core/src/findings/` runs inside `analyze()` and writes `analysis.findings` and `analysis.cleanupScore`. A browser-safe formatter renders findings as Markdown for both the CLI and the explorer. The explorer adds a `lens` URL parameter; lenses recolour and annotate without changing layout.
 
 **Tech Stack:** TypeScript strict, zod 4, postgres 3.4 (porsager), Vitest 5, Nuxt 4.6 / Vue 3.5, Playwright 1.6x, Docker `postgres:16-alpine` and `postgres:15-alpine` for tests.
 
-**Spec:** `docs/superpowers/specs/2026-10-16-flowerd-cleanup-lens-design.md` (and the base spec `docs/superpowers/specs/2026-10-15-flowerd-design.md`).
+**Spec:** `docs/superpowers/specs/2026-10-16-verdant-cleanup-lens-design.md` (and the base spec `docs/superpowers/specs/2026-10-15-verdant-design.md`).
 
 ## Global Constraints
 
@@ -19,7 +19,7 @@
 - Thresholds and defaults: `unusedDays` 90, `minWindowDays` 30, unused-index "large" threshold 100 MB (104 857 600 bytes).
 - Score = max over a table's findings of severity weight × confidence weight; weights high 1.0, medium 0.6, low 0.3.
 - Lenses never change layout, positions, layout cache keys or the map scene cache.
-- Client code imports core only from `@flowerd/core/browser`; anything with `node:` stays in the root entry.
+- Client code imports core only from `@verdant/core/browser`; anything with `node:` stays in the root entry.
 - Never connect to a hosted or remote database in tests; Docker on random 127.0.0.1 ports only, containers removed afterwards.
 - No machine-specific paths; no company schema data committed; fixtures are synthetic or Pagila.
 - Commit after every task with a conventional-commit message.
@@ -94,7 +94,7 @@ describe('stats in the document', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/model-stats.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/model-stats.test.ts`
 Expected: FAIL — `Stats` not exported / `buildDocument` ignores a third argument.
 
 - [ ] **Step 3: Implement**
@@ -190,7 +190,7 @@ export function buildDocument(catalog: Catalog, analysis: Analysis, stats?: Stat
 
 - [ ] **Step 4: Run the test and the core suite**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/model-stats.test.ts test/model.test.ts test/browser-entry.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/model-stats.test.ts test/model.test.ts test/browser-entry.test.ts`
 Expected: PASS. Then `pnpm typecheck` (fix any explorer type errors from the new required `findings`/`cleanupScore` fields by using `emptyAnalysis()` in test fixtures that build analyses by hand).
 
 - [ ] **Step 5: Commit**
@@ -273,11 +273,11 @@ describe.skipIf(!dockerAvailable())('usage statistics (PostgreSQL 16)', () => {
   });
   it('a role without SELECT on a table still extracts; its column stats are absent and no error is thrown', async () => {
     const url = await pg.database([setup, activity, `
-      create role flowerd_limited login password 'limited';
-      grant usage on schema app to flowerd_limited;
-      grant select on app.read_only to flowerd_limited;
+      create role verdant_limited login password 'limited';
+      grant usage on schema app to verdant_limited;
+      grant select on app.read_only to verdant_limited;
     `]);
-    const limited = url.replace(/\/\/[^@]+@/, '//flowerd_limited:limited@');
+    const limited = url.replace(/\/\/[^@]+@/, '//verdant_limited:limited@');
     const { stats } = await extractLiveWithStats(limited, { stats: true });
     expect(stats!.columns['app.read_only.v']).toBeDefined();
     expect(stats!.columns['app.written.v']).toBeUndefined();
@@ -299,7 +299,7 @@ If `usePostgres` does not yet accept `{ image }` or a `database(sqlFiles)` metho
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/extract-stats.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/extract-stats.test.ts`
 Expected: FAIL — `extractLiveWithStats` is not exported.
 
 - [ ] **Step 3: Implement the queries**
@@ -353,7 +353,7 @@ const DENIED = new Set(['42501', '42883', '0A000']); // insufficient_privilege, 
 let n = 0;
 /** Runs `fn` under a savepoint; a permission-style failure rolls back to it, records a warning and returns `fallback`. */
 export async function guarded<T>(tx: TransactionSql, label: string, code: string, warnings: Warning[], fallback: T, fn: () => Promise<T>): Promise<T> {
-  const sp = `flowerd_sp_${++n}`;
+  const sp = `verdant_sp_${++n}`;
   await tx.unsafe(`savepoint ${sp}`);
   try { const out = await fn(); await tx.unsafe(`release savepoint ${sp}`); return out; }
   catch (e) {
@@ -395,7 +395,7 @@ Sort object keys with `compareStrings` when building (deterministic JSON). Retur
 
 - [ ] **Step 5: Run tests**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/extract-stats.test.ts test/extract-live.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/extract-stats.test.ts test/extract-live.test.ts`
 Expected: PASS (Docker suites run; containers removed).
 
 - [ ] **Step 6: Commit**
@@ -411,7 +411,7 @@ git commit -m "feat(core): collect table, index and column usage statistics in t
 
 **Files:**
 - Create: `packages/core/src/findings/window.ts`, `packages/core/src/findings/rollup.ts`, `packages/core/src/findings/cleanup.ts`, `packages/core/src/findings/score.ts`, `packages/core/src/findings/index.ts`
-- Modify: `packages/core/src/analyze/index.ts`, `packages/core/src/analyze/options.ts`, `packages/core/src/browser.ts`, `packages/core/src/index.ts`, spec `docs/superpowers/specs/2026-10-16-flowerd-cleanup-lens-design.md` §3.2 (unused vs write-only wording)
+- Modify: `packages/core/src/analyze/index.ts`, `packages/core/src/analyze/options.ts`, `packages/core/src/browser.ts`, `packages/core/src/index.ts`, spec `docs/superpowers/specs/2026-10-16-verdant-cleanup-lens-design.md` §3.2 (unused vs write-only wording)
 - Test: `packages/core/test/findings-cleanup.test.ts`, `packages/core/test/findings-window.test.ts`
 
 **Interfaces:**
@@ -584,7 +584,7 @@ If `makeCatalog` does not accept `kind`, extend it in this step (it already supp
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/findings-window.test.ts test/findings-cleanup.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/findings-window.test.ts test/findings-cleanup.test.ts`
 Expected: FAIL — modules missing.
 
 - [ ] **Step 3: Implement window, rollup, score**
@@ -760,23 +760,23 @@ Browser entry: `export { statsWindow } from './findings/window.ts'; export type 
 
 - [ ] **Step 5: Run tests**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/findings-window.test.ts test/findings-cleanup.test.ts test/browser-entry.test.ts test/analyze.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/findings-window.test.ts test/findings-cleanup.test.ts test/browser-entry.test.ts test/analyze.test.ts`
 Expected: PASS.
 
 - [ ] **Step 6: Amend the spec's rule table**
 
-In `docs/superpowers/specs/2026-10-16-flowerd-cleanup-lens-design.md` §3.2, change the `unused-table` row's condition to: "No reads and no writes in the window, or on PG16+ the latest read is older than `unusedDays` and there are no writes (a table that is written but never read is `write-only-table` instead)".
+In `docs/superpowers/specs/2026-10-16-verdant-cleanup-lens-design.md` §3.2, change the `unused-table` row's condition to: "No reads and no writes in the window, or on PG16+ the latest read is older than `unusedDays` and there are no writes (a table that is written but never read is `write-only-table` instead)".
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add packages/core docs/superpowers/specs/2026-10-16-flowerd-cleanup-lens-design.md
+git add packages/core docs/superpowers/specs/2026-10-16-verdant-cleanup-lens-design.md
 git commit -m "feat(core): cleanup findings engine with confidence from the statistics window"
 ```
 
 ---
 
-### Task 4: Findings Markdown formatter, CLI extract flags and `flowerd findings`
+### Task 4: Findings Markdown formatter, CLI extract flags and `verdant findings`
 
 **Files:**
 - Create: `packages/core/src/findings/format.ts`, `packages/cli/src/commands/findings.ts`
@@ -784,7 +784,7 @@ git commit -m "feat(core): cleanup findings engine with confidence from the stat
 - Test: `packages/core/test/findings-format.test.ts`, `packages/cli/test/findings.test.ts`
 
 **Interfaces:**
-- Produces: `coverageLine(doc: SchemaDocument): string`; `formatFindingsMarkdown(doc: SchemaDocument, opts?: { minSeverity?: Severity; includeLowConfidence?: boolean; exclude?: Set<string> }): string`; `formatFindingsText(doc, opts?)`: string — all browser-safe, exported from both entries. CLI: `flowerd findings --schema <doc> [--format text|md|json] [--category cleanup] [--min-severity low|medium|high]`; `flowerd extract` gains `--no-stats`, `--unused-days <n>`, `--min-window-days <n>`.
+- Produces: `coverageLine(doc: SchemaDocument): string`; `formatFindingsMarkdown(doc: SchemaDocument, opts?: { minSeverity?: Severity; includeLowConfidence?: boolean; exclude?: Set<string> }): string`; `formatFindingsText(doc, opts?)`: string — all browser-safe, exported from both entries. CLI: `verdant findings --schema <doc> [--format text|md|json] [--category cleanup] [--min-severity low|medium|high]`; `verdant extract` gains `--no-stats`, `--unused-days <n>`, `--min-window-days <n>`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -837,9 +837,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseDocument, buildDocumentFromCatalog, formatFindingsMarkdown } from '@flowerd/core';
+import { parseDocument, buildDocumentFromCatalog, formatFindingsMarkdown } from '@verdant/core';
 
-const bin = fileURLToPath(new URL('../bin/flowerd.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
 const tinySql = fileURLToPath(new URL('../../core/fixtures/tiny-schema.sql', import.meta.url));
 const tinyDoc = parseDocument(JSON.parse(readFileSync(new URL('../../core/fixtures/tiny.json', import.meta.url), 'utf8')));
 const env = { ...process.env }; delete env['DATABASE_URL'];
@@ -853,11 +853,11 @@ beforeAll(() => {
     indexes: {}, columns: {},
   };
   doc = buildDocumentFromCatalog(tinyDoc.catalog, {}, stats);
-  docPath = join(mkdtempSync(join(tmpdir(), 'flowerd-findings-')), 'doc.json');
+  docPath = join(mkdtempSync(join(tmpdir(), 'verdant-findings-')), 'doc.json');
   writeFileSync(docPath, JSON.stringify(doc));
 });
 
-describe('flowerd findings', () => {
+describe('verdant findings', () => {
   it('text output', () => {
     const r = run('findings', '--schema', docPath);
     expect(r.status, r.stderr).toBe(0);
@@ -880,9 +880,9 @@ describe('flowerd findings', () => {
   });
 });
 
-describe('flowerd extract stats flags', () => {
+describe('verdant extract stats flags', () => {
   it('dump extraction has no stats', () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'flowerd-x-')), 'out.json');
+    const out = join(mkdtempSync(join(tmpdir(), 'verdant-x-')), 'out.json');
     const r = run('extract', '--dump', tinySql, '-o', out);
     expect(r.status, r.stderr).toBe(0);
     expect(JSON.parse(readFileSync(out, 'utf8')).stats).toBeUndefined();
@@ -897,7 +897,7 @@ describe('flowerd extract stats flags', () => {
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/findings-format.test.ts && pnpm --filter flowerd exec vitest run test/findings.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/findings-format.test.ts && pnpm --filter verdant exec vitest run test/findings.test.ts`
 Expected: FAIL — functions/command missing.
 
 - [ ] **Step 3: Implement the formatter**
@@ -967,7 +967,7 @@ Export `coverageLine`, `formatFindingsMarkdown`, `formatFindingsText` from both 
 `packages/cli/src/commands/findings.ts`:
 ```ts
 import { defineCommand } from 'citty';
-import { formatFindingsMarkdown, formatFindingsText, type Severity } from '@flowerd/core';
+import { formatFindingsMarkdown, formatFindingsText, type Severity } from '@verdant/core';
 import { readDocument, guarded, CliError } from '../io.ts';
 
 const SEV = ['low', 'medium', 'high'] as const;
@@ -997,18 +997,18 @@ Register `findings` in `main.ts`. In `extract.ts`: add args `'no-stats': { type:
 
 - [ ] **Step 5: Run tests**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/findings-format.test.ts && pnpm --filter flowerd test`
+Run: `pnpm --filter @verdant/core exec vitest run test/findings-format.test.ts && pnpm --filter verdant test`
 Expected: PASS.
 
 - [ ] **Step 6: README**
 
-Add a "Finding cleanup candidates" section: what is collected, read-only role requirements (statistics views need no table SELECT except column stats), replica caveat, `flowerd findings` examples (text, `--format md > findings.md`), and that findings are heuristics with confidence.
+Add a "Finding cleanup candidates" section: what is collected, read-only role requirements (statistics views need no table SELECT except column stats), replica caveat, `verdant findings` examples (text, `--format md > findings.md`), and that findings are heuristics with confidence.
 
 - [ ] **Step 7: Commit**
 
 ```bash
 git add packages/core packages/cli README.md
-git commit -m "feat(cli): flowerd findings and extract stats flags; shared findings formatter"
+git commit -m "feat(cli): verdant findings and extract stats flags; shared findings formatter"
 ```
 
 ---
@@ -1056,7 +1056,7 @@ describe('syntheticStats', () => {
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/synthetic-stats.test.ts`
+Run: `pnpm --filter @verdant/core exec vitest run test/synthetic-stats.test.ts`
 Expected: FAIL — `syntheticStats` missing.
 
 - [ ] **Step 3: Implement**
@@ -1067,7 +1067,7 @@ Expected: FAIL — `syntheticStats` missing.
 
 - [ ] **Step 4: Run tests and regenerate**
 
-Run: `pnpm --filter @flowerd/core exec vitest run test/synthetic-stats.test.ts && pnpm --filter @flowerd/core fixtures && pnpm test`
+Run: `pnpm --filter @verdant/core exec vitest run test/synthetic-stats.test.ts && pnpm --filter @verdant/core fixtures && pnpm test`
 Expected: PASS; `synthetic-500.json` regenerated; existing explorer/e2e unit tests still pass (adjust any test that asserted the synthetic document has no stats).
 
 - [ ] **Step 5: Commit**
@@ -1087,7 +1087,7 @@ git commit -m "feat(core): deterministic synthetic usage statistics for the 500-
 - Test: `apps/explorer/test/viewState.test.ts`, `apps/explorer/test/LensSwitcher.test.ts`, `apps/explorer/test/StatusStrip.test.ts`
 
 **Interfaces:**
-- Produces: `ViewState.lens: 'structure' | 'cleanup'` (default `structure`, URL `lens=cleanup`); `LensSwitcher` props `{ lens; hasFindings: boolean }`, emits `change(lens)`; `StatusStrip` prop `coverage?: string | null` rendered as a separate line/segment when non-null. index.vue passes `coverageLine(doc)` (from `@flowerd/core/browser`) when `state.lens === 'cleanup'`.
+- Produces: `ViewState.lens: 'structure' | 'cleanup'` (default `structure`, URL `lens=cleanup`); `LensSwitcher` props `{ lens; hasFindings: boolean }`, emits `change(lens)`; `StatusStrip` prop `coverage?: string | null` rendered as a separate line/segment when non-null. index.vue passes `coverageLine(doc)` (from `@verdant/core/browser`) when `state.lens === 'cleanup'`.
 
 - [ ] **Step 1: Failing tests**
 
@@ -1106,7 +1106,7 @@ it('lens defaults to structure and round-trips cleanup', () => {
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `pnpm --filter @flowerd/explorer exec vitest run test/viewState.test.ts test/LensSwitcher.test.ts test/StatusStrip.test.ts`
+Run: `pnpm --filter @verdant/explorer exec vitest run test/viewState.test.ts test/LensSwitcher.test.ts test/StatusStrip.test.ts`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
@@ -1145,7 +1145,7 @@ Place `<LensSwitcher>` in `TopBar.vue` (new props `lens`, `hasFindings`; emit `l
 
 - [ ] **Step 4: Run tests, typecheck, lint**
 
-Run: `pnpm --filter @flowerd/explorer exec vitest run test/viewState.test.ts test/LensSwitcher.test.ts test/StatusStrip.test.ts && pnpm --filter @flowerd/explorer typecheck && pnpm lint`
+Run: `pnpm --filter @verdant/explorer exec vitest run test/viewState.test.ts test/LensSwitcher.test.ts test/StatusStrip.test.ts && pnpm --filter @verdant/explorer typecheck && pnpm lint`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -1175,7 +1175,7 @@ git commit -m "feat(explorer): lens switcher (Structure | Cleanup) with coverage
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@flowerd/core/browser';
+import { parseDocument } from '@verdant/core/browser';
 import { cleanupView, scoreBand } from '../app/utils/cleanupLens';
 
 const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/synthetic-500.json'), 'utf8')));
@@ -1201,14 +1201,14 @@ describe('cleanupView', () => {
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `pnpm --filter @flowerd/explorer exec vitest run test/cleanupLens.test.ts test/ClusterTile.test.ts test/MapView.test.ts`
+Run: `pnpm --filter @verdant/explorer exec vitest run test/cleanupLens.test.ts test/ClusterTile.test.ts test/MapView.test.ts`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
 `apps/explorer/app/utils/cleanupLens.ts`:
 ```ts
-import { partitionRoots, type Finding, type SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, type Finding, type SchemaDocument } from '@verdant/core/browser';
 
 const W = { high: 1, medium: 0.6, low: 0.3 } as const;
 export function scoreBand(score: number): 0 | 1 | 2 | 3 | 4 { return score <= 0 ? 0 : score <= 0.2 ? 1 : score <= 0.4 ? 2 : score <= 0.7 ? 3 : 4; }
@@ -1236,7 +1236,7 @@ index.vue passes `:lens="state.lens"` and an empty `dismissed` set for now.
 
 - [ ] **Step 4: Run tests, typecheck, lint; browser check**
 
-Run the three test files, `pnpm --filter @flowerd/explorer typecheck`, `pnpm lint`. Browser: build or dev-serve with `synthetic-500.json`, open `/?lens=cleanup`, screenshot light and dark under a scratch directory (`cleanup-t7/`), read them: candidates stand out, text stays readable, ghosts are clearly different from merely-shaded tiles, nothing moved compared with `/`.
+Run the three test files, `pnpm --filter @verdant/explorer typecheck`, `pnpm lint`. Browser: build or dev-serve with `synthetic-500.json`, open `/?lens=cleanup`, screenshot light and dark under a scratch directory (`cleanup-t7/`), read them: candidates stand out, text stays readable, ghosts are clearly different from merely-shaded tiles, nothing moved compared with `/`.
 
 - [ ] **Step 5: Commit**
 
@@ -1266,7 +1266,7 @@ Layout stability: lenses never change layout, so the subtitle is drawn inside th
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `pnpm --filter @flowerd/explorer exec vitest run test/TableBox.test.ts test/FocusView.test.ts`
+Run: `pnpm --filter @verdant/explorer exec vitest run test/TableBox.test.ts test/FocusView.test.ts`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
@@ -1305,7 +1305,7 @@ import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@flowerd/core/browser';
+import { parseDocument } from '@verdant/core/browser';
 import InspectorHealth from '../app/components/InspectorHealth.vue';
 
 const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/synthetic-500.json'), 'utf8')));
@@ -1343,7 +1343,7 @@ describe('InspectorHealth', () => {
 });
 ```
 
-- [ ] **Step 2: Run to verify it fails** — `pnpm --filter @flowerd/explorer exec vitest run test/InspectorHealth.test.ts` → FAIL.
+- [ ] **Step 2: Run to verify it fails** — `pnpm --filter @verdant/explorer exec vitest run test/InspectorHealth.test.ts` → FAIL.
 
 - [ ] **Step 3: Implement** `InspectorHealth.vue` with a definition list for raw stats; reuse `rolledUp` logic by importing `partitionRoots` and summing like core's rollup (small local helper, or export a browser-safe `rolledUpTableStats` from core in this task and use it — prefer exporting from core to avoid duplication; add it to `browser.ts`). Wire into `InspectorTable.vue` and pass `dismissed`/`dismiss`/`restore` through `Inspector.vue`.
 
@@ -1390,7 +1390,7 @@ Review Focus 5 test (add to `FindingsPanel.test.ts` or a `index` integration tes
 
 - [ ] **Step 3: Implement**
 
-`usePersonalState.ts`: add `dismissed` to `PersonalState`, `EMPTY`, parsing (`strings(o.dismissed)`), save, `importFrom`, and expose `dismiss`, `restore`, `dismissedSet`. `Panel.vue`: optional tabs header replacing the title when `tabs` is set (keep the collapse toggle). `FindingsPanel.vue`: uses `coverageLine`, `formatFindingsMarkdown` from `@flowerd/core/browser`; group/filter logic local; list items `button` rows with `data-finding`; roving tabindex like the rail. `index.vue`: right Panel gets `:tabs="[{ id: 'inspector', label: 'Inspector' }, { id: 'findings', label: 'Findings', count: visibleCount }]"`, `activeTab` stored in personal state (`rightTab`), renders `FindingsPanel` for the findings tab with handlers: `focus` → `focus(table)`, `select` → `update({ sel })`, `dismiss`/`restore` → personal state; passes `personal.dismissedSet` to MapView, FocusView and Inspector. Clicking the Findings tab while `state.lens === 'structure'` calls `update({ lens: 'cleanup' })`.
+`usePersonalState.ts`: add `dismissed` to `PersonalState`, `EMPTY`, parsing (`strings(o.dismissed)`), save, `importFrom`, and expose `dismiss`, `restore`, `dismissedSet`. `Panel.vue`: optional tabs header replacing the title when `tabs` is set (keep the collapse toggle). `FindingsPanel.vue`: uses `coverageLine`, `formatFindingsMarkdown` from `@verdant/core/browser`; group/filter logic local; list items `button` rows with `data-finding`; roving tabindex like the rail. `index.vue`: right Panel gets `:tabs="[{ id: 'inspector', label: 'Inspector' }, { id: 'findings', label: 'Findings', count: visibleCount }]"`, `activeTab` stored in personal state (`rightTab`), renders `FindingsPanel` for the findings tab with handlers: `focus` → `focus(table)`, `select` → `update({ sel })`, `dismiss`/`restore` → personal state; passes `personal.dismissedSet` to MapView, FocusView and Inspector. Clicking the Findings tab while `state.lens === 'structure'` calls `update({ lens: 'cleanup' })`.
 
 - [ ] **Step 4: Run tests, typecheck, lint; browser check** with synthetic-500: open Findings, filter, dismiss a ghost table's finding and confirm the map updates, reload and confirm it stays dismissed, copy Markdown. Screenshots light/dark in a scratch directory (`cleanup-t10/`).
 
@@ -1406,7 +1406,7 @@ git commit -m "feat(explorer): findings panel with filters, click-to-focus, dism
 ### Task 11: End-to-end journey, budgets, docs
 
 **Files:**
-- Modify: `apps/explorer/e2e/journeys.spec.ts`, `apps/explorer/e2e/perf.spec.ts`, `README.md`, `docs/superpowers/specs/2026-10-16-flowerd-cleanup-lens-design.md` (status line → "implemented"), `docs/images/` (new screenshots)
+- Modify: `apps/explorer/e2e/journeys.spec.ts`, `apps/explorer/e2e/perf.spec.ts`, `README.md`, `docs/superpowers/specs/2026-10-16-verdant-cleanup-lens-design.md` (status line → "implemented"), `docs/images/` (new screenshots)
 - Test: the e2e suite
 
 - [ ] **Step 1: Add the journey**
@@ -1419,7 +1419,7 @@ In `perf.spec.ts`, add: map first paint with `?lens=cleanup` stays under the sam
 
 - [ ] **Step 3: Run**
 
-Run: `pnpm --filter @flowerd/explorer e2e:build && pnpm --filter @flowerd/explorer e2e`
+Run: `pnpm --filter @verdant/explorer e2e:build && pnpm --filter @verdant/explorer e2e`
 Expected: all journeys and budgets pass; report the numbers.
 
 - [ ] **Step 4: Docs**
@@ -1428,7 +1428,7 @@ README: screenshots of the Cleanup lens (map and Findings panel, light and dark)
 
 - [ ] **Step 5: Full verification and commit**
 
-Run: `pnpm lint && pnpm typecheck && pnpm test && FLOWERD_ELK_TESTS=1 pnpm --filter @flowerd/explorer test`
+Run: `pnpm lint && pnpm typecheck && pnpm test && VERDANT_ELK_TESTS=1 pnpm --filter @verdant/explorer test`
 Expected: all green.
 
 ```bash
@@ -1440,7 +1440,7 @@ git commit -m "test(explorer): cleanup lens journey and budgets; docs and screen
 
 ## Self-review notes
 
-- Spec §2 (stats collection, rules for the data) → Tasks 1–2; §3 (model, rules, confidence, score, evidence) → Task 3; §4 (CLI) → Task 4; §5.1 lenses → Task 6; §5.2 map → Task 7; §5.3 focus → Task 8; §5.4 inspector → Task 9; §5.5 panel and dismissals → Task 10; §5.6 coverage banner → Tasks 4 (text) and 6 (UI); §6 error handling → Tasks 2 (denied queries), 3 (no stats), 1 (passthrough); §7 testing → every task, synthetic stats in Task 5, e2e in Task 11. The streaming-replica Docker case from spec §7 is covered at the unit level (Task 3 replica branches) rather than with a real standby container; a real standby test is optional and may be added in Task 2 behind `FLOWERD_REPLICA_TESTS=1` if time allows.
+- Spec §2 (stats collection, rules for the data) → Tasks 1–2; §3 (model, rules, confidence, score, evidence) → Task 3; §4 (CLI) → Task 4; §5.1 lenses → Task 6; §5.2 map → Task 7; §5.3 focus → Task 8; §5.4 inspector → Task 9; §5.5 panel and dismissals → Task 10; §5.6 coverage banner → Tasks 4 (text) and 6 (UI); §6 error handling → Tasks 2 (denied queries), 3 (no stats), 1 (passthrough); §7 testing → every task, synthetic stats in Task 5, e2e in Task 11. The streaming-replica Docker case from spec §7 is covered at the unit level (Task 3 replica branches) rather than with a real standby container; a real standby test is optional and may be added in Task 2 behind `VERDANT_REPLICA_TESTS=1` if time allows.
 - Plan clarification vs spec: `unused-table` and `write-only-table` are mutually exclusive; Task 3 Step 6 amends the spec text.
 - Layout stability: Task 8 resolves the subtitle so box sizes don't change between lenses.
 - Names used across tasks: `Stats`, `TableStats`, `Finding`, `extractLiveWithStats`, `cleanupFindings`, `cleanupScores`, `statsWindow`, `rolledUpTableStats`, `coverageLine`, `formatFindingsMarkdown`, `formatFindingsText`, `syntheticStats`, `cleanupView`, `scoreBand`, `LensSwitcher`, `InspectorHealth`, `FindingsPanel`, `PersonalState.dismissed`.

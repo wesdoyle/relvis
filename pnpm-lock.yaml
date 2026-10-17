@@ -29,7 +29,7 @@ importers:
 
   apps/explorer:
     dependencies:
-      '@flowerd/core':
+      '@verdant/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@fontsource-variable/inter':
@@ -78,10 +78,10 @@ importers:
 
   packages/cli:
     dependencies:
-      '@flowerd/core':
+      '@verdant/core':
         specifier: workspace:*
         version: link:../core
-      '@flowerd/explorer':
+      '@verdant/explorer':
         specifier: workspace:*
         version: link:../../apps/explorer
       citty:

@@ -1,4 +1,4 @@
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 let cached: { doc: SchemaDocument; at: number } | null = null;
 let inflight: Promise<SchemaDocument> | null = null;
 let generation = 0;

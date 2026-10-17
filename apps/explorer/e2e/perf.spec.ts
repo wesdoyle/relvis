@@ -59,7 +59,7 @@ test('map first paint on reload (warm: the map scene is kept in sessionStorage),
   const cold = Math.round(await firstClusterPaint(page));
   const runs: number[] = [];
   for (let i = 0; i < 5; i++) runs.push(Math.round(await firstClusterPaint(page, { reload: true })));
-  const layoutMs = await page.evaluate(() => (window as { __flowerdMapLayoutMs?: number }).__flowerdMapLayoutMs);
+  const layoutMs = await page.evaluate(() => (window as { __verdantMapLayoutMs?: number }).__verdantMapLayoutMs);
   await context.close();
   record('map first paint ms, first load in the tab', cold);
   record('map first paint ms, warm reloads (runs)', runs);

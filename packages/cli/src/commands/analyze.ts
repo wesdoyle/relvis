@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { coverageLine } from '@flowerd/core';
+import { coverageLine } from '@verdant/core';
 import { readDocument, guarded } from '../io.ts';
 
 export default defineCommand({

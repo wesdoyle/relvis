@@ -3,7 +3,7 @@
 // string, an interactive prompt, or stdin.
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
-import { ConnectionConfigError, LiveExtractError, parseConnectionString, type ConnectionOptions, type SslMode } from '@flowerd/core';
+import { ConnectionConfigError, LiveExtractError, parseConnectionString, type ConnectionOptions, type SslMode } from '@verdant/core';
 import { CliError, maskCredentials } from './io.ts';
 
 const SSL_MODES: SslMode[] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];

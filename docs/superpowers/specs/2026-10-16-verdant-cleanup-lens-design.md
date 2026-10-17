@@ -1,8 +1,8 @@
-# flowerd cleanup lens design
+# verdant cleanup lens design
 
 Date: 2026-10-16
 Status: implemented
-Builds on: `2026-10-15-flowerd-design.md` (the base spec) and the hosted read-only connection work.
+Builds on: `2026-10-15-verdant-design.md` (the base spec) and the hosted read-only connection work.
 
 ## 1. Purpose
 
@@ -10,7 +10,7 @@ Help an engineer find tables and indexes that are probably vestigial — unused,
 
 Success criteria:
 
-- Pointing flowerd at a hosted database with a read-only role produces a ranked list of cleanup candidates, each with plain evidence ("no reads since 14 Mar 2025; 0 writes in 212 days; no foreign keys in or out").
+- Pointing verdant at a hosted database with a read-only role produces a ranked list of cleanup candidates, each with plain evidence ("no reads since 14 Mar 2025; 0 writes in 212 days; no foreign keys in or out").
 - The map shows at a glance where candidates cluster, without moving any table.
 - Every finding states its confidence and the evidence window, so a reader never mistakes a heuristic for a verdict.
 - The same findings are available from the CLI as Markdown or JSON for tickets.
@@ -21,7 +21,7 @@ Out of scope for this spec: integrity and modelling rules (stages 2 and 3), quer
 
 ### 2.1 What is collected
 
-Live extraction adds an optional `stats` block. It is collected by default; `flowerd extract --no-stats` skips it. Dump extraction never has it.
+Live extraction adds an optional `stats` block. It is collected by default; `verdant extract --no-stats` skips it. Dump extraction never has it.
 
 `stats.context`:
 - `collectedAt`: timestamp of extraction.
@@ -109,9 +109,9 @@ Every finding carries concrete, dated lines, for example:
 
 ## 4. CLI
 
-- `flowerd extract` gains `--no-stats`, `--unused-days <n>`, `--min-window-days <n>`.
-- `flowerd findings --schema <doc.json> [--format text|md|json] [--category cleanup] [--min-severity low|medium|high]` prints findings. Markdown groups by rule with a table per group and the coverage line at the top. Exit 0.
-- `flowerd analyze` adds a one-line findings count per category.
+- `verdant extract` gains `--no-stats`, `--unused-days <n>`, `--min-window-days <n>`.
+- `verdant findings --schema <doc.json> [--format text|md|json] [--category cleanup] [--min-severity low|medium|high]` prints findings. Markdown groups by rule with a table per group and the coverage line at the top. Exit 0.
+- `verdant analyze` adds a one-line findings count per category.
 
 ## 5. Explorer
 
@@ -144,7 +144,7 @@ A tab next to the inspector (the right panel gets tabs: Inspector | Findings):
 - Filters: category (cleanup only for now), minimum severity, include low confidence.
 - Clicking a row focuses the subject (table or the index's table) and selects it.
 - Dismiss per finding (kept in personal state under the fingerprint, like notes); dismissed findings hidden by default, with a "show dismissed" toggle; the map and focus styling ignore dismissed findings.
-- Export: copy as Markdown (same format as `flowerd findings --format md`).
+- Export: copy as Markdown (same format as `verdant findings --format md`).
 - Keyboard: the panel list is a single tab stop with arrow navigation, Enter focuses.
 
 ### 5.6 Coverage banner
@@ -170,4 +170,4 @@ Whenever the Cleanup lens is active, a single line in the status strip area: "Us
 
 - Integrity: implied foreign keys (ghost edges), foreign-key columns without an index, tables without a primary key, nullable foreign keys that are never null (`nullFraction = 0`), mismatched types across implied relationships.
 - Modelling: polymorphic associations, EAV tables, wide tables, inconsistent id types, JSON-heavy tables.
-- Baseline comparison: `flowerd extract --baseline previous.json` to compute activity between two extractions, removing the dependence on counter resets and replicas.
+- Baseline comparison: `verdant extract --baseline previous.json` to compute activity between two extractions, removing the dependence on counter resets and replicas.

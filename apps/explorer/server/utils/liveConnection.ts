@@ -1,8 +1,8 @@
-import { ConnectionConfigError, LiveExtractError, parseConnectionString, sanitizeConnectionError, type ConnectionOptions } from '@flowerd/core';
+import { ConnectionConfigError, LiveExtractError, parseConnectionString, sanitizeConnectionError, type ConnectionOptions } from '@verdant/core';
 import { connectionTarget } from './connectionTarget';
 
 /**
- * The connection for live mode. `flowerd serve` hands over every resolved field as NUXT_DATABASE_CONNECTION (JSON
+ * The connection for live mode. `verdant serve` hands over every resolved field as NUXT_DATABASE_CONNECTION (JSON
  * without the password, which arrives as PGPASSWORD); Nuxt may already have parsed it. Otherwise DATABASE_URL (or
  * NUXT_DATABASE_URL), otherwise PG* variables if any name a host or database. Null when nothing is configured.
  */

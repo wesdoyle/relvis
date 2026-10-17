@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { connectionForChild, postgresOptions, resolveConnection, type ResolvedConnection } from '@flowerd/core';
+import { connectionForChild, postgresOptions, resolveConnection, type ResolvedConnection } from '@verdant/core';
 import { guarded, CliError } from '../io.ts';
 import { explorerDir, nuxtBin } from '../explorer.ts';
 import { runChild } from '../proc.ts';
@@ -18,7 +18,7 @@ export function serverEnv(r: ResolvedConnection, port: string, base: NodeJS.Proc
   if (conn.sslrootcert) conn.sslrootcert = absoluteCaPath(conn.sslrootcert);
   if (r.password !== undefined) env['PGPASSWORD'] = r.password;
   // The production server binds to localhost unless HOST says otherwise (Nitro's default is every interface).
-  return { ...env, NUXT_PUBLIC_MODE: 'live', NUXT_DATABASE_CONNECTION: JSON.stringify(conn), PORT: port, HOST: base['HOST'] ?? 'localhost', FLOWERD_SINGLE_BUNDLE: '' };
+  return { ...env, NUXT_PUBLIC_MODE: 'live', NUXT_DATABASE_CONNECTION: JSON.stringify(conn), PORT: port, HOST: base['HOST'] ?? 'localhost', VERDANT_SINGLE_BUNDLE: '' };
 }
 
 export default defineCommand({

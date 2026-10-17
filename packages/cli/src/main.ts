@@ -7,7 +7,7 @@ import findings from './commands/findings.ts';
 import check from './commands/check.ts';
 import { fail } from './io.ts';
 
-const main = defineCommand({ meta: { name: 'flowerd', version: '0.1.0', description: 'PostgreSQL ERD explorer' }, subCommands: { extract, analyze, build, serve, check, findings } });
+const main = defineCommand({ meta: { name: 'verdant', version: '0.1.0', description: 'PostgreSQL ERD explorer' }, subCommands: { extract, analyze, build, serve, check, findings } });
 
 process.on('unhandledRejection', (e) => { fail(e); });
 runMain(main).catch(fail);

@@ -78,7 +78,7 @@ test('a hidden table stays hidden across a reload', async ({ page }) => {
   await expect(table(page, 'public.language')).toHaveCount(0);
   await expect(page.locator('.status')).toContainText('1 table hidden');
   // Personal state is saved (debounced) under the schema fingerprint.
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k) && localStorage.getItem(k)!.includes('public.language')).length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^verdant:[0-9a-f]{64}$/.test(k) && localStorage.getItem(k)!.includes('public.language')).length)).toBe(1);
   await page.reload();
   await settled(page);
   await expect(table(page, FILM)).toBeVisible();
@@ -181,7 +181,7 @@ test('the pagila build opens from disk (file://)', async ({ page }) => {
   await settled(page);
   // The ELK worker runs from a Blob on file:// too: a real layout, not the grid fallback.
   await expect(page.getByText('Layout worker unavailable')).toHaveCount(0);
-  expect(await page.evaluate(() => (window as { __flowerdLastLayoutMs?: number }).__flowerdLastLayoutMs)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as { __verdantLastLayoutMs?: number }).__verdantLastLayoutMs)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -205,10 +205,10 @@ test('a different database on the same origin is not offered an import of the fi
   await open(page, 'pagila', `?view=focus&t=${FILM}`);
   await selectTable(page, 'public.language');
   await page.getByRole('button', { name: 'Hide', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k)).length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^verdant:[0-9a-f]{64}$/.test(k)).length)).toBe(1);
   await open(page, 'synthetic');
   // The synthetic build's state is saved (its last view), so the offer would have been decided by now.
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k)).length)).toBe(2);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^verdant:[0-9a-f]{64}$/.test(k)).length)).toBe(2);
   await expect(page.locator('[data-notice="import"]')).toHaveCount(0);
 });
 
@@ -293,7 +293,7 @@ test('cleanup journey: lens, findings, focus, dismiss, reload, copy, back to str
   // Dismissing the finding removes the ghost, and the dismissal survives a reload.
   await row.locator('[data-action="dismiss"]').click();
   await expect(table(page, subject)).not.toHaveClass(/ghost/);
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k) && localStorage.getItem(k)!.includes('unused-table')).length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^verdant:[0-9a-f]{64}$/.test(k) && localStorage.getItem(k)!.includes('unused-table')).length)).toBe(1);
   await page.reload();
   await settled(page);
   await expect(table(page, subject)).toBeVisible();

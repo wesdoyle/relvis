@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NOTE_MAX, NOTE_HINT_AT } from '~/utils/notes';
-import type { Column, SchemaDocument, Table } from '@flowerd/core/browser';
+import type { Column, SchemaDocument, Table } from '@verdant/core/browser';
 const props = defineProps<{ doc: SchemaDocument; table: Table; column: Column; note: string }>();
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [text: string] }>();
 const cons = computed(() => props.doc.catalog.constraints.filter((k) => k.table === props.table.id && k.columns.includes(props.column.name)));

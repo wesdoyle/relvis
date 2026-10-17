@@ -4,7 +4,7 @@ import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
+import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
 import Inspector from '../app/components/Inspector.vue';
 const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')));
 const base = { doc, notes: {}, hiddenTables: new Set<string>(), pinned: new Set<string>() };

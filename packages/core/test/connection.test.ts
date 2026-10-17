@@ -7,8 +7,8 @@ import {
   postgresOptions, ConnectionConfigError,
 } from '../src/extract/live/connection.ts';
 
-const noPgpass = { PGPASSFILE: '/nonexistent/flowerd-test-pgpass' };
-const tmp = () => mkdtempSync(join(tmpdir(), 'flowerd-conn-'));
+const noPgpass = { PGPASSFILE: '/nonexistent/verdant-test-pgpass' };
+const tmp = () => mkdtempSync(join(tmpdir(), 'verdant-conn-'));
 
 describe('parseConnectionString', () => {
   it('parses a postgres:// URL with userinfo, port and query', () => {
@@ -67,7 +67,7 @@ describe('resolveConnection precedence', () => {
   });
   it('defaults: localhost, 5432, database = user, prefer for local hosts, timeouts and application name', () => {
     const r = resolveConnection({ user: 'me' }, noPgpass);
-    expect(r).toMatchObject({ host: 'localhost', port: 5432, database: 'me', sslmode: 'prefer', connectTimeoutSeconds: 10, statementTimeoutSeconds: 60, applicationName: 'flowerd', passwordSource: null, notices: [] });
+    expect(r).toMatchObject({ host: 'localhost', port: 5432, database: 'me', sslmode: 'prefer', connectTimeoutSeconds: 10, statementTimeoutSeconds: 60, applicationName: 'verdant', passwordSource: null, notices: [] });
     expect(r.password).toBeUndefined();
   });
   it('remote hosts default to verify-full with a CA and require (with a notice) without', () => {
@@ -152,7 +152,7 @@ describe('TLS mapping', () => {
     const r = resolveConnection({ host: 'db.example.com', user: 'u', password: 'pw', sslmode: 'require', connectTimeoutSeconds: 5 }, noPgpass);
     const o = postgresOptions(r) as Record<string, unknown>;
     expect(o).toMatchObject({ host: ['db.example.com'], port: [5432], database: 'u', username: 'u', password: 'pw', max: 1, connect_timeout: 5, ssl: { rejectUnauthorized: false } });
-    expect(o['connection']).toMatchObject({ application_name: 'flowerd', default_transaction_read_only: true });
+    expect(o['connection']).toMatchObject({ application_name: 'verdant', default_transaction_read_only: true });
   });
 });
 

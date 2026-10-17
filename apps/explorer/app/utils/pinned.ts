@@ -1,4 +1,4 @@
-import { partitionRoots, type Neighborhood, type NeighborhoodOptions, type Relationship, type SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, type Neighborhood, type NeighborhoodOptions, type Relationship, type SchemaDocument } from '@verdant/core/browser';
 
 /**
  * Adds pinned tables to a focus neighbourhood: a pinned table joins when it has a relationship to a table already in

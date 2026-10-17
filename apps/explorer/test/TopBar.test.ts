@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@flowerd/core/browser';
+import { parseDocument } from '@verdant/core/browser';
 import TopBar from '../app/components/TopBar.vue';
 const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')));
 const withTime = (extractedAt: string) => { const d = structuredClone(doc); d.catalog.database.extractedAt = extractedAt; return d; };

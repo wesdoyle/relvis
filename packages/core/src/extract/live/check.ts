@@ -18,7 +18,7 @@ export interface CheckReport {
   writeAccess: string[];
   /** Schemas where PUBLIC (every role) holds CREATE — the default for schema public before PostgreSQL 15. */
   publicCreateSchemas: string[];
-  /** flowerd's own session: always read-only transactions. */
+  /** verdant's own session: always read-only transactions. */
   sessionReadOnly: boolean;
   /** The role (or role-in-database) setting default_transaction_read_only = on. */
   roleReadOnly: boolean;
@@ -33,7 +33,7 @@ export interface CheckReport {
   warnings: Warning[];
 }
 
-/** Connects exactly as extraction does and reports what flowerd would see. Never includes the password. */
+/** Connects exactly as extraction does and reports what verdant would see. Never includes the password. */
 export async function checkConnection(conn: string | ConnectionOptions, options: ExtractOptions & SessionOptions = {}): Promise<CheckReport> {
   const o = resolveOptions(options);
   return withSession(conn, options, async (tx, r) => {

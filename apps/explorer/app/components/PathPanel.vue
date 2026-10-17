@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Relationship } from '@flowerd/core/browser';
+import type { Relationship } from '@verdant/core/browser';
 const props = defineProps<{ endpoints: [string, string]; paths: Relationship[][]; pi: number; audit: boolean; known: Set<string>; samePartition?: boolean; hidden?: Set<string>; picked?: [string, string] | null }>();
 defineEmits<{ choose: [i: number]; show: []; clear: []; focus: [id: string]; enableAudit: [] }>();
 interface Hop { from: string; to: string; fromColumns: string[]; toColumns: string[]; id: string }

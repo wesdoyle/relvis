@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import { computePaths } from '../app/composables/usePathQuery';
 const load = (f: string) => parseDocument(JSON.parse(readFileSync(new URL(`../../../packages/core/fixtures/${f}`, import.meta.url), 'utf8')));
 const doc = load('tiny.json');

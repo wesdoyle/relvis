@@ -1,16 +1,16 @@
-# flowerd Explorer Foundation Implementation Plan (Plan 2a)
+# verdant Explorer Foundation Implementation Plan (Plan 2a)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Stand up `apps/explorer` (Nuxt) so it loads a schema document in static or live mode, holds view state in the URL, lays out map and focus views with ELK in a Web Worker, and renders them as pannable, zoomable, level-of-detail SVG with correct crow's-foot notation.
 
-**Architecture:** Nuxt 4 app in SPA mode (`ssr: false`), so `nuxt generate` emits a static shell that fetches `schema.json` (static) or `/api/schema` (live). All layout runs in a module Web Worker that imports elkjs; the main thread builds layout requests from `@flowerd/core` query results (deterministic geometry from column counts, no DOM measurement). Rendering is hand-written SVG in Vue components with viewport culling and zoom-based level of detail.
+**Architecture:** Nuxt 4 app in SPA mode (`ssr: false`), so `nuxt generate` emits a static shell that fetches `schema.json` (static) or `/api/schema` (live). All layout runs in a module Web Worker that imports elkjs; the main thread builds layout requests from `@verdant/core` query results (deterministic geometry from column counts, no DOM measurement). Rendering is hand-written SVG in Vue components with viewport culling and zoom-based level of detail.
 
-**Tech Stack:** Nuxt 4.6, Vue 3.5, TypeScript strict, elkjs 0.12, `@flowerd/core` (Plan 1), Vitest 5 + `@vue/test-utils` + happy-dom for component tests, `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono`.
+**Tech Stack:** Nuxt 4.6, Vue 3.5, TypeScript strict, elkjs 0.12, `@verdant/core` (Plan 1), Vitest 5 + `@vue/test-utils` + happy-dom for component tests, `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono`.
 
-**Spec:** `docs/superpowers/specs/2026-10-15-flowerd-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-15-verdant-design.md`
 
-**Prerequisite:** Plan 1 (`docs/superpowers/plans/2026-10-15-flowerd-core-cli.md`) complete: `@flowerd/core` exports `parseDocument`, `neighborhood`, `shortestPaths`, `extractLive`, `buildDocumentFromCatalog`, fixtures `tiny.json`, `pagila.json`, `synthetic-500.json`.
+**Prerequisite:** Plan 1 (`docs/superpowers/plans/2026-10-15-verdant-core-cli.md`) complete: `@verdant/core` exports `parseDocument`, `neighborhood`, `shortestPaths`, `extractLive`, `buildDocumentFromCatalog`, fixtures `tiny.json`, `pagila.json`, `synthetic-500.json`.
 
 ## Global Constraints
 
@@ -48,7 +48,7 @@
 `apps/explorer/package.json`:
 ```json
 {
-  "name": "@flowerd/explorer",
+  "name": "@verdant/explorer",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -60,7 +60,7 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@flowerd/core": "workspace:*",
+    "@verdant/core": "workspace:*",
     "nuxt": "^4.6.1",
     "vue": "^3.5.44",
     "elkjs": "^0.12.0",
@@ -81,7 +81,7 @@
 export default defineNuxtConfig({
   ssr: false,
   compatibilityDate: '2026-01-01',
-  app: { baseURL: './', buildAssetsDir: 'assets/', head: { title: 'flowerd', meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }] } },
+  app: { baseURL: './', buildAssetsDir: 'assets/', head: { title: 'verdant', meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }] } },
   css: ['@fontsource-variable/inter', '@fontsource-variable/jetbrains-mono', '~/assets/css/main.css'],
   runtimeConfig: { databaseUrl: '', cacheTtlSeconds: 300, public: { mode: 'static' } },
   nitro: { prerender: { routes: ['/'] } },
@@ -90,7 +90,7 @@ export default defineNuxtConfig({
 });
 ```
 
-`baseURL: './'` makes the generated site relocatable (open from disk, host under any path). `flowerd build` in Plan 2b copies the output.
+`baseURL: './'` makes the generated site relocatable (open from disk, host under any path). `verdant build` in Plan 2b copies the output.
 
 `apps/explorer/tsconfig.json`:
 ```json
@@ -141,13 +141,13 @@ describe('loadDocument', () => {
 
 - [ ] **Step 3: Run, expect FAIL**
 
-Run: `pnpm install && pnpm --filter @flowerd/explorer test`
+Run: `pnpm install && pnpm --filter @verdant/explorer test`
 
 - [ ] **Step 4: Implement**
 
 `apps/explorer/app/composables/useSchemaDocument.ts`:
 ```ts
-import { parseDocument, type SchemaDocument } from '@flowerd/core';
+import { parseDocument, type SchemaDocument } from '@verdant/core';
 import { ZodError } from 'zod';
 
 export interface LoadError { kind: 'network' | 'invalid' | 'server'; message: string; details?: string[]; hint?: string }
@@ -167,7 +167,7 @@ export async function loadDocument(fetchImpl: typeof fetch, mode: 'static' | 'li
   try { return parseDocument(json); }
   catch (e) {
     const details = e instanceof ZodError ? e.issues.slice(0, 20).map((i) => `${i.path.join('.')}: ${i.message}`) : [String(e)];
-    throw { kind: 'invalid', message: `${url} is not a flowerd schema document`, details } satisfies LoadError;
+    throw { kind: 'invalid', message: `${url} is not a verdant schema document`, details } satisfies LoadError;
   }
 }
 
@@ -196,13 +196,13 @@ defineProps<{ error: LoadError }>();
 defineEmits<{ retry: [] }>();
 const hints: Record<LoadError['kind'], string> = {
   network: 'In static mode, schema.json must sit next to index.html. In live mode, the server must be running.',
-  invalid: 'Regenerate the file with `flowerd extract`.',
+  invalid: 'Regenerate the file with `verdant extract`.',
   server: 'Check DATABASE_URL, network access to the database, and that the user can read pg_catalog.',
 };
 </script>
 <template>
   <section class="error-panel" role="alert">
-    <h1>flowerd could not load the schema</h1>
+    <h1>verdant could not load the schema</h1>
     <p class="message">{{ error.message }}</p>
     <p class="hint">{{ error.hint ?? hints[error.kind] }}</p>
     <ul v-if="error.details?.length"><li v-for="d in error.details" :key="d"><code>{{ d }}</code></li></ul>
@@ -254,8 +254,8 @@ code, .mono { font-family: var(--font-mono); }
 
 - [ ] **Step 5: Run tests and dev server**
 
-Run: `pnpm --filter @flowerd/explorer test` → Expected: 5 passed.
-Run: `cp packages/core/fixtures/tiny.json apps/explorer/public/schema.json && pnpm --filter @flowerd/explorer dev` → open http://localhost:3000 and confirm "tiny: 7 tables" renders; stop the server.
+Run: `pnpm --filter @verdant/explorer test` → Expected: 5 passed.
+Run: `cp packages/core/fixtures/tiny.json apps/explorer/public/schema.json && pnpm --filter @verdant/explorer dev` → open http://localhost:3000 and confirm "tiny: 7 tables" renders; stop the server.
 
 - [ ] **Step 6: Commit**
 
@@ -308,7 +308,7 @@ describe('schemaCache', () => {
 
 `apps/explorer/server/utils/schemaCache.ts`:
 ```ts
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 let cached: { doc: SchemaDocument; at: number } | null = null;
 let inflight: Promise<SchemaDocument> | null = null;
 
@@ -323,7 +323,7 @@ export function sanitizeDbError(e: unknown): string { return String((e as Error)
 
 `apps/explorer/server/api/schema.get.ts`:
 ```ts
-import { buildDocumentFromCatalog, extractLive } from '@flowerd/core';
+import { buildDocumentFromCatalog, extractLive } from '@verdant/core';
 import { getCachedDocument, sanitizeDbError } from '../utils/schemaCache';
 
 export default defineEventHandler(async (event) => {
@@ -348,8 +348,8 @@ Nitro serializes `createError` as `{ statusCode, message, data }`; update `loadD
 
 - [ ] **Step 4: Run tests; manual check**
 
-Run: `pnpm --filter @flowerd/explorer test` → PASS.
-Manual: `NUXT_PUBLIC_MODE=live DATABASE_URL=postgres://... pnpm --filter @flowerd/explorer dev` against any local Postgres and confirm the table count renders; with a wrong password confirm the error panel shows a message without the password.
+Run: `pnpm --filter @verdant/explorer test` → PASS.
+Manual: `NUXT_PUBLIC_MODE=live DATABASE_URL=postgres://... pnpm --filter @verdant/explorer dev` against any local Postgres and confirm the table count renders; with a wrong password confirm the error panel shows a message without the password.
 
 - [ ] **Step 5: Commit**
 
@@ -622,7 +622,7 @@ Composable `useLayoutClient()` (same file or `composables/useLayoutClient.ts`): 
 
 - [ ] **Step 4: Run tests, then a real-worker smoke check**
 
-Run: `pnpm --filter @flowerd/explorer test` → PASS.
+Run: `pnpm --filter @verdant/explorer test` → PASS.
 Smoke: temporarily call `layout()` from `index.vue` on a 3-node graph and log `ms` in the browser console under `pnpm dev`; confirm it is not the fallback. Remove the temporary call.
 
 - [ ] **Step 5: Commit**
@@ -686,7 +686,7 @@ describe('clusterHue', () => {
 
 `apps/explorer/app/utils/geometry.ts`:
 ```ts
-import type { Column, Table } from '@flowerd/core';
+import type { Column, Table } from '@verdant/core';
 export const HEADER_H = 34, ROW_H = 22, CHAR_W = 7.4, PAD_X = 28, MIN_W = 190, MAX_W = 360, FOLD_AFTER = 20, STUB = 14, GLYPH_W = 18;
 
 export function tableSize(table: Table, columns: Column[], opts: { folded: boolean }) {
@@ -741,7 +741,7 @@ git add apps/explorer && git commit -m "feat(explorer): deterministic table geom
 ```ts
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument, neighborhood } from '@flowerd/core';
+import { parseDocument, neighborhood } from '@verdant/core';
 import { buildFocusGraph, applyFocusLayout } from '../app/utils/focusLayout';
 import { gridLayout } from '../app/utils/layoutClient';
 
@@ -827,7 +827,7 @@ describe('applyFocusLayout', () => {
 
 `apps/explorer/app/utils/focusLayout.ts`:
 ```ts
-import type { Column, Neighborhood, Relationship, SchemaDocument } from '@flowerd/core';
+import type { Column, Neighborhood, Relationship, SchemaDocument } from '@verdant/core';
 import type { ElkNode, ElkExtendedEdge, ElkPort } from './layoutTypes';
 import { tableSize, rowCenterY, STUB, ROW_H } from './geometry';
 
@@ -938,7 +938,7 @@ function straight(a: { x: number; y: number; width: number; height: number }, b:
 }
 ```
 
-`Neighborhood` must be exported as a type from `@flowerd/core` (Plan 1 Task 13 exports it from `query/neighborhood.ts`; add `export type { Neighborhood, NeighborhoodOptions }` to `query/index.ts` if missing).
+`Neighborhood` must be exported as a type from `@verdant/core` (Plan 1 Task 13 exports it from `query/neighborhood.ts`; add `export type { Neighborhood, NeighborhoodOptions }` to `query/index.ts` if missing).
 
 - [ ] **Step 4: Run, expect PASS. Commit**
 
@@ -1271,7 +1271,7 @@ const dashed = computed(() => props.edge.meta.kind === 'view' || (props.edge.met
 `apps/explorer/app/components/TableBox.vue`:
 ```vue
 <script setup lang="ts">
-import type { Column, Table } from '@flowerd/core';
+import type { Column, Table } from '@verdant/core';
 import { HEADER_H, ROW_H } from '~/utils/geometry';
 import type { Lod } from '~/utils/viewport';
 const props = defineProps<{ table: Table; columns: Column[]; foldedCount: number; width: number; height: number; hue: string; lod: Lod; selected: boolean; dimmed: boolean;
@@ -1343,14 +1343,14 @@ git add apps/explorer && git commit -m "feat(explorer): table box and crow's-foo
 - Create: `apps/explorer/app/components/FocusView.vue`, `apps/explorer/app/composables/useFocusScene.ts`
 
 **Interfaces:**
-- `useFocusScene(doc, state, personal: { hidden: Ref<Set<string>>; unfolded: Ref<Set<string>> })` → `{ scene: Ref<FocusScene | null>; meta: Ref<FocusMeta | null>; nb: ComputedRef<Neighborhood | null>; busy: Ref<boolean>; fallback: Ref<boolean>; layoutMs: Ref<number> }`. Builds the neighbourhood from `@flowerd/core`, builds the ELK request, calls the layout client, caches results by view key `${t}|${d}|${audit}|${junction}|${views}|${[...hidden].sort()}|${[...unfolded].sort()}`, passes previous node positions when the focus table is unchanged.
+- `useFocusScene(doc, state, personal: { hidden: Ref<Set<string>>; unfolded: Ref<Set<string>> })` → `{ scene: Ref<FocusScene | null>; meta: Ref<FocusMeta | null>; nb: ComputedRef<Neighborhood | null>; busy: Ref<boolean>; fallback: Ref<boolean>; layoutMs: Ref<number> }`. Builds the neighbourhood from `@verdant/core`, builds the ELK request, calls the layout client, caches results by view key `${t}|${d}|${audit}|${junction}|${views}|${[...hidden].sort()}|${[...unfolded].sort()}`, passes previous node positions when the focus table is unchanged.
 - `FocusView.vue`: renders the scene inside `Canvas`, wires hover highlighting (edge + both tables + both columns), selection, double-click focus, fold toggle, hub expand (focuses the hub at depth 1), fit on scene change. Emits nothing; writes through `useViewState`.
 
 - [ ] **Step 1: Composable**
 
 `apps/explorer/app/composables/useFocusScene.ts`:
 ```ts
-import { neighborhood, type Neighborhood, type SchemaDocument } from '@flowerd/core';
+import { neighborhood, type Neighborhood, type SchemaDocument } from '@verdant/core';
 import type { ViewState } from '~/utils/viewState';
 import { buildFocusGraph, applyFocusLayout, type FocusMeta, type FocusScene } from '~/utils/focusLayout';
 import { createLayoutClient, gridLayout, makeLayoutWorker } from '~/utils/layoutClient';
@@ -1391,7 +1391,7 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
 `apps/explorer/app/components/FocusView.vue`:
 ```vue
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 import { clusterHue } from '~/utils/palette';
 import { HEADER_H } from '~/utils/geometry';
 const props = defineProps<{ doc: SchemaDocument; hidden: Set<string>; unfolded: Set<string> }>();
@@ -1457,7 +1457,7 @@ Update `index.vue` to render `<FocusView v-if="state.view === 'focus'" :doc="doc
 
 - [ ] **Step 4: Manual check against fixtures**
 
-Run: `cp packages/core/fixtures/pagila.json apps/explorer/public/schema.json && pnpm --filter @flowerd/explorer dev`, open `/?view=focus&t=public.film&d=1`. Confirm: film in the middle, referenced tables (language) left, referencing tables (film_actor, film_category, inventory) right; edges land on column rows; crow's feet at referencing ends; hover dims unrelated tables; `d=2` adds a ring; `junction=1` collapses film_actor into a many-to-many edge between film and actor. Then `cp packages/core/fixtures/synthetic-500.json apps/explorer/public/schema.json` and open `/?view=focus&t=core.users&d=1`: the hub badge shows the undrawn inbound count and the layout completes; note `layoutMs` from the console.
+Run: `cp packages/core/fixtures/pagila.json apps/explorer/public/schema.json && pnpm --filter @verdant/explorer dev`, open `/?view=focus&t=public.film&d=1`. Confirm: film in the middle, referenced tables (language) left, referencing tables (film_actor, film_category, inventory) right; edges land on column rows; crow's feet at referencing ends; hover dims unrelated tables; `d=2` adds a ring; `junction=1` collapses film_actor into a many-to-many edge between film and actor. Then `cp packages/core/fixtures/synthetic-500.json apps/explorer/public/schema.json` and open `/?view=focus&t=core.users&d=1`: the hub badge shows the undrawn inbound count and the layout completes; note `layoutMs` from the console.
 
 - [ ] **Step 5: Commit**
 
@@ -1482,7 +1482,7 @@ git add apps/explorer && git commit -m "feat(explorer): focus view with worker l
 ```ts
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import { buildMapGraph, applyMapLayout, TILE_W, TILE_H } from '../app/utils/mapLayout';
 import { gridLayout } from '../app/utils/layoutClient';
 
@@ -1521,7 +1521,7 @@ describe('mapLayout', () => {
 
 `apps/explorer/app/utils/mapLayout.ts`:
 ```ts
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 import type { ElkNode } from './layoutTypes';
 export const TILE_W = 150, TILE_H = 26, TILE_GAP = 6, CLUSTER_PAD = 16, CLUSTER_HEADER = 30;
 export interface MapScene { clusters: Array<{ id: string; name: string; schema: string; x: number; y: number; width: number; height: number; tiles: Array<{ id: string; name: string; x: number; y: number; importance: number }> }>; ribbons: Array<{ from: string; to: string; count: number; auditCount: number; x1: number; y1: number; x2: number; y2: number }>; bounds: { x: number; y: number; width: number; height: number } }
@@ -1586,7 +1586,7 @@ defineEmits<{ select: [id: string]; focus: [id: string] }>();
 `apps/explorer/app/components/MapView.vue`:
 ```vue
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 import { buildMapGraph, applyMapLayout, type MapScene, CLUSTER_HEADER } from '~/utils/mapLayout';
 import { clusterHue } from '~/utils/palette';
 import { layoutClient } from '~/composables/useFocusScene';

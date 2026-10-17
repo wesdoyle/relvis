@@ -1,4 +1,4 @@
-import { partitionRoots, type SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, type SchemaDocument } from '@verdant/core/browser';
 
 type Doc = SchemaDocument;
 export type Selection =

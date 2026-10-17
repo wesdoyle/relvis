@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core/browser';
+import type { SchemaDocument } from '@verdant/core/browser';
 import { buildSearchIndex, search, type SearchHit } from '~/utils/searchIndex';
 const props = defineProps<{ doc: SchemaDocument; open: boolean; initialQuery: string }>();
 const emit = defineEmits<{ close: []; pick: [hit: SearchHit, mods: { shift: boolean }]; query: [q: string] }>();

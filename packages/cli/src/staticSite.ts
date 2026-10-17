@@ -7,7 +7,7 @@ import { CliError } from './io.ts';
  * Post-processing that makes `nuxt generate` output relocatable: it must work at a host root, under any subpath, and
  * opened from disk (file://). Chromium gives file:// pages an opaque origin, which blocks module scripts, `crossorigin`
  * stylesheets and fetch(); classic scripts, plain stylesheets, fonts and Blob workers still load. The explorer is
- * built (FLOWERD_SINGLE_BUNDLE=1) as one classic IIFE script and one stylesheet, and this rewrites index.html to
+ * built (VERDANT_SINGLE_BUNDLE=1) as one classic IIFE script and one stylesheet, and this rewrites index.html to
  * load them by relative URL.
  */
 export function relocateIndexHtml(html: string): string {
@@ -15,7 +15,7 @@ export function relocateIndexHtml(html: string): string {
   const entries = [...h.matchAll(/<script type="module" src="([^"]+)"[^>]*><\/script>/g)];
   if (entries.length !== 1) throw new Error(`expected one entry script in the generated index.html, found ${entries.length}`);
   const [tag, src] = entries[0] as unknown as [string, string];
-  // schema.js runs first (synchronously) so the app finds window.__FLOWERD_SCHEMA__; the app is deferred until the
+  // schema.js runs first (synchronously) so the app finds window.__VERDANT_SCHEMA__; the app is deferred until the
   // document, including Nuxt's inline config script at the end of <body>, has been parsed.
   h = h.replace(tag, `<script src="./schema.js"></script><script defer src="${relativeAsset(src)}"></script>`);
   h = h.replace(/<link rel="stylesheet" href="([^"]+)"[^>]*>/g, (_m, href: string) => `<link rel="stylesheet" href="${relativeAsset(href)}">`);
@@ -43,7 +43,7 @@ function relativeAsset(url: string): string {
  * `<` is escaped so the text can never close a script element or open an HTML comment, even if inlined.
  */
 export function schemaScript(doc: unknown): string {
-  return `window.__FLOWERD_SCHEMA__ = ${JSON.stringify(doc).replace(/</g, '\\u003c')};\n`;
+  return `window.__VERDANT_SCHEMA__ = ${JSON.stringify(doc).replace(/</g, '\\u003c')};\n`;
 }
 
 function contains(parent: string, child: string): boolean {
@@ -60,23 +60,23 @@ function canonical(path: string): string {
 }
 
 /** Written into every build's output directory; only a directory holding a valid one is ever emptied. */
-export const MARKER = '.flowerd-build';
+export const MARKER = '.verdant-build';
 export const CLI_VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 export function markerText(): string {
-  return JSON.stringify({ tool: 'flowerd', version: CLI_VERSION }) + '\n';
+  return JSON.stringify({ tool: 'verdant', version: CLI_VERSION }) + '\n';
 }
 
 function hasMarker(dir: string): boolean {
   try {
     const m = JSON.parse(readFileSync(join(dir, MARKER), 'utf8')) as { tool?: unknown };
-    return m !== null && typeof m === 'object' && m.tool === 'flowerd';
+    return m !== null && typeof m === 'object' && m.tool === 'verdant';
   } catch { return false; }
 }
 
 /**
- * `flowerd build` empties its output directory (no stale hashed assets survive a rebuild). Refuse directories where
- * that could destroy something other than a previous build: anything non-empty without a valid `.flowerd-build`
+ * `verdant build` empties its output directory (no stale hashed assets survive a rebuild). Refuse directories where
+ * that could destroy something other than a previous build: anything non-empty without a valid `.verdant-build`
  * marker, and (after resolving symlinks) the root, home and working directories, any parent of the working
  * directory, and anything overlapping the explorer package.
  */
@@ -98,7 +98,7 @@ export function checkOutputDir(out: string, ctx: { cwd: string; explorer: string
   if (!existsSync(dir)) return;
   if (!statSync(dir).isDirectory()) refuse('it is not a directory');
   if (readdirSync(dir).length > 0 && !hasMarker(dir))
-    refuse(`it is not empty and has no ${MARKER} marker from a previous flowerd build, and it would be emptied`);
+    refuse(`it is not empty and has no ${MARKER} marker from a previous verdant build, and it would be emptied`);
 }
 
 /**

@@ -1,5 +1,5 @@
 import fuzzysort, { type Prepared } from 'fuzzysort';
-import { compareStrings, partitionRoots, type SchemaDocument } from '@flowerd/core/browser';
+import { compareStrings, partitionRoots, type SchemaDocument } from '@verdant/core/browser';
 
 export interface SearchHit { kind: 'table' | 'column' | 'type'; id: string; table?: string; label: string; detail: string; score: number }
 interface Entry {

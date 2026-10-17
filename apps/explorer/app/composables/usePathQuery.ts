@@ -1,4 +1,4 @@
-import { partitionRoots, shortestPaths, type Relationship, type SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, shortestPaths, type Relationship, type SchemaDocument } from '@verdant/core/browser';
 import type { ViewState } from '~/utils/viewState';
 
 /** `samePartition`: the two picked tables fold to the same partition root, so there is no path to look for. */

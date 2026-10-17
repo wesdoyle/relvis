@@ -1,4 +1,4 @@
-import { neighborhood, partitionRoots, type SchemaDocument } from '@flowerd/core/browser';
+import { neighborhood, partitionRoots, type SchemaDocument } from '@verdant/core/browser';
 import type { FocusScene } from './focusLayout';
 
 /** What the status strip reports for the view on screen: drawn tables, drawn relationships, and hidden tables it leaves out. */

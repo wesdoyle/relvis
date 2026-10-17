@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core/browser';
+import type { SchemaDocument } from '@verdant/core/browser';
 import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { openingRect, type Rect } from '~/utils/viewport';

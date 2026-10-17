@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { clusterLabel } from '~/utils/clusterName';
 import { NOTE_MAX, NOTE_HINT_AT } from '~/utils/notes';
-import type { SchemaDocument, Table } from '@flowerd/core/browser';
+import type { SchemaDocument, Table } from '@verdant/core/browser';
 import { tableDdl } from '~/utils/ddl';
 import InspectorHealth from './InspectorHealth.vue';
 const props = defineProps<{ doc: SchemaDocument; table: Table; note: string; hidden: boolean; pinned: boolean; clusterNames?: Record<string, string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
