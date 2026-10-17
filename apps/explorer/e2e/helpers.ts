@@ -53,10 +53,22 @@ export async function selectTable(page: Page, id: string): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`[?&]sel=${id.replace('.', '\\.')}(&|$)`));
 }
 
-/** Fits the whole scene (F): a focus view opens at a readable scale on its focus table, which can leave neighbours out of view. */
+/**
+ * Fits the whole scene (F): a focus view opens at a readable scale on its focus table, which can leave neighbours out of
+ * view. Waits for the canvas transform to settle rather than to change, since F on a view that is already fitted leaves
+ * the transform as it is: settled means unchanged for longer than the 250 ms fit animation, counted from the key press.
+ */
 export async function fitScene(page: Page): Promise<void> {
-  const before = await page.locator('.stage svg > g').first().getAttribute('transform');
   await page.keyboard.press('f');
-  await expect.poll(() => page.locator('.stage svg > g').first().getAttribute('transform')).not.toBe(before);
-  await page.waitForTimeout(300); // the fit animates over 250 ms
+  await page.locator('.stage svg > g').first().evaluate((g) => new Promise<void>((resolve, reject) => {
+    const QUIET_MS = 350; const LIMIT_MS = 5_000;
+    const start = performance.now();
+    let last = g.getAttribute('transform'); let since = start;
+    const id = setInterval(() => {
+      const now = performance.now(); const t = g.getAttribute('transform');
+      if (t !== last) { last = t; since = now; }
+      if (now - since >= QUIET_MS) { clearInterval(id); resolve(); }
+      else if (now - start > LIMIT_MS) { clearInterval(id); reject(new Error(`fitScene: the transform kept changing for ${LIMIT_MS} ms`)); }
+    }, 25);
+  }));
 }

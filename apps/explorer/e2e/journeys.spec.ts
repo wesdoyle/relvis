@@ -30,6 +30,10 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   await settled(page);
   await fitScene(page);
   await expect(table(page, 'public.rental')).toBeVisible();
+  // F on a view that is already fitted leaves the transform as it is; the helper must still return.
+  const fitted = await page.locator('.stage svg > g').first().getAttribute('transform');
+  await fitScene(page);
+  expect(await page.locator('.stage svg > g').first().getAttribute('transform')).toBe(fitted);
 
   // Find path: inspector button, then pick the destination in the palette.
   await selectTable(page, FILM);
