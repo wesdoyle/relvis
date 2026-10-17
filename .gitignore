@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# nuxt generate leaves a dist symlink; `dist/` only matches directories
+apps/explorer/dist
 .nuxt/
 .output/
 .env
@@ -8,3 +10,7 @@ fixtures/local/
 .DS_Store
 .worktrees/
 .superpowers/
+# Playwright: fixture sites built by `pnpm --filter @flowerd/explorer e2e:build`, and run output
+apps/explorer/e2e-sites/
+apps/explorer/test-results/
+apps/explorer/playwright-report/

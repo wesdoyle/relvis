@@ -133,7 +133,8 @@ catalog block and lets inference change without touching extraction.
 
 - `database`: name, server version string, extracted-at timestamp,
   extraction source (`live` or `dump`), and a fingerprint (SHA-256 of
-  the canonical catalog JSON) used as the localStorage key.
+  the canonical catalog structure, defined in section 9.4) used as the
+  localStorage key.
 - `schemas`: name, owner, comment.
 - `tables`: id (`schema.name`), kind (`table`, `partitioned`,
   `partition`, `view`, `materialized_view`, `foreign`), comment,
@@ -149,8 +150,10 @@ catalog block and lets inference change without touching extraction.
   foreign keys the referenced table id, referenced column names in
   order, `onDelete`, `onUpdate`, match type, deferrable and initially
   deferred flags. Check and exclusion carry the definition text.
-- `indexes`: id, table id, name, definition text, column names,
-  unique, primary, partial predicate text, index method.
+- `indexes`: id, table id, name, definition text, key column names
+  (INCLUDE columns are not keys and are not listed), an `expressions`
+  flag set when any key element is an expression, unique, primary,
+  partial predicate text, index method.
 - `types`: enums with ordered labels, domains with base type and
   constraints, composites with fields. Each with schema and comment.
 - `sequences`: id, schema, name, owning column reference.
@@ -166,18 +169,71 @@ Objects owned by extensions and everything in `pg_catalog`,
 
 ### 6.1 Live extractor
 
-Uses the `postgres` driver (porsager). Connection string from
-`DATABASE_URL` or `--url`. Read-only: every query is a SELECT against
-pg_catalog, and the session sets `default_transaction_read_only = on`.
-Supports Postgres 12 and later; behaviour on older servers is
-unspecified.
+Uses the `postgres` driver (porsager). Read-only: every query is a
+SELECT against pg_catalog, inside one repeatable-read, read-only
+transaction, and the session starts with
+`default_transaction_read_only = on`. Supports Postgres 12 and later;
+behaviour on older servers is unspecified.
+
+Connection (`packages/core/src/extract/live/connection.ts`, Node only).
+`extractLive(conn: string | ConnectionOptions, options)`; a string is
+`{ url }`. Each field resolves as: explicit option, then the connection
+string, then the libpq variables (`PGHOST`, `PGPORT`, `PGDATABASE`,
+`PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT`,
+`PGCONNECT_TIMEOUT`, `PGAPPNAME`), then `~/.pgpass` or `PGPASSFILE`
+(password only, libpq matching; a file with group or world access is
+skipped with a notice), then defaults (localhost, 5432, database = user,
+connect timeout 10 s, statement timeout 60 s, application name
+`flowerd`). Connection strings: `postgres://` / `postgresql://` URLs,
+`jdbc:postgresql://` URLs (`ssl=true` means `require`) and libpq
+keyword strings. The resolved password is non-enumerable and never
+appears in messages, notices, documents or a child's command line.
+
+TLS (`sslmode` to the driver's `ssl`): `disable` = off; `prefer` = TLS
+if offered; `require` = TLS without verification; `verify-ca` = CA chain
+only; `verify-full` = CA chain and host name. Default: `prefer` for
+localhost, loopback addresses and Unix sockets; otherwise `verify-full`
+when `sslrootcert` is given, else `require` with a notice recommending
+`--sslrootcert` and `--sslmode verify-full`. Without a CA file the
+verify modes use Node's default trust store (`sslrootcert=system` asks
+for this explicitly). The CA file is read once; a missing file fails
+before connecting.
+
+Session limits, set inside the transaction: `statement_timeout`
+(configurable), `lock_timeout = 5s`,
+`idle_in_transaction_session_timeout = 60s`; `application_name` is a
+startup parameter; one connection. Relations with an `ACCESS EXCLUSIVE`
+lock granted to or awaited by another session (read from `pg_locks`
+first) are not waited on: the lock-taking functions (`pg_get_expr`,
+`pg_get_constraintdef`, `pg_get_indexdef`, `pg_total_relation_size`)
+are skipped for them, their indexes are left out, and one
+`table_locked` warning names them.
+
+Permission-limited roles: the tables and columns queries are required
+(failure aborts with a message saying flowerd needs pg_catalog read
+access). Every other query runs in its own savepoint; on
+`insufficient_privilege`, `undefined_function`, `feature_not_supported`
+or `lock_not_available` it is rolled back to the savepoint, recorded as
+a `catalog_query_denied` warning ("Could not read <what>: <reason>. The
+diagram may be missing <consequence>.") and treated as empty. Table
+sizes are a separate guarded query, so a role that cannot run
+`pg_total_relation_size` loses sizes only.
+
+Errors are sanitized (`maskCredentials` plus removal of the literal
+password) and carry a hint for common causes: authentication failure,
+`no pg_hba.conf entry` (SSL required or address not allowed),
+certificate verification failure (check `--sslrootcert`), host name
+mismatch, timeouts (network, VPN, security group), missing `CONNECT`,
+lock and statement timeouts. The document's `database` block holds the
+database name and server version only, never host, user or URL.
 
 Queries, one per model section, all parameterized by the excluded
 schema list:
 
 - Tables: `pg_class` joined to `pg_namespace`, `relkind` in
   `r, p, v, m, f`, with `obj_description`, `reltuples`,
-  `pg_total_relation_size`, `relispartition`, `pg_get_expr(relpartbound)`.
+  `relispartition`, `pg_get_expr(relpartbound)`.
+- Sizes (separate, guarded): `pg_total_relation_size`.
 - Inheritance and partitions: `pg_inherits`.
 - Columns: `pg_attribute` with `attnum > 0` and not dropped,
   `format_type`, `attnotnull`, `attidentity`, `attgenerated`,
@@ -191,7 +247,9 @@ schema list:
 - Types: `pg_type` with `typtype` in `e, d, c`, `pg_enum` labels in
   `enumsortorder`, composite fields from `pg_attribute`.
 - Sequences: `pg_sequence` joined through `pg_depend` with
-  `deptype in ('a', 'i')` to the owning column.
+  `deptype = 'a'` to the owning column. Identity-backing sequences
+  (`deptype = 'i'`) are excluded: they are an implementation detail of
+  identity columns, which carry the `identity` flag instead.
 - View dependencies: `pg_rewrite` joined to `pg_depend` where
   `deptype = 'n'`, excluding self-references.
 - Extension-owned objects: `pg_depend` with `deptype = 'e'`, used as
@@ -213,12 +271,15 @@ Parser: `libpg-query`, run in Node only, never in the browser. Steps:
 4. Resolve unqualified names using the `search_path` set in the dump
    (pg_dump emits qualified names, so this is a fallback).
 5. Emit the same model as the live extractor, with row estimates and
-   sizes null, view dependencies derived by scanning view queries for
-   referenced relation names, and a warning for every statement kind
-   that was skipped.
+   sizes null and view dependencies derived by scanning view queries
+   for referenced relation names. Statements outside the model
+   (functions, triggers, grants, policies, casts, extensions, ownership
+   and session settings) are skipped without a warning; a statement
+   kind the walker does not recognize is skipped with a warning.
 
-A parse failure reports the statement text and line and aborts;
-flowerd does not guess around syntax errors.
+A parse failure, or a statement the walker fails to interpret,
+reports the statement text and line and aborts; flowerd does not
+guess around syntax errors.
 
 ## 7. Inference
 
@@ -227,14 +288,20 @@ Runs in `packages/core` after extraction, in both modes, and writes the
 
 - Cardinality. Each foreign key yields a relationship. The referencing
   side is "many" unless a unique constraint or unique index covers
-  exactly the FK columns, in which case it is "one". The referencing
-  side is optional if any FK column is nullable, else mandatory. The
+  exactly the FK columns, in which case it is "one". Partial unique
+  indexes and unique indexes with an expression key do not count. The
+  referencing side is optional if any FK column is nullable, else mandatory. The
   referenced side is always "one" and is drawn mandatory (a referenced
   row exists for every non-null reference).
-- Junction tables. A table whose primary key columns are exactly the
-  union of the columns of two foreign keys, with at most two further
-  columns. Recorded with the two endpoint tables so the explorer can
-  draw a single many-to-many edge when the table is collapsed.
+- Junction tables. A table with exactly two non-audit foreign keys
+  whose column union is exactly its primary key (so each lies within
+  the primary key). Further foreign keys are allowed only if they are
+  audit relationships, and at most two further columns may exist
+  besides foreign-key columns and columns whose names match the audit
+  patterns. Recorded with the two endpoint tables so the explorer can
+  draw a single many-to-many edge when the table is collapsed. The
+  focus table of a focus view is never collapsed, and neither is a
+  junction that is itself the target of a foreign key.
 - Audit relationships. Foreign keys whose local column name matches a
   configurable pattern list, default
   `^(created|updated|modified|deleted|approved|assigned)_by(_id)?$`
@@ -242,13 +309,35 @@ Runs in `packages/core` after extraction, in both modes, and writes the
 - Hubs. Tables whose inbound FK count is at least 8 or in the top 2%
   of inbound degree, whichever set is larger. Flagged with the count.
 - Clusters. Tier one is the Postgres schema. Within any schema with
-  more than 25 tables, run Louvain community detection
-  (`graphology-communities-louvain`, fixed seed, resolution 1.0) on
-  the undirected FK graph with audit edges removed and hub tables
-  removed, then attach each hub and each isolated table to the cluster
-  it has most edges to, or to a per-schema "unlinked" cluster. Each
-  cluster is named by the longest common table-name prefix shared by
-  at least 60% of its members, else by its highest-degree member.
+  more than 25 tables, not counting partitions, run Louvain community
+  detection (`graphology-communities-louvain`, fixed seed, resolution 0.5 by
+  default, configurable as `clusterResolution`; 1.0 splits simple
+  chains of related tables into several clusters) on the undirected FK
+  graph with audit edges removed and hub tables removed, then attach
+  each hub and each isolated table to the cluster it has most edges
+  to, or to a per-schema "unlinked" cluster. Partitions are folded
+  into their root partitioned table: they take no part in Louvain,
+  naming or the hub percentile denominator, their foreign keys count
+  as the parent's edges, and they join the parent's cluster. Views and
+  materialized views attach to the cluster in their schema that most
+  of their view-dependency targets belong to (ties go to the smallest
+  cluster id in code-unit order), and go to "unlinked" only when they
+  reference nothing clustered. Each
+  cluster is named after its hub when it contains one (the
+  highest-degree hub if several), else the longest common table-name
+  prefix shared by at least 60% of its members, else the most
+  frequent leading name token (the part before the first underscore)
+  when at least 40% of members share it, else its highest-degree
+  member. Trailing
+  numeric suffixes are stripped from the name (`campaign_note_37`
+  becomes `campaign_note`). When two clusters in the same schema
+  derive the same name, the later one (in community order) is named
+  `<name> (<member>)` after its highest-degree member whose name is
+  not the shared name, for example `invoice (invoice_note_7)`, or
+  `<name> (2)`, `<name> (3)` when no member name gives a free label;
+  display names within a schema are always unique. Its id
+  keeps the `-2` suffix form (`crm:invoice-2`). The same name in
+  different schemas is left as is.
   Clusters smaller than 3 tables merge into their best-connected
   neighbour. Output is stable across runs on the same input because
   the seed is fixed and nodes are inserted in sorted order.
@@ -295,6 +384,16 @@ previous positions are passed as ELK interactive-mode seeds so
 already-visible tables keep their relative order. The transition
 between layouts is animated over 250 ms.
 
+Opening transform: a new focus view (a new focus table or depth)
+opens on the focus table and its direct (1-hop) neighbours when they
+fit at 60% or larger, at the scale that fits them (at most 100%).
+Otherwise it opens at 85%, as a viewport-sized window centred on the
+focus table and clamped inside the scene (the whole scene when it fits
+at 85%). This opening scale is separate from the
+level-of-detail thresholds in §10: at 40% boxes are drawn in full but
+their text is only a few pixels high. F and a background double-click
+fit the whole scene.
+
 Hubs: a hub table's inbound edges from tables outside the current
 view are not laid out; the table shows a badge with the count. Clicking
 the badge expands the hub's referencing tables as a new view (the
@@ -334,7 +433,12 @@ map and focus views do not depend on the spike's outcome.
 
 - Command palette (Cmd/Ctrl-K): fuzzy search over table names, column
   names, comments and type names, ranked by match quality then
-  importance. Query syntax: `schema.table`, `table.column`,
+  importance. Match quality is tiered: exact name, then prefix, then
+  a match after a word boundary (`_` or `.`), then any substring, then
+  fuzzy matches by score; a plural query also matches its singular
+  (`users` finds `user_id`) just below the same tier. Nothing fuzzy
+  matches is dropped: letters picked out one by one across a long name
+  rank below every substring match. Query syntax: `schema.table`, `table.column`,
   `col:` prefix to search columns only, `type:` to search column
   types. Enter focuses the selected table; Shift-Enter adds it to a
   path query.
@@ -373,7 +477,8 @@ Query parameters on `/`:
 - `path`: two table ids separated by a comma, plus `pi` for the chosen
   path index.
 - `audit`, `junction`, `views`: `0` or `1` toggles for audit edges,
-  junction collapse, and showing views.
+  junction collapse, and showing views. View dependencies are off by
+  default; only `views=1` turns them on.
 - `q`: palette query when the palette is open.
 
 Changing state pushes history entries, so browser back and forward
@@ -383,14 +488,28 @@ walk the exploration trail. Copying the URL reproduces the view.
 
 Keyed by the catalog fingerprint, so a regenerated database with the
 same structure keeps the reader's state and a changed one starts
-clean (with an offer to import the previous key's notes):
+clean (with an offer to import the previous key's notes). The
+database name is stored with the state, and the import is offered only
+from a key saved for the same database name: every static build opened
+from disk, and every local serve, shares one browser origin, so
+unrelated databases see each other's keys. State saved without a name
+is not offered. The
+fingerprint covers structure only: it excludes the server version,
+extraction source and time, warnings, statistics (row estimates and
+sizes), schema owners, and view column types (a dump cannot know
+them), and it is independent of key and array order. A live
+extraction and a dump of the same database share it when both carry
+the same database name and the dump's expression texts match what the
+server prints. State:
 
 - hidden table ids
 - pinned table ids (always included in focus views when within depth)
 - notes per table and per column (plain text)
 - renamed clusters
 - theme, rail and inspector collapsed state
-- last view URL, offered as "resume" on next open
+- last view URL, offered as "resume" on next open; the current view is
+  recorded on every navigation, including while the offer is showing,
+  and navigating anywhere withdraws the offer
 
 Nothing is sent anywhere. localStorage access is wrapped so the page
 works when storage is unavailable.
@@ -415,9 +534,14 @@ rendered in a muted tone. Columns beyond 20 are folded behind
 "+k columns" and expand on click.
 
 Level of detail by zoom: full boxes above 40%; names only between
-15% and 40%; flat rectangles with no text below 15%. Edges switch to
-single-pixel lines without end marks below 40%. Off-screen elements
-are not rendered.
+15% and 40%; flat rectangles with no tile text below 15% zoom. On the
+map, cluster overview labels (collision-placed) are drawn at constant
+screen size at every zoom below 40%, where cluster header text is not
+drawn, so a large map that opens below 15% is still readable. Edges
+switch to single-pixel lines without end marks below 40%. Off-screen
+elements are not rendered. These thresholds decide what is drawn at a
+zoom, not the zoom a view opens at: a focus view opens on its focus
+and direct neighbours at 60% or more, else at 85% (§8.2).
 
 Typography: Inter for text, JetBrains Mono for types and identifiers,
 both bundled locally so the static build works offline. Colour: a
@@ -432,8 +556,9 @@ Contrast meets WCAG AA in both themes.
   error panel with the sanitized driver message (password removed), the
   host and database name, and a hint listing the common causes.
 - Live mode partial failure (for example, permission denied on one
-  catalog): the extractor records a warning and continues; the Report
-  view lists what is missing.
+  catalog): the extractor records a `catalog_query_denied` warning and
+  continues; the Report view lists what is missing (see 6.1). The error
+  panel shows the extractor's hint when it has one.
 - Dump parse failure: the CLI exits non-zero with the statement and
   line; the explorer is not built.
 - Static mode missing or invalid `schema.json`: error panel with the
@@ -472,15 +597,42 @@ Contrast meets WCAG AA in both themes.
 ## 13. CLI
 
 ```
-flowerd extract --url postgres://...      -o schema.json
+flowerd extract <connection>              -o schema.json
 flowerd extract --dump schema.sql         -o schema.json
+flowerd check   <connection>                        # connection, role, TLS and catalog-access report
 flowerd build   --schema schema.json      -o dist/
-flowerd serve   --url postgres://...                # live mode dev server
+flowerd serve   <connection>                        # live mode dev server
 flowerd analyze --schema schema.json               # prints clusters, hubs, junctions, warnings
 ```
 
 Options shared by `extract`: `--include-schema`, `--exclude-schema`,
 `--audit-pattern` (repeatable), `--hub-threshold`.
+
+Connection flags (`extract`, `check`, `serve`): `--url` (any connection
+string form; default `DATABASE_URL`), `--host`, `--port` (`--db-port`
+for `serve`, whose `--port` is the HTTP port), `--dbname`, `--user`,
+`--sslmode`, `--sslrootcert`, `--connect-timeout`,
+`--statement-timeout`. The password comes only from `PGPASSWORD`,
+`~/.pgpass`, the connection string, `--password-prompt` (TTY, no echo)
+or `--password-stdin` (first line of stdin); there is no
+`--password <value>` flag, and passing one is an error that does not
+echo the value.
+
+`serve` resolves the connection and passes it to the server process
+through its environment only: every field except the password as JSON
+in `NUXT_DATABASE_CONNECTION`, the password in `PGPASSWORD`; connection
+URLs are not passed on. The live API route resolves it with the same
+`resolveConnection`.
+
+`check` connects as `extract` does and prints the server version,
+database, current user, superuser and write privileges (warning: "this
+role can modify data; flowerd only reads, but a read-only role is
+recommended"; schemas where PUBLIC holds CREATE are named with the
+REVOKE that removes it), whether the session and the role default are
+read-only, whether the server is a replica, the TLS protocol and whether
+the certificate and host name were verified, the session limits, and
+which catalog reads are denied. Exit 0 on success; never prints the
+password.
 
 ## 14. Toolchain and conventions
 

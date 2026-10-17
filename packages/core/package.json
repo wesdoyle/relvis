@@ -1,0 +1,28 @@
+{
+  "name": "@flowerd/core",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit",
+    "fixtures": "tsx scripts/write-fixtures.ts"
+  },
+  "dependencies": {
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
+    "graphology-types": "^0.24.0",
+    "libpg-query": "^18.1.5",
+    "pgsql-deparser": "^18.3.12",
+    "postgres": "^3.4.9",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@pgsql/types": "^18.0.0",
+    "@types/node": "^22.20.5",
+    "tsx": "^4.19.0"
+  }
+}

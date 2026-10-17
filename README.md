@@ -1,0 +1,184 @@
+# flowerd
+
+flowerd turns a PostgreSQL schema into an interactive ERD explorer. See docs/superpowers/specs.
+
+The repository holds the schema extraction and analysis core (`packages/core`), the `flowerd` command (`packages/cli`) and the explorer UI (`apps/explorer`).
+
+The explorer opens on a map of the schema: tables grouped into clusters by schema and by their foreign keys. Pick a table (click, the rail, or the ⌘K/Ctrl-K palette) to focus it with its neighbours, drawn in crow's-foot notation.
+
+| | Light | Dark |
+|---|---|---|
+| Map (Pagila) | ![Pagila map, light theme](docs/images/pagila-map-light.png) | ![Pagila map, dark theme](docs/images/pagila-map-dark.png) |
+| Focus on `film` | ![film focus view, light theme](docs/images/film-focus-light.png) | ![film focus view, dark theme](docs/images/film-focus-dark.png) |
+
+## Install
+
+Requires Node 24 and pnpm 10.
+
+```
+pnpm install
+```
+
+## CLI
+
+```
+flowerd extract (<connection> | --dump schema.sql) [-o schema.json]
+                [--include-schema s]... [--exclude-schema s]... [--audit-pattern regex]...
+                [--hub-threshold 8] [--name db]
+                [--no-stats] [--unused-days 90] [--min-window-days 30]
+flowerd check   <connection>
+flowerd build   --schema schema.json [-o dist]
+flowerd serve   <connection> [--port 3000] [--prod]
+flowerd analyze --schema schema.json
+flowerd findings --schema schema.json [--format text|md|json] [--category cleanup] [--min-severity low|medium|high]
+
+<connection>:   [--url postgres://... | jdbc:postgresql://... | "host=... dbname=..."]
+                [--host h] [--port 5432] [--dbname db] [--user u]
+                [--sslmode disable|prefer|require|verify-ca|verify-full] [--sslrootcert ca.pem]
+                [--connect-timeout 10] [--statement-timeout 60]
+                [--password-prompt | --password-stdin]
+```
+
+`serve` uses `--port` for the HTTP port, so its database port flag is `--db-port`. There is no `--password` flag: see [Connecting to a hosted database](#connecting-to-a-hosted-database).
+
+From a checkout, run `flowerd` as `node packages/cli/bin/flowerd.mjs` from the repository root. `flowerd <command> --help` lists each command's options. Exit codes: 0 on success; 2 for invalid input (arguments, schema document, refused output directory) and extraction errors; 1 when the explorer build fails; 130 when interrupted with Ctrl-C.
+
+## Extract
+
+Write a schema document (`schema.json`) from a live database or from a `pg_dump --schema-only` file:
+
+```
+node packages/cli/bin/flowerd.mjs extract --url postgres://... -o schema.json
+node packages/cli/bin/flowerd.mjs extract --dump packages/core/fixtures/pagila-schema.sql -o schema.json
+```
+
+Commands are run from the repository root. Options: `--include-schema`, `--exclude-schema`, `--audit-pattern`, `--hub-threshold`, `--name`, `--no-stats`, `--unused-days`, `--min-window-days`, plus the connection flags above. Without `-o` the document is written to stdout. `DATABASE_URL` is used when `--url` is omitted, and the standard `PG*` variables fill in anything not given (see below). Errors exit with code 2.
+
+Extraction runs only `SELECT`s against `pg_catalog`, inside one repeatable-read, read-only transaction. The document records the database name and server version, never the host, user or connection string.
+
+## Analyze
+
+Print clusters, hubs, junction tables, audit relationships and extraction warnings:
+
+```
+node packages/cli/bin/flowerd.mjs analyze --schema schema.json
+```
+
+## Finding cleanup candidates
+
+A live extraction also reads the server's cumulative usage counters (`pg_stat_user_tables`, `pg_stat_user_indexes` and `pg_stats`) in the same read-only transaction, and `flowerd` derives cleanup findings from them: unused, write-only, static, empty, orphan and backup-named tables, unused indexes and dead views. A dump extraction has no counters, so only the structure-based findings appear. Pass `--no-stats` to skip reading the counters.
+
+The statistics views need no `SELECT` on your tables, so a read-only role can read them; only the column statistics (`pg_stats`) are limited to columns the role may select. A query the role cannot run is skipped with a warning, and `flowerd check` shows which counters the role can read and which it cannot on its `usage stats` line.
+
+The counters cover the period since the last statistics reset (before PostgreSQL 15, also since the last server restart). On a read replica they do not include writes made on the primary, so the write-based findings (write-only, static, and empty by live-row count) are skipped there, and an unused table on a replica means no reads on that replica. The first line of every report says what period the counters cover and where they were read.
+
+```
+node packages/cli/bin/flowerd.mjs extract --url postgres://... -o schema.json
+node packages/cli/bin/flowerd.mjs findings --schema schema.json
+node packages/cli/bin/flowerd.mjs findings --schema schema.json --format md > findings.md
+```
+
+`--unused-days` (default 90) is how long an object must be unused to be reported, and `--min-window-days` (default 30) is the shortest counter window that gets high confidence. Findings are heuristics: each has a severity and a confidence, and a table that is only used by a job that runs less often than the window will look unused.
+
+### Cleanup lens in the explorer
+
+| | Light | Dark |
+|---|---|---|
+| Cleanup lens with the Findings tab (Pagila, counters read from a replica) | ![Pagila map under the Cleanup lens with the Findings tab open, light theme](docs/images/pagila-cleanup-light.png) | ![Pagila map under the Cleanup lens with the Findings tab open, dark theme](docs/images/pagila-cleanup-dark.png) |
+
+1. Switch the lens in the top bar from Structure to Cleanup. Click it, or Tab to the lens group and use the arrow keys. Tiles and table boxes are shaded by how many cleanup findings they have. A table with a high-severity, high-confidence finding gets a dotted outline and a small ghost badge. A table with no usage counters is hatched.
+2. Read the coverage line in the status bar. It says how long the counters cover, whether they were read from a primary or a replica, and the PostgreSQL version. For a document without usage statistics it says that only structure-based findings are shown.
+3. Open the Findings tab in the right panel. Opening it under the Structure lens switches to Cleanup. Findings are grouped by rule, most actionable first, and can be filtered by minimum severity and by low confidence.
+4. Click a finding to focus its table. The table box shows a one-line reason under its name, and the Inspector's Health section lists the evidence and the raw counters.
+5. Dismiss a finding once you have checked it. Dismissals are saved in the browser for that schema; Show dismissed lists them again and Restore brings one back.
+6. Copy as Markdown puts the findings currently listed on the clipboard (dismissed ones are left out), in the same format as `flowerd findings --format md`.
+
+## Static site
+
+Build a static explorer for a schema document:
+
+```
+node packages/cli/bin/flowerd.mjs build --schema schema.json -o dist/
+```
+
+`dist/` holds `index.html`, `schema.json`, `schema.js`, `assets/` and a `.flowerd-build` marker file (`{"tool":"flowerd","version":...}`). Every reference in it is relative, so the folder works when opened directly from disk (`dist/index.html`), hosted at the root of a site, or hosted under any subpath (for example `https://example.com/docs/schema/`). No server or database is needed at runtime. Deep links are query parameters on the page, such as `index.html?view=focus&t=public.film`. The build never writes the document into the explorer package; it goes straight into the output directory.
+
+Before copying, `build` empties `-o` so no stale files from an earlier build remain, and writes the marker straight away, so a build interrupted while copying can simply be run again. It only empties a non-empty directory that contains a valid `.flowerd-build` marker, that is, a previous flowerd build. Any other non-empty directory is refused with exit code 2 and left untouched, even one that already has an `index.html`. After symlinks are resolved, it also refuses the root directory, the home directory, the working directory and its parents, and the explorer package; a symlink to a path that does not exist is refused before the build starts. An invalid schema document exits with code 2 before anything is built. A failed Nuxt build exits with code 1, and Ctrl-C exits with 130. Neither changes `-o`. Concurrent builds that use the same explorer install are not supported: they share its `.nuxt` and `.output` build directories.
+
+Opening from disk (`file://`): browsers block `fetch()` and JavaScript modules on `file://` pages. The build therefore emits the app as one classic script, embeds the document in `schema.js` (`window.__FLOWERD_SCHEMA__`, used instead of fetching `schema.json`), and runs the ELK layout worker from a Blob URL created from code embedded in the app script. Only `flowerd build` output embeds the worker; `serve` and plain `nuxt build` load it as a separate module worker file, so their app code does not carry ELK. Checked in Chromium: the map and focus views use the ELK layout from `file://`, with no grid fallback. If a browser still cannot start the worker, the explorer falls back to a grid layout and says so in a notice. Per-browser state (theme, hidden tables) is stored in `localStorage`, which browsers may share across all `file://` pages or not persist at all.
+
+## Live mode
+
+Run the explorer against a database:
+
+```
+node packages/cli/bin/flowerd.mjs serve --host localhost --dbname app --port 3000
+DATABASE_URL=postgres://... node packages/cli/bin/flowerd.mjs serve --prod
+```
+
+`serve` runs `nuxt dev`; `--prod` builds the explorer once and runs the production server (`.output/server/index.mjs`). The explorer reads the schema from `GET /api/schema`. `serve` resolves the connection itself (reading `.pgpass` or prompting if asked) and hands it to the server process through its environment only: every setting except the password as JSON in `NUXT_DATABASE_CONNECTION`, and the password in `PGPASSWORD`. Nothing goes on a child's command line, and `DATABASE_URL` is not passed on. Prefer `DATABASE_URL`, `PGPASSWORD` or `.pgpass` over a password inside `--url`, so it does not appear in your own shell's process listing either. The server binds to `localhost` unless `HOST` is set. Ctrl-C stops the server (exit code 130); during the `--prod` build it stops the build and prints `interrupted`.
+
+## Connecting to a hosted database
+
+flowerd only reads, but a production database deserves a dedicated read-only role and a verified TLS connection. Example for AWS RDS or Aurora:
+
+1. Create the role (as an admin user):
+
+   ```sql
+   CREATE ROLE flowerd_ro LOGIN PASSWORD '...';
+   ALTER ROLE flowerd_ro SET default_transaction_read_only = on;
+   GRANT CONNECT ON DATABASE app TO flowerd_ro;
+   GRANT USAGE ON SCHEMA public TO flowerd_ro;
+   GRANT SELECT ON ALL TABLES IN SCHEMA public TO flowerd_ro;  -- optional, see below
+   -- PostgreSQL 14 and older let every role create objects in schema public:
+   REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+   ```
+
+   flowerd reads only the system catalogs (`pg_class`, `pg_attribute`, `pg_constraint`, …), which any role that can connect may read, so table `SELECT` is not needed for the diagram itself. Granting it is optional; statistics features may need it in future. Table sizes use `pg_total_relation_size`, which PUBLIC may execute by default.
+
+2. Download the CA bundle: `curl -o ~/global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`.
+
+3. Store the password in `~/.pgpass` (mode `0600`; flowerd, like libpq, ignores the file if group or others can read it):
+
+   ```
+   mydb.abc123.us-east-1.rds.amazonaws.com:5432:app:flowerd_ro:the-password
+   ```
+
+4. Check the connection, then extract:
+
+   ```
+   flowerd check   --host mydb.abc123.us-east-1.rds.amazonaws.com --dbname app --user flowerd_ro \
+                   --sslrootcert ~/global-bundle.pem --sslmode verify-full
+   flowerd extract --host mydb.abc123.us-east-1.rds.amazonaws.com --dbname app --user flowerd_ro \
+                   --sslrootcert ~/global-bundle.pem --sslmode verify-full -o schema.json
+   ```
+
+   Connect with the RDS endpoint host name: `verify-full` checks that the certificate names the host, so an IP address or a DNS alias fails (use `--sslmode verify-ca` for those, which checks the CA chain only).
+
+`flowerd check` connects exactly as `extract` does and prints the server version, database, current user, whether the role is a superuser or holds any write privilege (with a warning if so), whether the session and the role default are read-only, whether the server is a replica, the TLS protocol and whether the certificate (and host name) was verified, the session limits, and which catalog reads the role is denied. It exits 0 when the connection works and never prints the password.
+
+**Connection settings.** Each setting comes from the flag, else the connection string (`--url` or `DATABASE_URL`), else the libpq variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT`, `PGCONNECT_TIMEOUT`, `PGAPPNAME`, else the default. Connection strings may be `postgres://` / `postgresql://` URLs (with `sslmode`, `sslrootcert`, `connect_timeout`, `application_name`, `host`, `dbname`, `user`, `password` query parameters), JDBC URLs (`jdbc:postgresql://host:port/db?user=…&ssl=true&sslmode=…`; `ssl=true` means `require`), or libpq keyword strings (`host=… port=… dbname='my db' sslmode=verify-full`). Unsupported parameters are ignored with a notice that names them. Note that pgJDBC itself treats `ssl=true` as `verify-full`, while flowerd maps `ssl=true` to `require` unless `sslmode` is given; add `sslmode=verify-full&sslrootcert=…` to verify the server. In URLs, percent-encode `/`, `?`, `#` and `@` in a password (`%2F`, `%3F`, `%23`, `%40`); flowerd rejects a URL whose password appears to contain them unencoded rather than guess where it ends. Any password that contains `?`, `/`, `#` or `@`, or other URL-special characters such as `:`, `%` or spaces, must be percent-encoded in a URL (`encodeURIComponent` does it): flowerd cannot detect every unencoded case. A password that starts with `?` or `/` is affected too, because the URL parser reads that character as the start of the query or the path. `PGPASSWORD` or `.pgpass` avoid the question entirely. JDBC URLs take the user and password as query parameters only.
+
+**Password.** From `PGPASSWORD`, `~/.pgpass` (or `PGPASSFILE`, matched by host, port, database and user as libpq does), the connection string, `--password-prompt` (asks on the terminal without echo) or `--password-stdin` (reads the first line of stdin, for example `pass show db/ro | flowerd extract … --password-stdin`). The password is never printed, logged, or written into documents or error messages.
+
+**TLS.** `--sslmode` defaults to `prefer` for `localhost`, `127.0.0.1`, `::1` and Unix sockets; for any other host to `verify-full` when `--sslrootcert` is given, otherwise to `require` (encrypted but unverified), with a notice recommending `--sslrootcert` and `--sslmode verify-full`. `verify-ca` and `verify-full` without `--sslrootcert` verify against Node's default trust store; `--sslrootcert system` does the same explicitly. A missing or unreadable CA file is an error before connecting.
+
+**Session limits.** Every query runs inside a read-only transaction with `statement_timeout` (`--statement-timeout`, default 60 s), `lock_timeout = 5s` and `idle_in_transaction_session_timeout = 60s`, on one connection named `flowerd` in `pg_stat_activity`. `--connect-timeout` (default 10 s) bounds the connection attempt. flowerd does not wait on tables that another session holds or awaits an `ACCESS EXCLUSIVE` lock on (a migration, `VACUUM FULL`): their column defaults, constraint definitions, indexes, partition bounds and sizes are skipped, with a warning.
+
+**Limited roles.** Tables and columns are required. If the role cannot read anything else (constraints, indexes, types, sequences, inheritance, view dependencies, sizes), extraction continues without it and records a `catalog_query_denied` warning naming what is missing; `flowerd analyze` and the explorer's report list the warnings.
+
+**Errors** carry a hint for the common causes: failed authentication, `no pg_hba.conf entry` (the server requires SSL or your IP isn't allowed), an unverifiable certificate (check `--sslrootcert`), a certificate that does not name the host, timeouts (network, VPN, security group), a missing `CONNECT` privilege, and lock or statement timeouts.
+
+## Fixtures
+
+`packages/core/fixtures/` holds public schemas only. `fixtures/local/` is gitignored for private dumps.
+
+## Development
+
+```
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+The core test suites that exercise live extraction start PostgreSQL containers, so Docker must be running.
