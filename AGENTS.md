@@ -6,7 +6,7 @@ This file orients a coding agent (or a new engineer) picking up work in this rep
 
 verdant draws entity–relationship diagrams for PostgreSQL databases, aimed at engineers onboarding onto large schemas. It extracts a schema (from a live database with a read-only role, or from a `pg_dump --schema-only` file), analyses it (clusters, hubs, partitions, findings), and renders it in an explorer that works as a static site (from `file://`, a host root or a subpath) or as a live local server.
 
-The project, packages, CLI binary and docs are named `verdant`. The GitHub repository is still named `eider`; renaming the repository is a separate decision, not something to do in passing.
+The project, the GitHub repository, the packages, the CLI binary and the docs are all named `verdant`.
 
 ## Layout
 

@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-17. The v0 branch is merged; `main` holds all of the work below.
 
-The project was renamed from its working name to `verdant` on 2026-10-17: package names (`verdant`, `@verdant/core`, `@verdant/explorer`), the CLI binary, environment variables (`VERDANT_*`), the `.verdant-build` marker, the `verdant:` browser-storage prefix and the spec and plan file names all changed together. Personal state saved under the old storage prefix is not migrated. The GitHub repository is still named `eider`.
+The project was renamed from its working name to `verdant` on 2026-10-17: package names (`verdant`, `@verdant/core`, `@verdant/explorer`), the CLI binary, environment variables (`VERDANT_*`), the `.verdant-build` marker, the `verdant:` browser-storage prefix and the spec and plan file names all changed together. Personal state saved under the old storage prefix is not migrated. The GitHub repository was renamed at the same time.
 
 ## Done
 
