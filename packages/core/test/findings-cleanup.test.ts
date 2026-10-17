@@ -161,6 +161,23 @@ describe('empty-table', () => {
     expect(find(fs, 'empty-table', 'p.e')).toMatchObject({ severity: 'medium', confidence: 'high', evidence: ['0 live rows; 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18).'] });
     expect(find(fs, 'empty-table', 'p.w')).toBeUndefined();
   });
+  it('stats: the planner estimate must agree, because a statistics reset zeroes live rows but not reltuples', () => {
+    const rc = makeCatalog({ tables: { 'p.e': { columns: ['id'], rows: 0 }, 'p.unknown': { columns: ['id'] }, 'p.full': { columns: ['id'], rows: 500 } } });
+    const fs = cleanupFindings(rc, { relationships: [] }, stats({ 'p.e': t({ liveRows: 0, seqScan: 2 }), 'p.unknown': t({ liveRows: 0, seqScan: 2 }), 'p.full': t({ liveRows: 0, seqScan: 2 }) }));
+    expect(find(fs, 'empty-table', 'p.e')).toBeDefined();
+    expect(find(fs, 'empty-table', 'p.unknown')).toBeDefined();
+    expect(find(fs, 'empty-table', 'p.full')).toBeUndefined();
+  });
+  it('stats: a partitioned table needs every partition to estimate no rows', () => {
+    const mk = (a: number | null, b: number | null) => {
+      const pc = makeCatalog({ tables: { 'p.ev': { columns: ['id'], kind: 'partitioned', rows: 0 }, 'p.ev_a': { columns: ['id'], kind: 'partition', rows: a }, 'p.ev_b': { columns: ['id'], kind: 'partition', rows: b } } });
+      for (const x of pc.tables) if (x.kind === 'partition') x.partitionOf = 'p.ev';
+      return cleanupFindings(pc, { relationships: [] }, stats({ 'p.ev': t({ liveRows: 0 }), 'p.ev_a': t({ liveRows: 0, seqScan: 1 }), 'p.ev_b': t({ liveRows: 0, seqScan: 1 }) }));
+    };
+    expect(find(mk(0, 0), 'empty-table', 'p.ev')).toBeDefined();
+    expect(find(mk(0, null), 'empty-table', 'p.ev')).toBeDefined();
+    expect(find(mk(0, 1200), 'empty-table', 'p.ev')).toBeUndefined();
+  });
   it('stats on a replica: live rows are not used; the planner estimate decides, at low confidence', () => {
     const rc = makeCatalog({ tables: { 'p.e': { columns: ['id'], rows: 0 }, 'p.full': { columns: ['id'], rows: 40 } } });
     const fs = cleanupFindings(rc, { relationships: [] }, stats({ 'p.e': t({ liveRows: 0, seqScan: 2 }), 'p.full': t({ liveRows: 0, seqScan: 2 }) }, { context: ctx({ inRecovery: true }) }));

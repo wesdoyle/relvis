@@ -56,6 +56,24 @@ describe.skipIf(!dockerAvailable())('usage statistics (PostgreSQL 16)', () => {
     // Keys are sorted so the document JSON is deterministic.
     expect(Object.keys(s.tables)).toEqual([...Object.keys(s.tables)].sort());
   });
+  it('a populated table that is only read after a statistics reset is not reported empty', async () => {
+    // pg_stat_reset zeroes n_live_tup; autoanalyze only runs after writes, so a read-only table keeps 0 there
+    const url = pg.database([`
+      create schema app;
+      create table app.reference (id int primary key, v text);
+      insert into app.reference select g, 'r' from generate_series(1, 500) g;
+      analyze;
+      select pg_stat_force_next_flush();
+      select pg_stat_reset();
+      select count(*) from app.reference;
+      select pg_stat_force_next_flush();
+    `]);
+    const { catalog, stats } = await extractLiveWithStats(url, { stats: true });
+    expect(stats!.tables['app.reference']!.liveRows).toBe(0);
+    expect(catalog.tables.find((t) => t.id === 'app.reference')!.rowEstimate).toBe(500);
+    const findings = buildDocumentFromCatalog(catalog, {}, stats).analysis.findings;
+    expect(findings.find((f) => f.rule === 'empty-table' && f.subject.id === 'app.reference')).toBeUndefined();
+  });
   it('--no-stats returns null stats', async () => {
     const url = pg.database([setup]);
     const { stats } = await extractLiveWithStats(url, { stats: false });
