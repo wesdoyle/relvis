@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDocument, buildDocumentFromCatalog } from '@flowerd/core';
+import { dockerAvailable, usePostgres } from '../../core/test/helpers/docker-pg.ts';
 
 const bin = fileURLToPath(new URL('../bin/flowerd.mjs', import.meta.url));
 const tinySql = fileURLToPath(new URL('../../core/fixtures/tiny-schema.sql', import.meta.url));
@@ -60,9 +61,28 @@ describe('flowerd extract stats flags', () => {
     expect(r.stderr).toMatch(/notice: --no-stats, --unused-days and --min-window-days have no effect on dump extraction/);
     expect(run('extract', '--dump', tinySql).stderr).not.toMatch(/no effect/);
   });
+  it('warns for --dump --no-stats alone', () => {
+    const r = run('extract', '--dump', tinySql, '--no-stats');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toMatch(/notice: --no-stats, --unused-days and --min-window-days have no effect on dump extraction/);
+  });
   it('rejects --unused-days 0', () => {
     const r = run('extract', '--dump', tinySql, '--unused-days', '0');
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/--unused-days/);
+  });
+});
+
+describe.skipIf(!dockerAvailable())('flowerd extract --no-stats against a live database', () => {
+  const pg = usePostgres();
+  it('collects stats by default and none with --no-stats', () => {
+    const url = pg.database([tinySql]);
+    const dir = mkdtempSync(join(tmpdir(), 'flowerd-nostats-'));
+    const withStats = run('extract', '--url', url, '-o', join(dir, 'with.json'));
+    expect(withStats.status, withStats.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(dir, 'with.json'), 'utf8')).stats).toBeDefined();
+    const without = run('extract', '--url', url, '--no-stats', '-o', join(dir, 'without.json'));
+    expect(without.status, without.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(dir, 'without.json'), 'utf8')).stats).toBeUndefined();
   });
 });

@@ -16,7 +16,9 @@ export default defineCommand({
     'exclude-schema': { type: 'string', description: 'Skip these schemas (repeatable)' },
     'audit-pattern': { type: 'string', description: 'Regex for audit FK columns (repeatable)' },
     'hub-threshold': { type: 'string', description: 'Inbound FK count that marks a hub (default 8)' },
-    'no-stats': { type: 'boolean', default: false, description: 'Do not read usage statistics (live mode); findings then use structure only' },
+    // citty (mri) parses --no-stats as stats=false, so the flag is declared as its positive form; help shows it as
+    // --no-stats because the default is true, hence the negative description.
+    stats: { type: 'boolean', default: true, description: 'Do not read usage statistics (live mode); findings then use structure only' },
     'unused-days': { type: 'string', description: 'Days without use before an object counts as unused (default 90)' },
     'min-window-days': { type: 'string', description: 'Statistics window below which usage findings get low confidence (default 30)' },
     name: { type: 'string', description: 'Database name to record (dump mode)' },
@@ -50,19 +52,20 @@ export default defineCommand({
       if (!Number.isInteger(n) || n < 1) throw new CliError(`invalid --${flag} "${String(v)}": must be an integer >= 1`);
       analyzeOpts[key] = n;
     }
-    if (dump && (args['no-stats'] || args['unused-days'] !== undefined || args['min-window-days'] !== undefined)) {
+    const stats = args['stats'] !== false;
+    if (dump && (!stats || args['unused-days'] !== undefined || args['min-window-days'] !== undefined)) {
       console.error('notice: --no-stats, --unused-days and --min-window-days have no effect on dump extraction (usage statistics come only from a live database)');
     }
     const name = args['name'] as string | undefined;
-    let catalog; let stats: Stats | null = null;
+    let catalog; let collected: Stats | null = null;
     try {
       if (dump) catalog = await extractDump(readFileSync(dump, 'utf8'), { ...extract, ...(name ? { databaseName: name } : {}) });
-      else ({ catalog, stats } = await extractLiveWithStats(conn!, { ...extract, stats: !args['no-stats'], onNotice: printNotice }));
+      else ({ catalog, stats: collected } = await extractLiveWithStats(conn!, { ...extract, stats, onNotice: printNotice }));
     } catch (e) {
       if (e instanceof DumpParseError) throw new CliError(`${e.message}\nline ${e.line}: ${e.statement}`);
       throw connectionFailure(e);
     }
-    const doc = buildDocumentFromCatalog(catalog, analyzeOpts, stats);
+    const doc = buildDocumentFromCatalog(catalog, analyzeOpts, collected);
     const output = args['output'] as string | undefined;
     if (output) {
       writeDocument(output, doc);
