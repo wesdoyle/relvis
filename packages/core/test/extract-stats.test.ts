@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import { extractLiveWithStats } from '../src/index.ts';
+import postgres from 'postgres';
+import { buildDocumentFromCatalog, extractLiveWithStats } from '../src/index.ts';
 import { dockerAvailable, startReplica, usePostgres, type ReplicaPgServer } from './helpers/docker-pg.ts';
 
 // Building a primary key scans the heap once, so every table starts with seq_scan = 1. The setup's counters are flushed
@@ -116,5 +117,32 @@ describe.skipIf(!dockerAvailable())('usage statistics (streaming replica)', () =
     expect(catalog.tables.length).toBe(4);
     expect(stats!.context.inRecovery).toBe(true);
     expect(stats!.tables['app.read_only']).toBeDefined();
+  }, 60_000);
+  it('a standby counts its own reads but no replayed writes, and findings rest on reads alone', async () => {
+    // written on the primary (the helper waits until the standby has replayed it); analyze keeps the planner estimate honest
+    const { standby } = await server!.database([setup, `
+      insert into app.written select g, 'w' from generate_series(1, 1000) g;
+      update app.written set v = 'u' where id <= 500;
+      analyze app.written;
+    `]);
+    const sql = postgres(standby, { max: 1 });
+    try {
+      await sql`select count(*) from app.read_only`;
+      await sql`select pg_stat_force_next_flush()`;
+    } finally { await sql.end(); }
+    const { catalog, stats } = await extractLiveWithStats(standby, { stats: true });
+    const s = stats!;
+    expect(s.context.inRecovery).toBe(true);
+    expect(s.tables['app.written']).toMatchObject({ insertedRows: 0, updatedRows: 0, deletedRows: 0, liveRows: 0 });
+    expect(s.tables['app.read_only']!.seqScan).toBeGreaterThanOrEqual(1);
+    const findings = buildDocumentFromCatalog(catalog, {}, s).analysis.findings;
+    const written = findings.find((f) => f.rule === 'unused-table' && f.subject.id === 'app.written')!;
+    expect(written.evidence.join(' ')).not.toMatch(/rows inserted/);
+    expect(written.evidence).toContain('Read on this replica only; writes are not counted on replicas.');
+    expect(findings.find((f) => f.subject.id === 'app.read_only' && f.rule === 'unused-table')).toBeUndefined();
+    expect(findings.filter((f) => f.rule === 'write-only-table' || f.rule === 'static-table')).toEqual([]);
+    // empty-table may only come from the planner estimate there, never from the standby's zero live-row counters
+    expect(findings.find((f) => f.rule === 'empty-table' && f.subject.id === 'app.written')).toBeUndefined();
+    for (const f of findings.filter((x) => x.rule === 'empty-table')) expect(f.evidence[0]).toMatch(/^Row estimate is 0/);
   }, 60_000);
 });

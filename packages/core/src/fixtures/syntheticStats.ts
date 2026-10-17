@@ -15,7 +15,9 @@ type Profile = 'active' | 'static' | 'write-only' | 'idle' | 'stale';
  * that many others reference (hubs) busy, as they would be in a real database. When the catalog has views, the
  * first view whose tables are all non-hubs is made dead (every table it reads is idle), and when it has plain
  * indexes at least one is guaranteed unused, so every usage rule can be shown on a small real schema.
- * With `replica` the statistics come from a standby, which lowers the confidence of the findings.
+ * With `replica` the statistics come from a standby, which lowers the confidence of the findings. A standby does
+ * not count writes replayed from the primary, so its write, live-row, dead-row and maintenance counters are zeroed
+ * as a real one reports them (after all draws, so the read counters match the primary profile).
  */
 export function syntheticStats(catalog: Catalog, opts: { seed: number; collectedAt: string; replica?: boolean }): Stats {
   const rand = rng(opts.seed ^ 0x5eed);
@@ -63,14 +65,15 @@ export function syntheticStats(catalog: Catalog, opts: { seed: number; collected
     const upd = written ? Math.floor(writes * 0.3) : 0;
     const del = written ? writes - ins - upd : 0;
     const lastRead = profile === 'active' ? recentScan : profile === 'stale' ? staleScan : profile === 'static' ? staticScan : null;
+    const counted = opts.replica !== true;
     tables[t.id] = {
       seqScan: seq, idxScan: idx,
       lastSeqScan: seq > 0 ? lastRead : null, lastIdxScan: idx > 0 ? lastRead : null,
-      insertedRows: ins, updatedRows: upd, deletedRows: del,
-      liveRows: profile === 'idle' && emptyIdle && !idleTable(t.id) ? 0 : rowEstimate,
-      deadRows: written ? Math.floor(del * 0.5) : 0,
-      modifiedSinceAnalyze: written ? Math.floor(upd * 0.2) : 0,
-      lastVacuum: null, lastAutovacuum: written ? recentScan : null, lastAnalyze: null, lastAutoanalyze: written ? recentScan : null,
+      insertedRows: counted ? ins : 0, updatedRows: counted ? upd : 0, deletedRows: counted ? del : 0,
+      liveRows: !counted || (profile === 'idle' && emptyIdle && !idleTable(t.id)) ? 0 : rowEstimate,
+      deadRows: counted && written ? Math.floor(del * 0.5) : 0,
+      modifiedSinceAnalyze: counted && written ? Math.floor(upd * 0.2) : 0,
+      lastVacuum: null, lastAutovacuum: counted && written ? recentScan : null, lastAnalyze: null, lastAutoanalyze: counted && written ? recentScan : null,
     };
   }
 

@@ -70,7 +70,7 @@ A live extraction also reads the server's cumulative usage counters (`pg_stat_us
 
 The statistics views need no `SELECT` on your tables, so a read-only role can read them; only the column statistics (`pg_stats`) are limited to columns the role may select. A query the role cannot run is skipped with a warning, and `flowerd check` shows which counters the role can read and which it cannot on its `usage stats` line.
 
-The counters cover the period since the last statistics reset (before PostgreSQL 15, also since the last server restart). On a read replica they do not include writes made on the primary, so findings based on writes are unreliable there. The first line of every report says what period the counters cover and where they were read.
+The counters cover the period since the last statistics reset (before PostgreSQL 15, also since the last server restart). On a read replica they do not include writes made on the primary, so the write-based findings (write-only, static, and empty by live-row count) are skipped there, and an unused table on a replica means no reads on that replica. The first line of every report says what period the counters cover and where they were read.
 
 ```
 node packages/cli/bin/flowerd.mjs extract --url postgres://... -o schema.json

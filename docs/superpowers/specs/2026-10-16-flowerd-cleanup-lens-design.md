@@ -90,14 +90,16 @@ Thresholds are options with defaults; CLI flags set them.
 Confidence:
 - `high`: window ≥ `minWindowDays` (default 30) on a primary (`inRecovery = false`).
 - `medium`: window ≥ `minWindowDays` on a replica for read-based rules (reads counted on that replica only), or PG < 16 for `unused-table` (no last-scan times).
-- `low`: window < `minWindowDays`, or any write-based rule evaluated on a replica (replicas do not count replayed writes). Write-based rules on a replica are emitted with `low` confidence and an evidence line saying so.
+- `low`: window < `minWindowDays`.
+
+Replicas: a hot standby does not count writes replayed from the primary, so its insert, update, delete and live-row counters are always 0. On a replica (`inRecovery = true`) the write-based rules (`write-only-table`, `static-table`, and the stats form of `empty-table`) are skipped rather than emitted, because their inputs carry no information there; `empty-table` falls back to the planner estimate (`reltuples = 0`) at `low` confidence, as without stats. `unused-table` on a replica rests on reads only: it fires when the table has no reads on that replica in the window (or, on PG16+, its latest read there is older than `unusedDays`), states no write counts, and carries the line "Read on this replica only; writes are not counted on replicas."
 
 Score: `cleanupScore` = max over the table's findings of (severity weight × confidence weight), weights high 1.0 / medium 0.6 / low 0.3, so one strong signal is enough and weak signals do not add up to a false strong one.
 
 ### 3.3 Evidence lines
 
 Every finding carries concrete, dated lines, for example:
-- "No reads in 212 days (counters since 2026-03-18)."
+- "No reads in 212 days (counters since 2026-03-18)." (on a replica: "No reads on this replica in 212 days (counters since 2026-03-18).")
 - "Last read 2025-03-14 (583 days ago)." (PG16+)
 - "0 rows inserted, updated or deleted in 212 days."
 - "No foreign keys in or out; no views depend on it."

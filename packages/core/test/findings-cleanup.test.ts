@@ -52,13 +52,32 @@ describe('cleanup rules', () => {
     const s2 = stats(s.tables, { context: ctx({ statsReset: '2026-10-12T00:00:00Z' }) });
     expect(find(cleanupFindings(catalog, rels, s2), 'unused-table', 'p.idle')!.confidence).toBe('low');
   });
-  it('replica: read rules medium, write rules low with an evidence line', () => {
-    const s2 = stats(s.tables, { context: ctx({ inRecovery: true }) });
+  it('replica: unused-table rests on reads only, medium confidence, with the replica line and no write counts', () => {
+    // a hot standby reports zero writes and zero live rows for every table
+    const rep = (o: Partial<TableStats> = {}) => t({ liveRows: 0, ...o });
+    const s2 = stats({ 'p.users': rep({ seqScan: 5 }), 'p.orders': rep({ idxScan: 9 }), 'p.idle': rep(), 'p.log': rep(), 'p.ref': rep({ seqScan: 50 }), 'p.orders_old': rep(), 'p.radar_20160323': rep({ seqScan: 1 }) }, { context: ctx({ inRecovery: true }) });
     const fs2 = cleanupFindings(catalog, rels, s2);
-    expect(find(fs2, 'unused-table', 'p.idle')!.confidence).toBe('medium');
-    const st = find(fs2, 'static-table', 'p.ref')!;
-    expect(st.confidence).toBe('low');
-    expect(st.evidence.join(' ')).toMatch(/replica/i);
+    expect(find(fs2, 'unused-table', 'p.idle')).toMatchObject({ severity: 'high', confidence: 'medium', summary: 'No reads on this replica in the statistics window.',
+      evidence: ['No reads on this replica in 212 days (counters since 2026-03-18).', 'Read on this replica only; writes are not counted on replicas.'] });
+    expect(find(fs2, 'unused-table', 'p.log')).toBeDefined();
+    for (const f of fs2) expect(f.evidence.join(' ')).not.toMatch(/rows inserted/);
+    // write-based rules have only zeros to go on there
+    for (const rule of ['write-only-table', 'static-table', 'empty-table']) expect(fs2.filter((f) => f.rule === rule), rule).toEqual([]);
+  });
+  it('replica: write counters are ignored, so a table written on the primary but unread here is unused, not write-only', () => {
+    const s2 = stats({ ...s.tables, 'p.log': t({ insertedRows: 400 }) }, { context: ctx({ inRecovery: true }) });
+    const fs2 = cleanupFindings(catalog, rels, s2);
+    expect(find(fs2, 'write-only-table', 'p.log')).toBeUndefined();
+    expect(find(fs2, 'unused-table', 'p.log')!.evidence[1]).toBe('Read on this replica only; writes are not counted on replicas.');
+    expect(find(fs2, 'static-table', 'p.ref')).toBeUndefined();
+  });
+  it('replica: a stale last read is reported as a read on this replica; a short window gives low confidence', () => {
+    const s2 = stats({ 'p.ref': t({ seqScan: 50, lastSeqScan: '2025-03-14T00:00:00Z', liveRows: 0 }) }, { context: ctx({ inRecovery: true }) });
+    const f = find(cleanupFindings(catalog, rels, s2), 'unused-table', 'p.ref')!;
+    expect(f.summary).toBe('Not read on this replica since 2025-03-14.');
+    expect(f.evidence).toEqual(['Last read on this replica 2025-03-14 (581 days ago); 50 reads in 212 days (counters since 2026-03-18).', 'Read on this replica only; writes are not counted on replicas.']);
+    const short = stats({ 'p.idle': t({ liveRows: 0 }) }, { context: ctx({ inRecovery: true, statsReset: '2026-10-12T00:00:00Z' }) });
+    expect(find(cleanupFindings(catalog, rels, short), 'unused-table', 'p.idle')!.confidence).toBe('low');
   });
   it('PG15 without last-scan times caps unused-table at medium', () => {
     const s2 = stats(s.tables, { context: ctx({ serverVersionNum: 150008 }) });
@@ -142,11 +161,11 @@ describe('empty-table', () => {
     expect(find(fs, 'empty-table', 'p.e')).toMatchObject({ severity: 'medium', confidence: 'high', evidence: ['0 live rows; 0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18).'] });
     expect(find(fs, 'empty-table', 'p.w')).toBeUndefined();
   });
-  it('stats on a replica: low confidence with a replica evidence line', () => {
-    const fs = cleanupFindings(ec, { relationships: [] }, stats({ 'p.e': t({ liveRows: 0, seqScan: 2 }) }, { context: ctx({ inRecovery: true }) }));
-    const f = find(fs, 'empty-table', 'p.e')!;
-    expect(f.confidence).toBe('low');
-    expect(f.evidence[1]).toMatch(/replica/);
+  it('stats on a replica: live rows are not used; the planner estimate decides, at low confidence', () => {
+    const rc = makeCatalog({ tables: { 'p.e': { columns: ['id'], rows: 0 }, 'p.full': { columns: ['id'], rows: 40 } } });
+    const fs = cleanupFindings(rc, { relationships: [] }, stats({ 'p.e': t({ liveRows: 0, seqScan: 2 }), 'p.full': t({ liveRows: 0, seqScan: 2 }) }, { context: ctx({ inRecovery: true }) }));
+    expect(find(fs, 'empty-table', 'p.e')).toMatchObject({ confidence: 'low', evidence: ['Row estimate is 0; usage statistics from a replica cannot confirm it, because writes are not counted on replicas.'] });
+    expect(find(fs, 'empty-table', 'p.full')).toBeUndefined();
   });
   it('without stats: rowEstimate 0 gives low confidence; views and foreign tables are excluded', () => {
     const nc = makeCatalog({ tables: { 'p.e': { columns: ['id'], rows: 0 }, 'p.full': { columns: ['id'], rows: 40 }, 'p.unknown': { columns: ['id'] }, 'p.v': { columns: ['id'], kind: 'view', rows: 0 }, 'p.f': { columns: ['id'], kind: 'foreign', rows: 0 } } });
@@ -179,12 +198,7 @@ describe('rule details', () => {
     expect(find(fs, 'unused-index', 'p.a.a_k_excl')).toBeUndefined();
     expect(find(fs, 'unused-index', 'p.a.a_k_idx')!.evidence).toEqual(['Index a_k_idx never scanned in 212 days (counters since 2026-03-18); 1.2 MB.']);
   });
-  it('replica: unused-index medium, write-only-table low with a replica line', () => {
-    const lc = makeCatalog({ tables: { 'p.log': { columns: ['id'] } } });
-    const fs = cleanupFindings(lc, { relationships: [] }, stats({ 'p.log': t({ insertedRows: 400 }) }, { context: ctx({ inRecovery: true }) }));
-    const w = find(fs, 'write-only-table', 'p.log')!;
-    expect(w.confidence).toBe('low');
-    expect(w.evidence).toEqual(['400 rows inserted, updated or deleted, but no reads in 212 days (counters since 2026-03-18).', 'Collected on a replica: writes are not counted on replicas, so the write counts here are not reliable.']);
+  it('replica: unused-index medium with a replica line', () => {
     const fi = cleanupFindings(ic, { relationships: [] }, stats({ 'p.a': t({ seqScan: 3 }) }, { indexes: istats, context: ctx({ inRecovery: true }) }));
     const i = find(fi, 'unused-index', 'p.a.a_k_idx')!;
     expect(i.confidence).toBe('medium');

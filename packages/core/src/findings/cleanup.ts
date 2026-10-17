@@ -64,23 +64,28 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
     }
   }
 
-  if (!stats) {
-    // A partitioned parent's own reltuples is 0 on older servers whatever its partitions hold, so judge it by its partitions.
-    const partitionEstimates = new Map<string, Array<number | null>>();
-    for (const t of catalog.tables) {
-      const r = roots.get(t.id);
-      if (r !== undefined && t.kind === 'partition') partitionEstimates.set(r, [...(partitionEstimates.get(r) ?? []), t.rowEstimate]);
-    }
+  // A partitioned parent's own reltuples is 0 on older servers whatever its partitions hold, so judge it by its partitions.
+  const partitionEstimates = new Map<string, Array<number | null>>();
+  for (const t of catalog.tables) {
+    const r = roots.get(t.id);
+    if (r !== undefined && t.kind === 'partition') partitionEstimates.set(r, [...(partitionEstimates.get(r) ?? []), t.rowEstimate]);
+  }
+  /** empty-table from the planner estimate alone, for documents whose usage statistics cannot say whether a table holds rows. */
+  const estimateEmpty = (unconfirmed: string) => {
     for (const t of subjects) {
       if (t.kind === 'view' || t.kind === 'foreign') continue;
       const parts = partitionEstimates.get(t.id);
       if (parts) {
         if (parts.every((n) => n === 0))
-          push('empty-table', 'table', t.id, t.id, 'medium', 'low', 'Has no rows according to the planner estimate.', [`Row estimate is 0 in all ${plural(parts.length, 'partition')}; this document has no usage statistics to confirm it.`]);
+          push('empty-table', 'table', t.id, t.id, 'medium', 'low', 'Has no rows according to the planner estimate.', [`Row estimate is 0 in all ${plural(parts.length, 'partition')}; ${unconfirmed}`]);
       } else if (t.rowEstimate === 0) {
-        push('empty-table', subjectKind(t), t.id, t.id, 'medium', 'low', 'Has no rows according to the planner estimate.', ['Row estimate is 0; this document has no usage statistics to confirm it.']);
+        push('empty-table', subjectKind(t), t.id, t.id, 'medium', 'low', 'Has no rows according to the planner estimate.', [`Row estimate is 0; ${unconfirmed}`]);
       }
     }
+  };
+
+  if (!stats) {
+    estimateEmpty('this document has no usage statistics to confirm it.');
     return sortFindings(out);
   }
 
@@ -89,11 +94,13 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
   const span = win.days === null ? 'the statistics window (start unknown)' : `${win.lowerBound ? 'at least ' : ''}${win.days} days`;
   const since = win.start === null ? '' : win.lowerBound ? ` (server up since ${isoDate(win.start)})` : ` (counters since ${isoDate(win.start)})`;
   const shortWindow: Confidence = win.days === null || win.days < minWindowDays ? 'low' : 'high';
-  // A replica counts its own reads only, and does not count writes replayed from the primary.
-  const readConf = minConf(shortWindow, ctx.inRecovery ? 'medium' : 'high');
-  const writeConf = minConf(shortWindow, ctx.inRecovery ? 'low' : 'high');
-  const readNote = ctx.inRecovery ? ['Reads counted on this replica only; reads on the primary are not included.'] : [];
-  const writeNote = ctx.inRecovery ? ['Collected on a replica: writes are not counted on replicas, so the write counts here are not reliable.'] : [];
+  // A replica counts its own reads only. It does not count writes replayed from the primary, so its insert, update,
+  // delete and live-row counters are always 0: rules that rest on them are not evaluated there, and unused-table
+  // rests on reads alone.
+  const replica = ctx.inRecovery;
+  const readConf = minConf(shortWindow, replica ? 'medium' : 'high');
+  const writeConf = shortWindow;
+  const readNote = replica ? ['Reads counted on this replica only; reads on the primary are not included.'] : [];
   // last_seq_scan / last_idx_scan exist from PostgreSQL 16
   const noLastScan = ctx.serverVersionNum < 160000;
   const rolled = rolledUpTableStats(catalog, stats);
@@ -111,20 +118,26 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
     const lastRead = laterIso(s.lastSeqScan, s.lastIdxScan);
     const staleRead = lastRead !== null && daysBetween(lastRead, now) > unusedDays;
     const writeLine = `0 rows inserted, updated or deleted in ${span}${since}.`;
-    if (writes === 0 && (reads === 0 || staleRead)) {
-      const readLine = reads === 0 ? `No reads in ${span}${since}.` : `Last read ${isoDate(lastRead!)} (${daysBetween(lastRead!, now)} days ago); ${plural(reads, 'read')} in ${span}${since}.`;
+    if ((replica || writes === 0) && (reads === 0 || staleRead)) {
+      const here = replica ? ' on this replica' : '';
+      const readLine = reads === 0 ? `No reads${here} in ${span}${since}.` : `Last read${here} ${isoDate(lastRead!)} (${daysBetween(lastRead!, now)} days ago); ${plural(reads, 'read')} in ${span}${since}.`;
       const conf = minConf(readConf, noLastScan && lastRead === null ? 'medium' : 'high');
       const lastScanNote = noLastScan ? [`PostgreSQL ${Math.floor(ctx.serverVersionNum / 10000)} does not record last-scan times, so only the counters are checked.`] : [];
       unused.set(t.id, conf);
-      push('unused-table', kind, t.id, t.id, 'high', conf, reads === 0 ? 'No reads and no writes in the statistics window.' : `Not read since ${isoDate(lastRead!)} and no writes in the statistics window.`, [readLine, writeLine, ...lastScanNote, ...readNote]);
-    } else if (writes > 0 && reads === 0) {
-      push('write-only-table', kind, t.id, t.id, 'medium', writeConf, 'Written to but never read.', [`${plural(writes, 'row')} inserted, updated or deleted, but no reads in ${span}${since}.`, ...writeNote]);
-    } else if (reads > 0 && writes === 0 && !referenced.has(t.id)) {
-      push('static-table', kind, t.id, t.id, 'low', writeConf, 'Read but never written, and no foreign key references it.', [`${plural(reads, 'read')} and no writes in ${span}${since}.`, 'No foreign keys reference it.', ...writeNote]);
+      if (replica) {
+        push('unused-table', kind, t.id, t.id, 'high', conf, reads === 0 ? 'No reads on this replica in the statistics window.' : `Not read on this replica since ${isoDate(lastRead!)}.`, [readLine, ...lastScanNote, 'Read on this replica only; writes are not counted on replicas.']);
+      } else {
+        push('unused-table', kind, t.id, t.id, 'high', conf, reads === 0 ? 'No reads and no writes in the statistics window.' : `Not read since ${isoDate(lastRead!)} and no writes in the statistics window.`, [readLine, writeLine, ...lastScanNote]);
+      }
+    } else if (!replica && writes > 0 && reads === 0) {
+      push('write-only-table', kind, t.id, t.id, 'medium', writeConf, 'Written to but never read.', [`${plural(writes, 'row')} inserted, updated or deleted, but no reads in ${span}${since}.`]);
+    } else if (!replica && reads > 0 && writes === 0 && !referenced.has(t.id)) {
+      push('static-table', kind, t.id, t.id, 'low', writeConf, 'Read but never written, and no foreign key references it.', [`${plural(reads, 'read')} and no writes in ${span}${since}.`, 'No foreign keys reference it.']);
     }
-    if (s.liveRows === 0 && writes === 0)
-      push('empty-table', kind, t.id, t.id, 'medium', writeConf, 'Has no rows and nothing was written to it.', [`0 live rows; ${writeLine}`, ...writeNote]);
+    if (!replica && s.liveRows === 0 && writes === 0)
+      push('empty-table', kind, t.id, t.id, 'medium', writeConf, 'Has no rows and nothing was written to it.', [`0 live rows; ${writeLine}`]);
   }
+  if (replica) estimateEmpty('usage statistics from a replica cannot confirm it, because writes are not counted on replicas.');
 
   const constraintNames = new Set(catalog.constraints.map((k) => `${k.table}.${k.name}`));
   // the statistics views do not track scans of a partitioned table's own index, only of its partitions' indexes

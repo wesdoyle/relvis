@@ -35,12 +35,15 @@ describe('syntheticStats coherence', () => {
       if ((t.idxScan ?? 0) > 0) expect(Date.parse(t.lastIdxScan!)).toBeGreaterThan(reset);
     }
   });
-  it('shows an unused index, a dead view and mixed confidence on a replica', async () => {
+  it('pagila\'s replica stats look like a real standby: reads only, so only read-based rules fire', async () => {
     const { readFileSync } = await import('node:fs');
     const doc = JSON.parse(readFileSync(new URL('../fixtures/pagila.json', import.meta.url), 'utf8'));
     expect(doc.stats.context.inRecovery).toBe(true);
+    for (const t of Object.values(doc.stats.tables) as Array<Record<string, number>>)
+      expect([t.insertedRows, t.updatedRows, t.deletedRows, t.liveRows, t.deadRows, t.modifiedSinceAnalyze]).toEqual([0, 0, 0, 0, 0, 0]);
     const rules = new Set(doc.analysis.findings.map((f: { rule: string }) => f.rule));
-    for (const r of ['unused-table', 'unused-index', 'dead-view', 'empty-table', 'write-only-table']) expect(rules.has(r)).toBe(true);
-    expect(new Set(doc.analysis.findings.map((f: { confidence: string }) => f.confidence)).size).toBeGreaterThan(1);
+    for (const r of ['unused-table', 'unused-index', 'dead-view']) expect(rules.has(r)).toBe(true);
+    for (const r of ['write-only-table', 'static-table']) expect(rules.has(r)).toBe(false);
+    for (const f of doc.analysis.findings as Array<{ rule: string; evidence: string[] }>) expect(f.evidence.join(' ')).not.toMatch(/rows inserted/);
   });
 });
