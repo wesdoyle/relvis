@@ -1,5 +1,5 @@
-import { buildDocumentFromCatalog, extractLive } from '@flowerd/core';
 import { getCachedDocument } from '../utils/schemaCache';
+import { loadLiveDocument } from '../utils/liveDocument';
 import { connectionFromConfig, describeLiveFailure } from '../utils/liveConnection';
 
 // Notices (for example an unverified TLS certificate) are logged once, not on every cache refresh.
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const ttl = Number(config.cacheTtlSeconds);
   const ttlSeconds = Number.isFinite(ttl) && ttl >= 0 ? ttl : 300;
   try {
-    return await getCachedDocument(async () => buildDocumentFromCatalog(await extractLive(conn, { onNotice })), ttlSeconds * 1000);
+    return await getCachedDocument(() => loadLiveDocument(conn, onNotice), ttlSeconds * 1000);
   } catch (e) {
     const f = describeLiveFailure(e, conn);
     throw createError({ statusCode: 500, message: f.message, data: { hint: f.hint, host: f.host, database: f.database } });
