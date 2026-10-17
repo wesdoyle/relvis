@@ -133,4 +133,13 @@ describe('Inspector', () => {
     expect(w.text()).toContain('Billing · 3'); expect(w.text()).not.toContain('other · 3');
     expect(mount(Inspector, { props: { ...base, doc: d, sel: a.id } }).text()).toContain('other · 3');
   });
+  it('puts Health in a closed details under structure and open under cleanup', () => {
+    const closed = mount(Inspector, { props: { ...base, sel: 'app.users', lens: 'structure' } });
+    const fold = closed.find('details.health-fold');
+    expect(fold.exists()).toBe(true);
+    expect(fold.attributes('open')).toBeUndefined();
+    const cleanup = mount(Inspector, { props: { ...base, sel: 'app.users', lens: 'cleanup' } });
+    expect(cleanup.find('details.health-fold').exists()).toBe(false);
+    expect(cleanup.find('.health').exists()).toBe(true);
+  });
 });

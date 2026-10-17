@@ -3,10 +3,12 @@ import { clusterLabel } from '~/utils/clusterName';
 import { NOTE_MAX, NOTE_HINT_AT } from '~/utils/notes';
 import type { SchemaDocument, Table } from '@flowerd/core/browser';
 import { tableDdl } from '~/utils/ddl';
-const props = defineProps<{ doc: SchemaDocument; table: Table; note: string; hidden: boolean; pinned: boolean; clusterNames?: Record<string, string> }>();
+import InspectorHealth from './InspectorHealth.vue';
+const props = defineProps<{ doc: SchemaDocument; table: Table; note: string; hidden: boolean; pinned: boolean; clusterNames?: Record<string, string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
 const clusterText = computed(() => { const id = props.doc.analysis.tableCluster[props.table.id]; const c = props.doc.analysis.clusters.find((x) => x.id === id); return id ? (c ? clusterLabel(c, props.clusterNames) : id) : ''; });
-defineEmits<{ focus: [id: string]; select: [id: string]; note: [text: string]; toggleHidden: []; togglePinned: []; startPath: [] }>();
+defineEmits<{ focus: [id: string]; select: [id: string]; note: [text: string]; toggleHidden: []; togglePinned: []; startPath: []; dismiss: [findingId: string]; restore: [findingId: string] }>();
 const MAX_CHILDREN = 5;
+const noDismissed = new Set<string>();
 const cols = computed(() => props.doc.catalog.columns.filter((c) => c.table === props.table.id).sort((a, b) => a.ordinal - b.ordinal));
 const cons = computed(() => props.doc.catalog.constraints.filter((k) => k.table === props.table.id));
 const pk = computed(() => new Set(cons.value.find((k) => k.kind === 'primary')?.columns ?? []));
@@ -42,6 +44,11 @@ const size = (b: number | null) => b === null ? null : b < 1e6 ? `${Math.round(b
       <button type="button" :aria-pressed="pinned" @click="$emit('togglePinned')">{{ pinned ? 'Unpin' : 'Pin' }}</button>
       <button type="button" :aria-pressed="hidden" @click="$emit('toggleHidden')">{{ hidden ? 'Show' : 'Hide' }}</button>
     </div>
+    <InspectorHealth v-if="lens === 'cleanup'" :doc="doc" :table="table.id" :dismissed="dismissed ?? noDismissed" @dismiss="$emit('dismiss', $event)" @restore="$emit('restore', $event)" />
+    <details v-else class="health-fold">
+      <summary>Health</summary>
+      <InspectorHealth :doc="doc" :table="table.id" :dismissed="dismissed ?? noDismissed" :heading="false" @dismiss="$emit('dismiss', $event)" @restore="$emit('restore', $event)" />
+    </details>
     <h3>Columns ({{ cols.length }})</h3>
     <ul class="cols">
       <li v-for="c in cols" :key="c.name">

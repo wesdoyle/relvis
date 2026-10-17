@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { SchemaDocument } from '@flowerd/core/browser';
 import { resolveSelection } from '~/utils/selection';
-const props = defineProps<{ doc: SchemaDocument; sel: string | null; notes: Record<string, string>; hiddenTables: Set<string>; pinned: Set<string>; clusterNames?: Record<string, string> }>();
-defineEmits<{ focus: [id: string]; select: [id: string]; note: [id: string, text: string]; toggleHidden: [id: string]; togglePinned: [id: string]; startPath: [id: string] }>();
+const props = defineProps<{ doc: SchemaDocument; sel: string | null; notes: Record<string, string>; hiddenTables: Set<string>; pinned: Set<string>; clusterNames?: Record<string, string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
+defineEmits<{ focus: [id: string]; select: [id: string]; note: [id: string, text: string]; toggleHidden: [id: string]; togglePinned: [id: string]; startPath: [id: string]; dismiss: [findingId: string]; restore: [findingId: string] }>();
 const s = computed(() => resolveSelection(props.doc, props.sel));
 const root = ref<HTMLElement | null>(null);
 // When a selection change comes from inside the inspector, the focused row is replaced; move focus to the new heading.
@@ -17,9 +17,9 @@ watch(() => props.sel, async () => {
 <template>
   <div ref="root" class="inspector">
     <p v-if="!s" class="empty">Select a table, column or relationship.</p>
-    <InspectorTable v-else-if="s.kind === 'table'" :key="s.table.id" :doc="doc" :table="s.table" :cluster-names="clusterNames" :note="notes[s.table.id] ?? ''" :hidden="hiddenTables.has(s.table.id)" :pinned="pinned.has(s.table.id)"
+    <InspectorTable v-else-if="s.kind === 'table'" :key="s.table.id" :doc="doc" :table="s.table" :cluster-names="clusterNames" :lens="lens" :dismissed="dismissed" :note="notes[s.table.id] ?? ''" :hidden="hiddenTables.has(s.table.id)" :pinned="pinned.has(s.table.id)"
       @focus="$emit('focus', $event)" @select="$emit('select', $event)" @note="$emit('note', s.table.id, $event)"
-      @toggle-hidden="$emit('toggleHidden', s.table.id)" @toggle-pinned="$emit('togglePinned', s.table.id)" @start-path="$emit('startPath', s.table.id)" />
+      @toggle-hidden="$emit('toggleHidden', s.table.id)" @toggle-pinned="$emit('togglePinned', s.table.id)" @start-path="$emit('startPath', s.table.id)" @dismiss="$emit('dismiss', $event)" @restore="$emit('restore', $event)" />
     <InspectorColumn v-else-if="s.kind === 'column'" :key="`${s.table.id}.${s.column.name}`" :doc="doc" :table="s.table" :column="s.column" :note="notes[`${s.table.id}.${s.column.name}`] ?? ''"
       @focus="$emit('focus', $event)" @select="$emit('select', $event)" @note="$emit('note', `${s.table.id}.${s.column.name}`, $event)" />
     <InspectorRelationship v-else-if="s.kind === 'relationship'" :doc="doc" :rel="s.rel" @focus="$emit('focus', $event)" @select="$emit('select', $event)" />
@@ -55,6 +55,7 @@ watch(() => props.sel, async () => {
 .inspector .badge { display: inline-block; font-size: 10px; line-height: 15px; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--text); margin-left: 4px; font-family: var(--font-ui); font-weight: 500; vertical-align: middle; }
 .inspector pre { font-size: 11px; line-height: 1.45; background: var(--bg); padding: 8px; border-radius: 6px; overflow: auto; max-height: 16rem; margin: 0; border: 1px solid var(--border); }
 .inspector textarea { width: 100%; box-sizing: border-box; min-height: 4rem; font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px; resize: vertical; }
+.inspector summary { cursor: pointer; font-size: 11px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; font-weight: 600; margin: 14px 0 4px; }
 .inspector .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .inspector .actions button { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
 .inspector .actions button:hover { border-color: var(--accent); }

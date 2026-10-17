@@ -21,8 +21,10 @@ const { theme, cycle: toggleTheme } = useTheme();
 const noTables = new Set<string>();
 const effectiveHidden = computed(() => (showHidden.value ? noTables : hidden.value));
 const dimmedTables = computed(() => (showHidden.value ? hidden.value : noTables));
-// Finding ids the reader has dismissed; the map styling ignores them. Nothing populates it yet.
-const dismissedFindings = new Set<string>();
+// Finding ids the reader has dismissed this session; the map styling and the inspector's Health section both read it.
+// Not persisted yet.
+const dismissedFindings = ref(new Set<string>());
+const setDismissed = (id: string, on: boolean) => { const n = new Set(dismissedFindings.value); if (on) n.add(id); else n.delete(id); dismissedFindings.value = n; };
 const frameCluster = (id: string) => update({ view: 'map', t: null, c: id });
 
 const refreshError = ref<string | null>(null);
@@ -216,7 +218,8 @@ const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden,
           </p>
           <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables" :same-partition="samePartition" :hidden="hiddenKnown" :picked="state.path"
                      @choose="(i) => update({ pi: i })" @show="showPath" @clear="update({ path: null, pi: 0 })" @focus="focus" @enable-audit="update({ audit: true })" />
-          <Inspector :doc="doc" :cluster-names="clusterNames" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned"
+          <Inspector :doc="doc" :cluster-names="clusterNames" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned" :lens="state.lens" :dismissed="dismissedFindings"
+                     @dismiss="setDismissed($event, true)" @restore="setDismissed($event, false)"
                      @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"
                      @toggle-pinned="togglePinned" @start-path="(id) => (pendingPathStart = id)" />
         </div>
