@@ -103,3 +103,42 @@ describe('useTheme', () => {
     t.cycle(); await nextTick(); expect(t.theme.value).toBe('system'); expect(document.documentElement.hasAttribute('data-theme')).toBe(false); expect(localStorage.getItem('flowerd:theme')).toBeNull();
   });
 });
+describe('usePersonalState dismissed findings', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 250));
+  it('dismiss persists under the fingerprint key, a reload restores it, restore removes it, another fingerprint starts with none', async () => {
+    localStorage.clear();
+    const a = usePersonalState(ref('fpd'), ref('db'));
+    a.dismiss('unused-table:p.x');
+    expect(a.dismissedSet.value.has('unused-table:p.x')).toBe(true);
+    await settle();
+    expect(JSON.parse(localStorage.getItem('flowerd:fpd')!).dismissed).toEqual(['unused-table:p.x']);
+    const b = usePersonalState(ref('fpd'), ref('db'));
+    expect([...b.dismissedSet.value]).toEqual(['unused-table:p.x']);
+    b.restore('unused-table:p.x');
+    expect(b.dismissedSet.value.size).toBe(0);
+    await settle();
+    expect(JSON.parse(localStorage.getItem('flowerd:fpd')!).dismissed).toEqual([]);
+    a.dismiss('unused-table:p.y'); await settle();
+    expect(usePersonalState(ref('other-fp'), ref('db')).dismissedSet.value.size).toBe(0);
+  });
+  it('entries saved before dismissals existed load with none; an import copies dismissals', async () => {
+    localStorage.clear();
+    localStorage.setItem('flowerd:old1', JSON.stringify({ hidden: [], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null, database: 'db' }));
+    expect(usePersonalState(ref('old1'), ref('db')).dismissedSet.value.size).toBe(0);
+    localStorage.setItem('flowerd:old2', JSON.stringify({ hidden: [], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null, database: 'db', dismissed: ['unused-index:p.x.i', 3] }));
+    const s = usePersonalState(ref('new1'), ref('db'));
+    s.importFrom('old2');
+    expect([...s.dismissedSet.value]).toEqual(['unused-index:p.x.i']);
+    await settle();
+    expect(JSON.parse(localStorage.getItem('flowerd:new1')!).dismissed).toEqual(['unused-index:p.x.i']);
+  });
+  it('remembers the right panel tab', async () => {
+    localStorage.clear();
+    const a = usePersonalState(ref('tab'));
+    expect(a.rightTab.value).toBe('inspector');
+    a.setRightTab('findings'); await settle();
+    expect(usePersonalState(ref('tab')).rightTab.value).toBe('findings');
+    localStorage.setItem('flowerd:tab2', JSON.stringify({ rightTab: 'bogus' }));
+    expect(usePersonalState(ref('tab2')).rightTab.value).toBe('inspector');
+  });
+});

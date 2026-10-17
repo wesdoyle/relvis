@@ -249,6 +249,22 @@ describe('MapView', () => {
       expect(t.classes()).toContain('band-0');
       expect(t.classes()).not.toContain('ghost');
     });
+    it('dismissed findings drop out of the cluster header counts and the overview chip counts', async () => {
+      const cleanup = synthetic.analysis.findings.filter((f) => f.category === 'cleanup');
+      const flagged = (dis: Set<string>) => new Set(cleanup.filter((f) => !dis.has(f.id)).map((f) => f.subject.table));
+      // A cluster with at least two flagged tables, so its chip stays drawn after one is cleared.
+      const cluster = synthetic.analysis.clusters.find((c) => c.tables.filter((t) => flagged(new Set()).has(t)).length >= 2)!;
+      const table = cluster.tables.find((t) => flagged(new Set()).has(t))!;
+      const dismissed = new Set(cleanup.filter((f) => f.subject.table === table).map((f) => f.id));
+      const before = cluster.tables.filter((t) => flagged(new Set()).has(t)).length;
+      await mountMap(synthetic, { lens: 'cleanup' });
+      const header = () => w!.find(`[data-cluster="${cluster.id}"] [data-cluster-header]`);
+      expect(header().attributes('data-findings')).toBe(String(before));
+      expect(w!.find(`[data-overview-pill="${cluster.id}"]`).text()).toBe(String(before));
+      await w!.setProps({ dismissed }); await flush();
+      expect(header().attributes('data-findings')).toBe(String(before - 1));
+      expect(w!.find(`[data-overview-pill="${cluster.id}"]`).text()).toBe(String(before - 1));
+    });
     it('zoomed out, each overview label carries its cluster\'s share of flagged tables as a tinted chip and a count pill', async () => {
       await mountMap(synthetic, { lens: 'cleanup' });
       expect(w!.find('svg > g').attributes('data-lod')).toBe('names');

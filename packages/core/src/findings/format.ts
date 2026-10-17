@@ -4,11 +4,13 @@ import { statsWindow, isoDate } from './window.ts';
 // Browser-safe: the explorer's Findings export uses the same Markdown as the CLI.
 export interface FindingsFormatOptions { minSeverity?: Severity; includeLowConfidence?: boolean; exclude?: Set<string> }
 
-const TITLES: Record<FindingRule, string> = {
+/** Heading for each rule's group, shared by the CLI output and the explorer's Findings panel. */
+export const FINDING_RULE_TITLES: Record<FindingRule, string> = {
   'unused-table': 'Unused tables', 'write-only-table': 'Write-only tables', 'static-table': 'Static tables', 'empty-table': 'Empty tables',
   'orphan-table': 'Orphan tables', 'backup-named-table': 'Backup-named tables', 'unused-index': 'Unused indexes', 'dead-view': 'Dead views',
 };
-const ORDER: FindingRule[] = ['unused-table', 'write-only-table', 'dead-view', 'unused-index', 'empty-table', 'backup-named-table', 'static-table', 'orphan-table'];
+/** The order rule groups are listed in, most actionable first. */
+export const FINDING_RULE_ORDER: readonly FindingRule[] = ['unused-table', 'write-only-table', 'dead-view', 'unused-index', 'empty-table', 'backup-named-table', 'static-table', 'orphan-table'];
 const RANK = { high: 0, medium: 1, low: 2 } as const;
 
 /** One line saying what period the usage counters cover and where they were read, or that there are none. */
@@ -40,10 +42,10 @@ export function formatFindingsMarkdown(doc: SchemaDocument, o: FindingsFormatOpt
   const fs = visible(doc, o);
   const out = [`# Cleanup findings — ${cell(doc.catalog.database.name)}`, '', `_${coverageLine(doc)}_`, ''];
   if (!fs.length) return [...out, 'No findings.', ''].join('\n');
-  for (const rule of ORDER) {
+  for (const rule of FINDING_RULE_ORDER) {
     const group = fs.filter((f) => f.rule === rule).sort(byRank);
     if (!group.length) continue;
-    out.push(`## ${TITLES[rule]} (${group.length})`, '', `| ${rule === 'unused-index' ? 'Index' : rule === 'dead-view' ? 'View' : 'Table'} | Severity | Confidence | Evidence |`, '|---|---|---|---|');
+    out.push(`## ${FINDING_RULE_TITLES[rule]} (${group.length})`, '', `| ${rule === 'unused-index' ? 'Index' : rule === 'dead-view' ? 'View' : 'Table'} | Severity | Confidence | Evidence |`, '|---|---|---|---|');
     for (const f of group) out.push(`| ${cell(f.subject.id)} | ${f.severity} | ${f.confidence} | ${cell(f.evidence.join(' '))} |`);
     out.push('');
   }
@@ -53,10 +55,10 @@ export function formatFindingsMarkdown(doc: SchemaDocument, o: FindingsFormatOpt
 export function formatFindingsText(doc: SchemaDocument, o: FindingsFormatOptions = {}): string {
   const fs = visible(doc, o);
   const out = [`${doc.catalog.database.name}: ${fs.length} cleanup findings`, coverageLine(doc), ''];
-  for (const rule of ORDER) {
+  for (const rule of FINDING_RULE_ORDER) {
     const group = fs.filter((f) => f.rule === rule).sort(byRank);
     if (!group.length) continue;
-    out.push(`${TITLES[rule]} (${group.length})`);
+    out.push(`${FINDING_RULE_TITLES[rule]} (${group.length})`);
     for (const f of group) {
       out.push(`  ${f.subject.id.padEnd(48)} ${f.severity.padEnd(6)} ${f.confidence}`);
       for (const e of f.evidence) out.push(`      ${e.replace(/\r?\n|\r/g, '\n      ')}`);

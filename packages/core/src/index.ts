@@ -17,7 +17,7 @@ export type { AnalyzeOptions } from './analyze/options.ts';
 export { DEFAULT_AUDIT_PATTERNS } from './analyze/options.ts';
 export { buildFkGraph } from './analyze/graph.ts';
 export { cleanupFindings, cleanupScores, statsWindow, rolledUpTableStats, type CleanupOptions } from './findings/index.ts';
-export { coverageLine, formatFindingsMarkdown, formatFindingsText, type FindingsFormatOptions } from './findings/format.ts';
+export { coverageLine, formatFindingsMarkdown, formatFindingsText, FINDING_RULE_ORDER, FINDING_RULE_TITLES, type FindingsFormatOptions } from './findings/format.ts';
 export * from './query/index.ts';
 export { syntheticCatalog } from './fixtures/synthetic.ts';
 export { syntheticStats } from './fixtures/syntheticStats.ts';

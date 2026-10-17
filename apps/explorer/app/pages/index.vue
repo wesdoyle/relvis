@@ -14,17 +14,14 @@ const router = useRouter();
 const fingerprint = computed(() => doc.value?.catalog.database.fingerprint ?? null);
 const databaseName = computed(() => doc.value?.catalog.database.name ?? null);
 const personal = usePersonalState(fingerprint, databaseName);
-const { hidden, unfolded, notes, pinned, clusterNames, showHidden, railCollapsed, leftOpen, rightOpen } = personal;
-const { setNote, toggleHidden, togglePinned, toggleFold, renameCluster } = personal;
+const { hidden, unfolded, notes, pinned, clusterNames, showHidden, railCollapsed, leftOpen, rightOpen, rightTab, dismissedSet } = personal;
+const { setNote, toggleHidden, togglePinned, toggleFold, renameCluster, dismiss, restore } = personal;
 const { theme, cycle: toggleTheme } = useTheme();
 // H shows hidden tables (dimmed) without forgetting which ones are hidden.
 const noTables = new Set<string>();
 const effectiveHidden = computed(() => (showHidden.value ? noTables : hidden.value));
 const dimmedTables = computed(() => (showHidden.value ? hidden.value : noTables));
-// Finding ids the reader has dismissed this session; the map styling and the inspector's Health section both read it.
-// Not persisted yet.
-const dismissedFindings = ref(new Set<string>());
-const setDismissed = (id: string, on: boolean) => { const n = new Set(dismissedFindings.value); if (on) n.add(id); else n.delete(id); dismissedFindings.value = n; };
+const { tabs: rightTabs, selectTab } = useFindingsTab({ doc, state, update, dismissed: dismissedSet, rightTab, setRightTab: personal.setRightTab });
 const frameCluster = (id: string) => update({ view: 'map', t: null, c: id });
 
 const refreshError = ref<string | null>(null);
@@ -207,19 +204,21 @@ const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden,
       <section ref="stageEl" class="stage" tabindex="-1" aria-label="Diagram">
         <div v-if="refreshError" class="banner" role="alert"><span>{{ refreshError }}</span><button type="button" aria-label="Dismiss" @click="refreshError = null">×</button></div>
         <Notices :items="noticeItems" @dismiss="dismissNotice" />
-        <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :cluster-names="clusterNames" :lens="state.lens" :dismissed="dismissedFindings" />
-        <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :pinned="pinned" :path-tables="pathTables" :path-edges="pathEdges" :lens="state.lens" :dismissed="dismissedFindings" @toggle-fold="toggleFold" />
+        <MapView v-if="state.view === 'map'" ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :cluster-names="clusterNames" :lens="state.lens" :dismissed="dismissedSet" />
+        <FocusView v-else ref="activeView" :doc="doc" :hidden="effectiveHidden" :dimmed-tables="dimmedTables" :unfolded="unfolded" :pinned="pinned" :path-tables="pathTables" :path-edges="pathEdges" :lens="state.lens" :dismissed="dismissedSet" @toggle-fold="toggleFold" />
       </section>
-      <Panel :open="rightOpen" side="right" title="Inspector" @update:open="(v: boolean) => personal.setPanel('right', v)">
-        <div class="right-stack">
+      <Panel :open="rightOpen" side="right" title="Details" :tabs="rightTabs" :active-tab="rightTab" @update:open="(v: boolean) => personal.setPanel('right', v)" @update:active-tab="selectTab">
+        <FindingsPanel v-if="rightTab === 'findings'" :doc="doc" :dismissed="dismissedSet" :cluster-names="clusterNames"
+                       @focus="focus" @select="(id) => update({ sel: id })" @dismiss="dismiss" @restore="restore" />
+        <div v-else class="right-stack">
           <p v-if="pendingPathStart" class="path-hint" role="status">
             Finding a path from <code>{{ pendingPathStart }}</code>. Pick the destination table — search with ⌘K/Ctrl K or click a table.
             <button type="button" @click="pendingPathStart = null">Cancel</button>
           </p>
           <PathPanel v-if="state.path && pathEndpoints" :endpoints="pathEndpoints" :paths="pathList" :pi="state.pi" :audit="state.audit" :known="knownTables" :same-partition="samePartition" :hidden="hiddenKnown" :picked="state.path"
                      @choose="(i) => update({ pi: i })" @show="showPath" @clear="update({ path: null, pi: 0 })" @focus="focus" @enable-audit="update({ audit: true })" />
-          <Inspector :doc="doc" :cluster-names="clusterNames" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned" :lens="state.lens" :dismissed="dismissedFindings"
-                     @dismiss="setDismissed($event, true)" @restore="setDismissed($event, false)"
+          <Inspector :doc="doc" :cluster-names="clusterNames" :sel="state.sel" :notes="notes" :hidden-tables="hidden" :pinned="pinned" :lens="state.lens" :dismissed="dismissedSet"
+                     @dismiss="dismiss" @restore="restore"
                      @focus="focus" @select="(id) => update({ sel: id })" @note="setNote" @toggle-hidden="toggleHidden"
                      @toggle-pinned="togglePinned" @start-path="(id) => (pendingPathStart = id)" />
         </div>

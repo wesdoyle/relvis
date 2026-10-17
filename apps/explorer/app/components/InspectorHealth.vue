@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { coverageLine, partitionRoots, rolledUpTableStats, type SchemaDocument } from '@flowerd/core/browser';
-import { shortDate } from '~/utils/cleanupLens';
 const props = withDefaults(defineProps<{ doc: SchemaDocument; table: string; dismissed: Set<string>; heading?: boolean }>(), { heading: true });
 defineEmits<{ dismiss: [id: string]; restore: [id: string] }>();
 const roots = computed(() => partitionRoots(props.doc.catalog));
@@ -16,7 +15,9 @@ const stats = computed(() => {
   return isRoot.value ? rolledUpTableStats(props.doc.catalog, s).get(props.table) : s.tables[props.table];
 });
 const n = (v: number | null) => (v === null ? 'not collected' : v.toLocaleString('en-US'));
-const d = (v: string | null) => (v === null ? 'never' : shortDate(v));
+// ISO dates, as in the findings' evidence lines.
+const d = (v: string | null) => (v === null ? 'never' : v.slice(0, 10));
+const actionLabel = (verb: string, f: { rule: string; subject: { id: string } }) => `${verb} ${f.rule} finding for ${f.subject.id}`;
 const rows = computed(() => {
   const s = stats.value;
   if (!s) return [];
@@ -40,10 +41,10 @@ const rows = computed(() => {
           <span class="badge" :data-severity="f.severity">{{ f.severity }} severity</span><span class="badge" :data-confidence="f.confidence">{{ f.confidence }} confidence</span>
           <span v-if="dismissed.has(f.id)" class="badge">Dismissed</span>
         </p>
-        <p>{{ f.summary }}</p>
+        <p data-summary :class="{ struck: dismissed.has(f.id) }">{{ f.summary }}</p>
         <ul class="evidence"><li v-for="(e, i) in f.evidence" :key="i" class="muted">{{ e }}</li></ul>
-        <button v-if="dismissed.has(f.id)" type="button" class="link" data-action="restore" @click="$emit('restore', f.id)">Restore</button>
-        <button v-else type="button" class="link" data-action="dismiss" @click="$emit('dismiss', f.id)">Dismiss</button>
+        <button v-if="dismissed.has(f.id)" type="button" class="link" data-action="restore" :aria-label="actionLabel('Restore', f)" @click="$emit('restore', f.id)">Restore</button>
+        <button v-else type="button" class="link" data-action="dismiss" :aria-label="actionLabel('Dismiss', f)" @click="$emit('dismiss', f.id)">Dismiss</button>
       </li>
     </ul>
     <p v-if="!doc.stats" class="muted">No usage statistics in this document.</p>
@@ -58,7 +59,8 @@ const rows = computed(() => {
 </template>
 <style>
 .inspector .health .findings > li { padding: 4px 0 8px; border-bottom: 1px solid var(--border); }
-.inspector .health .findings > li.dismissed { opacity: 0.6; }
+/* Marked by the Dismissed label and a strike-through; fading the text would take it below AA contrast. */
+.inspector .health .struck { text-decoration: line-through; }
 .inspector .health .evidence { margin: 2px 0 4px; }
 .inspector .health dl.stats { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0; }
 .inspector .health dl.stats dt { color: var(--text-muted); }
