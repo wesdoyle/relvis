@@ -17,11 +17,11 @@ describe.skipIf(!dockerAvailable())('loadLiveDocument', () => {
   });
   it('a denied stats query becomes a warning, not a failed request', async () => {
     const url = pg.database([tiny, `
-      create role flowerd_nostat login password 'nostat';
-      grant usage on schema app to flowerd_nostat;
+      create role verdant_nostat login password 'nostat';
+      grant usage on schema app to verdant_nostat;
       revoke execute on function pg_relation_size(regclass) from public;
     `], 'nostat');
-    const doc = await loadLiveDocument(url.replace(/\/\/[^@]+@/, '//flowerd_nostat:nostat@'), () => {});
+    const doc = await loadLiveDocument(url.replace(/\/\/[^@]+@/, '//verdant_nostat:nostat@'), () => {});
     expect(doc.stats).toBeDefined();
     expect(doc.catalog.extraction.warnings.some((w) => w.code === 'stats_query_denied')).toBe(true);
   });

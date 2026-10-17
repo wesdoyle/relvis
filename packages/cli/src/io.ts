@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { parseDocument, type SchemaDocument } from '@flowerd/core';
+import { parseDocument, type SchemaDocument } from '@verdant/core';
 
 export class CliError extends Error {
   constructor(message: string, public exitCode = 2) { super(message); }
@@ -24,7 +24,7 @@ export function writeDocument(path: string, doc: SchemaDocument): void {
   writeFileSync(path, JSON.stringify(doc) + '\n');
 }
 
-export { maskCredentials } from '@flowerd/core';
+export { maskCredentials } from '@verdant/core';
 
 export function fail(e: unknown): never {
   const err = e as Error;

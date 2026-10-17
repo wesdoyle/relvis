@@ -34,7 +34,7 @@ export function query(page: Page): URLSearchParams {
 
 /** The last focus layout time the app recorded (ms spent in ELK in the worker). */
 export async function lastLayoutMs(page: Page): Promise<number | undefined> {
-  return page.evaluate(() => (window as { __flowerdLastLayoutMs?: number }).__flowerdLastLayoutMs);
+  return page.evaluate(() => (window as { __verdantLastLayoutMs?: number }).__verdantLastLayoutMs);
 }
 
 export function median(xs: number[]): number {

@@ -1,4 +1,4 @@
-import type { Relationship, SchemaDocument } from '@flowerd/core/browser';
+import type { Relationship, SchemaDocument } from '@verdant/core/browser';
 import type { EdgeMeta } from './focusLayout';
 
 const short = (id: string) => id.slice(id.lastIndexOf('.') + 1);

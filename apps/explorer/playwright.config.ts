@@ -3,11 +3,11 @@ import { defineConfig } from '@playwright/test';
 
 // One static server for both fixture sites (e2e-sites/pagila, e2e-sites/synthetic), so each is hosted under a subpath.
 // The port is free-at-start and chosen once by the runner; workers re-read this file and inherit it from the env.
-if (!process.env['FLOWERD_E2E_PORT']) {
+if (!process.env['VERDANT_E2E_PORT']) {
   const probe = "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})";
-  process.env['FLOWERD_E2E_PORT'] = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8' }).stdout.trim();
+  process.env['VERDANT_E2E_PORT'] = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8' }).stdout.trim();
 }
-const port = Number(process.env['FLOWERD_E2E_PORT']);
+const port = Number(process.env['VERDANT_E2E_PORT']);
 
 export default defineConfig({
   testDir: 'e2e',

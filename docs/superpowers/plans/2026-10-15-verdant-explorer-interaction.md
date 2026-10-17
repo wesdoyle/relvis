@@ -1,14 +1,14 @@
-# flowerd Explorer Interaction and Delivery Implementation Plan (Plan 2b)
+# verdant Explorer Interaction and Delivery Implementation Plan (Plan 2b)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Finish the explorer: app shell (top bar, rail, inspector, status strip), command palette search, inspector details, find-path, keyboard navigation, minimap, personal state in localStorage, theme, extraction report, the `flowerd build`/`serve` commands, and the Playwright end-to-end and performance suite on the generated static site.
+**Goal:** Finish the explorer: app shell (top bar, rail, inspector, status strip), command palette search, inspector details, find-path, keyboard navigation, minimap, personal state in localStorage, theme, extraction report, the `verdant build`/`serve` commands, and the Playwright end-to-end and performance suite on the generated static site.
 
-**Architecture:** Everything builds on Plan 2a's components and composables. Search is a precomputed in-memory index over the document. Personal state is a single JSON blob per schema fingerprint in localStorage behind a try/catch wrapper. `flowerd build` copies `schema.json` into the explorer's `public/`, runs `nuxt generate`, and copies `.output/public` to the requested directory. Playwright drives the generated site served by a static file server.
+**Architecture:** Everything builds on Plan 2a's components and composables. Search is a precomputed in-memory index over the document. Personal state is a single JSON blob per schema fingerprint in localStorage behind a try/catch wrapper. `verdant build` copies `schema.json` into the explorer's `public/`, runs `nuxt generate`, and copies `.output/public` to the requested directory. Playwright drives the generated site served by a static file server.
 
 **Tech Stack:** As Plan 2a, plus `@playwright/test` 1.64, `fuzzysort` for ranking, `sirv-cli` (dev dependency) to serve `dist/` in tests.
 
-**Spec:** `docs/superpowers/specs/2026-10-15-flowerd-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-15-verdant-design.md`
 
 **Prerequisite:** Plan 2a complete.
 
@@ -27,7 +27,7 @@
 2. localStorage quota errors or a `SecurityError` from a sandboxed iframe must not break the page: every read and write is guarded and the UI shows a one-time "personal state unavailable" notice. Test in Task 6.
 3. A personal note containing `<script>` must render as text, never HTML. Test in Task 3 (inspector renders notes with interpolation, test asserts the literal string appears and no script element exists).
 4. Pressing arrow keys while typing in the palette or the note field must edit text, not move the diagram selection. Test in Task 5.
-5. `flowerd build` run twice into the same output directory must replace stale assets rather than accumulate hashed bundles. Test in Task 8.
+5. `verdant build` run twice into the same output directory must replace stale assets rather than accumulate hashed bundles. Test in Task 8.
 
 ---
 
@@ -50,7 +50,7 @@
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import Rail from '../app/components/Rail.vue';
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
 
@@ -77,7 +77,7 @@ describe('Rail', () => {
 `Rail.vue`:
 ```vue
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 import { clusterHue } from '~/utils/palette';
 const props = defineProps<{ doc: SchemaDocument; selected: string | null; focused: string | null; collapsed: Set<string> }>();
 defineEmits<{ select: [id: string]; focus: [id: string]; frameCluster: [id: string]; toggle: [id: string] }>();
@@ -118,14 +118,14 @@ li:hover, li.selected { background: var(--accent-soft); } li.focused .tname { fo
 `TopBar.vue`:
 ```vue
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 const props = defineProps<{ doc: SchemaDocument; mode: 'static' | 'live' }>();
 defineEmits<{ openPalette: []; toggleTheme: []; openReport: []; refresh: [] }>();
 const when = computed(() => { const ms = Date.now() - Date.parse(props.doc.catalog.database.extractedAt); const h = Math.round(ms / 3.6e6); return h < 1 ? 'just now' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`; });
 </script>
 <template>
   <header class="topbar">
-    <span class="brand">flowerd</span>
+    <span class="brand">verdant</span>
     <span class="db">{{ doc.catalog.database.name }}</span>
     <span class="badge" :class="mode">{{ mode }}</span>
     <span class="muted">extracted {{ when }}</span>
@@ -211,7 +211,7 @@ git add apps/explorer && git commit -m "feat(explorer): app shell with rail, top
 ```ts
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import { buildSearchIndex, search } from '../app/utils/searchIndex';
 const tiny = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
 const big = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
@@ -238,7 +238,7 @@ describe('search', () => {
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import Palette from '../app/components/Palette.vue';
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
 
@@ -263,7 +263,7 @@ describe('Palette', () => {
 `searchIndex.ts`:
 ```ts
 import fuzzysort from 'fuzzysort';
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 export interface SearchHit { kind: 'table' | 'column' | 'type'; id: string; table?: string; label: string; detail: string; score: number }
 interface Entry { kind: SearchHit['kind']; id: string; table?: string; label: string; detail: string; comment: string; type: string; importance: number; prepared: Fuzzysort.Prepared }
 export interface SearchIndex { entries: Entry[] }
@@ -301,7 +301,7 @@ export function search(index: SearchIndex, raw: string, limit = 50): SearchHit[]
 `Palette.vue`:
 ```vue
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 import { buildSearchIndex, search, type SearchHit } from '~/utils/searchIndex';
 const props = defineProps<{ doc: SchemaDocument; open: boolean; initialQuery: string }>();
 const emit = defineEmits<{ close: []; pick: [hit: SearchHit, mods: { shift: boolean }] }>();
@@ -369,7 +369,7 @@ git add apps/explorer && git commit -m "feat(explorer): search index and command
 ```ts
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import { tableDdl } from '../app/utils/ddl';
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
 describe('tableDdl', () => {
@@ -390,7 +390,7 @@ describe('tableDdl', () => {
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import Inspector from '../app/components/Inspector.vue';
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
 const base = { doc, notes: {}, hiddenTables: new Set<string>(), pinned: new Set<string>() };
@@ -425,7 +425,7 @@ describe('Inspector', () => {
 
 `selection.ts`:
 ```ts
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 export type Selection = { kind: 'table'; table: SchemaDocument['catalog']['tables'][number] } | { kind: 'column'; table: SchemaDocument['catalog']['tables'][number]; column: SchemaDocument['catalog']['columns'][number] } | { kind: 'relationship'; rel: SchemaDocument['analysis']['relationships'][number] } | { kind: 'cluster'; cluster: SchemaDocument['analysis']['clusters'][number] } | { kind: 'type'; type: SchemaDocument['catalog']['types'][number] } | null;
 export function resolveSelection(doc: SchemaDocument, sel: string | null): Selection {
   if (!sel) return null;
@@ -441,7 +441,7 @@ export function resolveSelection(doc: SchemaDocument, sel: string | null): Selec
 
 `ddl.ts`:
 ```ts
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 export function tableDdl(doc: SchemaDocument, tableId: string): string {
   const t = doc.catalog.tables.find((x) => x.id === tableId); if (!t) return '';
   const cols = doc.catalog.columns.filter((c) => c.table === tableId).sort((a, b) => a.ordinal - b.ordinal);
@@ -463,7 +463,7 @@ export function tableDdl(doc: SchemaDocument, tableId: string): string {
 `Inspector.vue` (dispatcher):
 ```vue
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core';
+import type { SchemaDocument } from '@verdant/core';
 import { resolveSelection } from '~/utils/selection';
 const props = defineProps<{ doc: SchemaDocument; sel: string | null; notes: Record<string, string>; hiddenTables: Set<string>; pinned: Set<string> }>();
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [id: string, text: string]; toggleHidden: [id: string]; togglePinned: [id: string]; startPath: [id: string] }>();
@@ -492,7 +492,7 @@ const s = computed(() => resolveSelection(props.doc, props.sel));
 `InspectorTable.vue`:
 ```vue
 <script setup lang="ts">
-import type { SchemaDocument, Table } from '@flowerd/core';
+import type { SchemaDocument, Table } from '@verdant/core';
 import { tableDdl } from '~/utils/ddl';
 const props = defineProps<{ doc: SchemaDocument; table: Table; note: string; hidden: boolean; pinned: boolean }>();
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [text: string]; toggleHidden: []; togglePinned: []; startPath: [] }>();
@@ -546,7 +546,7 @@ const size = (b: number | null) => b === null ? null : b < 1e6 ? `${Math.round(b
 `InspectorColumn.vue`:
 ```vue
 <script setup lang="ts">
-import type { Column, SchemaDocument, Table } from '@flowerd/core';
+import type { Column, SchemaDocument, Table } from '@verdant/core';
 const props = defineProps<{ doc: SchemaDocument; table: Table; column: Column; note: string }>();
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [text: string] }>();
 const cons = computed(() => props.doc.catalog.constraints.filter((k) => k.table === props.table.id && k.columns.includes(props.column.name)));
@@ -577,7 +577,7 @@ const type = computed(() => props.doc.catalog.types.find((t) => t.id === props.c
 `InspectorRelationship.vue`:
 ```vue
 <script setup lang="ts">
-import type { Relationship, SchemaDocument } from '@flowerd/core';
+import type { Relationship, SchemaDocument } from '@verdant/core';
 const props = defineProps<{ doc: SchemaDocument; rel: Relationship }>();
 defineEmits<{ focus: [id: string]; select: [id: string] }>();
 const k = computed(() => props.doc.catalog.constraints.find((x) => x.id === props.rel.id));
@@ -595,7 +595,7 @@ const k = computed(() => props.doc.catalog.constraints.find((x) => x.id === prop
 `InspectorCluster.vue`:
 ```vue
 <script setup lang="ts">
-import type { Cluster, SchemaDocument } from '@flowerd/core';
+import type { Cluster, SchemaDocument } from '@verdant/core';
 const props = defineProps<{ doc: SchemaDocument; cluster: Cluster }>();
 defineEmits<{ focus: [id: string]; select: [id: string] }>();
 const rows = computed(() => [...props.cluster.tables].sort((a, b) => (props.doc.analysis.importance[b] ?? 0) - (props.doc.analysis.importance[a] ?? 0)));
@@ -637,7 +637,7 @@ git add apps/explorer && git commit -m "feat(explorer): inspector for tables, co
 ```ts
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import { computePaths } from '../app/composables/usePathQuery';
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
 describe('computePaths', () => {
@@ -658,7 +658,7 @@ describe('computePaths', () => {
 
 `usePathQuery.ts`:
 ```ts
-import { shortestPaths, type Relationship, type SchemaDocument } from '@flowerd/core';
+import { shortestPaths, type Relationship, type SchemaDocument } from '@verdant/core';
 import type { ViewState } from '~/utils/viewState';
 export function computePaths(doc: SchemaDocument, path: [string, string] | null, pi: number, includeAudit: boolean) {
   const paths = path ? shortestPaths(doc, path[0], path[1], { includeAudit, max: 5 }) : [];
@@ -676,7 +676,7 @@ export function usePathQuery(doc: Ref<SchemaDocument | null>, state: ComputedRef
 `PathPanel.vue`:
 ```vue
 <script setup lang="ts">
-import type { Relationship } from '@flowerd/core';
+import type { Relationship } from '@verdant/core';
 const props = defineProps<{ endpoints: [string, string]; paths: Relationship[][]; pi: number; pendingStart: string | null }>();
 defineEmits<{ choose: [i: number]; show: []; clear: [] }>();
 function chain(p: Relationship[]): string[] { const out = [props.endpoints[0]]; let cur = props.endpoints[0]; for (const r of p) { cur = r.from === cur ? r.to : r.from; out.push(cur); } return out; }
@@ -830,8 +830,8 @@ git add apps/explorer && git commit -m "feat(explorer): keyboard navigation and 
 
 **Interfaces:**
 - `storage.ts`: `safeStorage(): { get(key): string | null; set(key, value): boolean; remove(key): void; available: boolean }` wrapping `localStorage` in try/catch (returns `available: false` on any throw, including `SecurityError` on access and `QuotaExceededError` on set).
-- `PersonalState { hidden: string[]; pinned: string[]; notes: Record<string, string>; clusterNames: Record<string, string>; unfolded: string[]; lastUrl: string | null }`; `usePersonalState(fingerprint: Ref<string | null>)` → `{ hidden: Ref<Set<string>>; pinned; unfolded; notes: Ref<Record<string,string>>; clusterNames; lastUrl; available: boolean; toggleHidden(id); togglePinned(id); toggleFold(id); setNote(id, text); renameCluster(id, name); previousKeys(): string[]; importFrom(key) }` persisted under `flowerd:<fingerprint>` on every change (debounced 200 ms).
-- `useTheme()` → `{ theme: Ref<'system'|'light'|'dark'>; cycle() }` sets `data-theme` on `<html>`; stored under `flowerd:theme`.
+- `PersonalState { hidden: string[]; pinned: string[]; notes: Record<string, string>; clusterNames: Record<string, string>; unfolded: string[]; lastUrl: string | null }`; `usePersonalState(fingerprint: Ref<string | null>)` → `{ hidden: Ref<Set<string>>; pinned; unfolded; notes: Ref<Record<string,string>>; clusterNames; lastUrl; available: boolean; toggleHidden(id); togglePinned(id); toggleFold(id); setNote(id, text); renameCluster(id, name); previousKeys(): string[]; importFrom(key) }` persisted under `verdant:<fingerprint>` on every change (debounced 200 ms).
+- `useTheme()` → `{ theme: Ref<'system'|'light'|'dark'>; cycle() }` sets `data-theme` on `<html>`; stored under `verdant:theme`.
 - `Notices.vue`: stacked dismissible messages from URL parse notices, storage unavailability, worker fallback, and the "Resume where you left off?" offer when `lastUrl` differs from the current URL on first load.
 
 - [ ] **Step 1: Tests**
@@ -864,12 +864,12 @@ describe('usePersonalState', () => {
     const fp = ref<string | null>('abc');
     const a = usePersonalState(fp); a.toggleHidden('t1'); a.setNote('t1', 'hello'); a.toggleFold('t2');
     await new Promise((r) => setTimeout(r, 250));
-    expect(JSON.parse(localStorage.getItem('flowerd:abc')!)).toMatchObject({ hidden: ['t1'], notes: { t1: 'hello' }, unfolded: ['t2'] });
+    expect(JSON.parse(localStorage.getItem('verdant:abc')!)).toMatchObject({ hidden: ['t1'], notes: { t1: 'hello' }, unfolded: ['t2'] });
     const b = usePersonalState(ref('abc')); await nextTick();
     expect(b.hidden.value.has('t1')).toBe(true); expect(b.notes.value['t1']).toBe('hello');
   });
   it('switching fingerprint starts clean and lists previous keys', async () => {
-    localStorage.clear(); localStorage.setItem('flowerd:old', JSON.stringify({ hidden: ['x'], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null }));
+    localStorage.clear(); localStorage.setItem('verdant:old', JSON.stringify({ hidden: ['x'], pinned: [], notes: {}, clusterNames: {}, unfolded: [], lastUrl: null }));
     const s = usePersonalState(ref('new')); await nextTick();
     expect(s.hidden.value.size).toBe(0); expect(s.previousKeys()).toEqual(['old']);
     s.importFrom('old'); expect(s.hidden.value.has('x')).toBe(true);
@@ -885,7 +885,7 @@ describe('usePersonalState', () => {
 ```ts
 export function safeStorage() {
   let ls: Storage | null = null;
-  try { ls = window.localStorage; ls.getItem('flowerd:probe'); } catch { ls = null; }
+  try { ls = window.localStorage; ls.getItem('verdant:probe'); } catch { ls = null; }
   return {
     available: ls !== null,
     get(key: string): string | null { try { return ls?.getItem(key) ?? null; } catch { return null; } },
@@ -906,7 +906,7 @@ export function usePersonalState(fingerprint: Ref<string | null>) {
   const storage = safeStorage();
   const hidden = ref(new Set<string>()), pinned = ref(new Set<string>()), unfolded = ref(new Set<string>());
   const notes = ref<Record<string, string>>({}), clusterNames = ref<Record<string, string>>({}), lastUrl = ref<string | null>(null);
-  const key = () => (fingerprint.value ? `flowerd:${fingerprint.value}` : null);
+  const key = () => (fingerprint.value ? `verdant:${fingerprint.value}` : null);
   function load() {
     const k = key(); const raw = k ? storage.get(k) : null; let s = EMPTY();
     if (raw) { try { s = { ...EMPTY(), ...JSON.parse(raw) }; } catch { s = EMPTY(); } }
@@ -922,8 +922,8 @@ export function usePersonalState(fingerprint: Ref<string | null>) {
     setNote(id: string, text: string) { const n = { ...notes.value }; if (text.trim()) n[id] = text; else delete n[id]; notes.value = n; save(); },
     renameCluster(id: string, name: string) { clusterNames.value = { ...clusterNames.value, [id]: name }; save(); },
     setLastUrl(url: string) { lastUrl.value = url; save(); },
-    previousKeys: () => storage.keys().filter((k) => k.startsWith('flowerd:') && k !== key() && k !== 'flowerd:theme' && k !== 'flowerd:probe').map((k) => k.slice('flowerd:'.length)),
-    importFrom(fp: string) { const raw = storage.get(`flowerd:${fp}`); if (!raw) return; try { const s = { ...EMPTY(), ...JSON.parse(raw) } as PersonalState; hidden.value = new Set(s.hidden); pinned.value = new Set(s.pinned); unfolded.value = new Set(s.unfolded); notes.value = s.notes; clusterNames.value = s.clusterNames; save(); } catch { /* ignore */ } },
+    previousKeys: () => storage.keys().filter((k) => k.startsWith('verdant:') && k !== key() && k !== 'verdant:theme' && k !== 'verdant:probe').map((k) => k.slice('verdant:'.length)),
+    importFrom(fp: string) { const raw = storage.get(`verdant:${fp}`); if (!raw) return; try { const s = { ...EMPTY(), ...JSON.parse(raw) } as PersonalState; hidden.value = new Set(s.hidden); pinned.value = new Set(s.pinned); unfolded.value = new Set(s.unfolded); notes.value = s.notes; clusterNames.value = s.clusterNames; save(); } catch { /* ignore */ } },
   };
 }
 ```
@@ -933,9 +933,9 @@ export function usePersonalState(fingerprint: Ref<string | null>) {
 import { safeStorage } from '~/utils/storage';
 export function useTheme() {
   const storage = safeStorage();
-  const theme = ref<'system' | 'light' | 'dark'>((storage.get('flowerd:theme') as 'light' | 'dark' | null) ?? 'system');
+  const theme = ref<'system' | 'light' | 'dark'>((storage.get('verdant:theme') as 'light' | 'dark' | null) ?? 'system');
   const apply = () => { if (!import.meta.client) return; const el = document.documentElement; if (theme.value === 'system') el.removeAttribute('data-theme'); else el.setAttribute('data-theme', theme.value); };
-  watch(theme, () => { apply(); if (theme.value === 'system') storage.remove('flowerd:theme'); else storage.set('flowerd:theme', theme.value); }, { immediate: true });
+  watch(theme, () => { apply(); if (theme.value === 'system') storage.remove('verdant:theme'); else storage.set('verdant:theme', theme.value); }, { immediate: true });
   return { theme, cycle() { theme.value = theme.value === 'system' ? 'dark' : theme.value === 'dark' ? 'light' : 'system'; } };
 }
 ```
@@ -968,7 +968,7 @@ git add apps/explorer && git commit -m "feat(explorer): localStorage personal st
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
-import { parseDocument } from '@flowerd/core';
+import { parseDocument } from '@verdant/core';
 import ReportPanel from '../app/components/ReportPanel.vue';
 const doc = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/tiny.json', import.meta.url), 'utf8')));
 describe('ReportPanel', () => {
@@ -987,7 +987,7 @@ git add apps/explorer && git commit -m "feat(explorer): extraction report panel"
 
 ---
 
-### Task 8: `flowerd build` and `flowerd serve`
+### Task 8: `verdant build` and `verdant serve`
 
 **Files:**
 - Create: `packages/cli/src/commands/build.ts`, `packages/cli/src/commands/serve.ts`
@@ -995,9 +995,9 @@ git add apps/explorer && git commit -m "feat(explorer): extraction report panel"
 - Test: `packages/cli/test/build.test.ts`
 
 **Interfaces:**
-- `flowerd build --schema schema.json -o dist/ [--base ./]`: validates the document, copies it to `apps/explorer/public/schema.json`, runs `nuxt generate` with `NUXT_PUBLIC_MODE=static`, empties `-o` and copies `.output/public/*` into it. Exit 2 on validation failure, 1 on build failure.
-- `flowerd serve --url <conn> [--port 3000]`: runs `nuxt dev` (development) or, when `--prod`, `nuxt build` once then `node .output/server/index.mjs`, with `NUXT_PUBLIC_MODE=live`, `NUXT_DATABASE_URL=<conn>`, `PORT`.
-- Explorer location: resolved from the installed `@flowerd/explorer` package via `import.meta.resolve('@flowerd/explorer/package.json')`; add `"exports": { "./package.json": "./package.json" }` to the explorer package.
+- `verdant build --schema schema.json -o dist/ [--base ./]`: validates the document, copies it to `apps/explorer/public/schema.json`, runs `nuxt generate` with `NUXT_PUBLIC_MODE=static`, empties `-o` and copies `.output/public/*` into it. Exit 2 on validation failure, 1 on build failure.
+- `verdant serve --url <conn> [--port 3000]`: runs `nuxt dev` (development) or, when `--prod`, `nuxt build` once then `node .output/server/index.mjs`, with `NUXT_PUBLIC_MODE=live`, `NUXT_DATABASE_URL=<conn>`, `PORT`.
+- Explorer location: resolved from the installed `@verdant/explorer` package via `import.meta.resolve('@verdant/explorer/package.json')`; add `"exports": { "./package.json": "./package.json" }` to the explorer package.
 
 - [ ] **Step 1: Test**
 
@@ -1008,12 +1008,12 @@ import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-const bin = fileURLToPath(new URL('../bin/flowerd.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
 const tinyDoc = fileURLToPath(new URL('../../core/fixtures/tiny.json', import.meta.url));
 
-describe('flowerd build', { timeout: 300_000 }, () => {
+describe('verdant build', { timeout: 300_000 }, () => {
   it('generates a static site and replaces stale output (Review Focus 5)', () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'flowerd-build-')), 'dist');
+    const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
     const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { encoding: 'utf8' });
     expect(r.status, r.stderr).toBe(0);
     expect(existsSync(join(out, 'index.html'))).toBe(true); expect(existsSync(join(out, 'schema.json'))).toBe(true);
@@ -1023,7 +1023,7 @@ describe('flowerd build', { timeout: 300_000 }, () => {
     expect(readdirSync(join(out, 'assets')).length).toBeGreaterThan(0);
   });
   it('rejects an invalid document', () => {
-    const bad = join(mkdtempSync(join(tmpdir(), 'flowerd-build-')), 'bad.json'); writeFileSync(bad, '{"version":9}');
+    const bad = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'bad.json'); writeFileSync(bad, '{"version":9}');
     expect(spawnSync('node', [bin, 'build', '--schema', bad, '-o', join(tmpdir(), 'x')], { encoding: 'utf8' }).status).toBe(2);
   });
 });
@@ -1042,7 +1042,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDocument, CliError } from '../io.ts';
 
-export function explorerDir(): string { return dirname(fileURLToPath(import.meta.resolve('@flowerd/explorer/package.json'))); }
+export function explorerDir(): string { return dirname(fileURLToPath(import.meta.resolve('@verdant/explorer/package.json'))); }
 
 export default defineCommand({
   meta: { name: 'build', description: 'Generate a static explorer site from a schema document' },
@@ -1086,7 +1086,7 @@ In `main.ts`, treat `ZodError` as exit 2 with the first five issues printed. Reg
 - [ ] **Step 4: Run, expect PASS (this test runs a full Nuxt build, 1–3 minutes). Commit**
 
 ```bash
-git add packages/cli apps/explorer README.md && git commit -m "feat(cli): flowerd build (static site) and serve (live mode)"
+git add packages/cli apps/explorer README.md && git commit -m "feat(cli): verdant build (static site) and serve (live mode)"
 ```
 
 ---
@@ -1098,7 +1098,7 @@ git add packages/cli apps/explorer README.md && git commit -m "feat(cli): flower
 - Modify: `apps/explorer/package.json` (scripts `e2e`, `e2e:build`), `.github/workflows/ci.yml`
 
 **Interfaces:**
-- `scripts/build-fixture-sites.mjs` runs `flowerd build` for `pagila.json` → `e2e-sites/pagila` and `synthetic-500.json` → `e2e-sites/synthetic` (gitignored).
+- `scripts/build-fixture-sites.mjs` runs `verdant build` for `pagila.json` → `e2e-sites/pagila` and `synthetic-500.json` → `e2e-sites/synthetic` (gitignored).
 - Playwright `webServer`: `npx sirv e2e-sites --port 4173 --single` is not used because two sites need distinct roots; instead serve `e2e-sites` as a folder and open `/pagila/` and `/synthetic/`. `baseURL: 'http://127.0.0.1:4173'`.
 
 - [ ] **Step 1: Config and helpers**
@@ -1191,7 +1191,7 @@ test('map first paint under 1 s on 500 tables', async ({ page }) => {
 
 test('depth-2 focus layout under 300 ms', async ({ page }) => {
   await open(page, 'synthetic', '?view=focus&t=billing.invoice&d=2');
-  const ms = await page.evaluate(() => (window as unknown as { __flowerdLastLayoutMs: number }).__flowerdLastLayoutMs);
+  const ms = await page.evaluate(() => (window as unknown as { __verdantLastLayoutMs: number }).__verdantLastLayoutMs);
   expect(ms).toBeLessThan(300);
 });
 
@@ -1213,7 +1213,7 @@ test('panning holds 60 fps', async ({ page }) => {
 });
 ```
 
-Replace the sketch above with the long-task approach: before the drag, `page.evaluate` installs `new PerformanceObserver(list => window.__long += list.getEntries().length).observe({ entryTypes: ['longtask'] })`; after the drag, assert `window.__long === 0` (no frame over 50 ms). `useFocusScene` must set `window.__flowerdLastLayoutMs = result.ms` after each layout so the depth-2 test can read it.
+Replace the sketch above with the long-task approach: before the drag, `page.evaluate` installs `new PerformanceObserver(list => window.__long += list.getEntries().length).observe({ entryTypes: ['longtask'] })`; after the drag, assert `window.__long === 0` (no frame over 50 ms). `useFocusScene` must set `window.__verdantLastLayoutMs = result.ms` after each layout so the depth-2 test can read it.
 
 - [ ] **Step 4: Scripts and CI**
 
@@ -1221,18 +1221,18 @@ Replace the sketch above with the long-task approach: before the drag, `page.eva
 ```js
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-const bin = fileURLToPath(new URL('../../../packages/cli/bin/flowerd.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../../../packages/cli/bin/verdant.mjs', import.meta.url));
 for (const [name, doc] of [['pagila', 'pagila.json'], ['synthetic', 'synthetic-500.json']]) {
   const r = spawnSync('node', [bin, 'build', '--schema', fileURLToPath(new URL(`../../../packages/core/fixtures/${doc}`, import.meta.url)), '-o', fileURLToPath(new URL(`../e2e-sites/${name}`, import.meta.url)), '--base', `/${name}/`], { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 ```
 
-`package.json` scripts: `"e2e:build": "node scripts/build-fixture-sites.mjs"`, `"e2e": "playwright test"`. Dev dependencies: `@playwright/test`, `sirv-cli`. Add `e2e-sites/` to `.gitignore`. CI: after unit tests, `pnpm --filter @flowerd/explorer e2e:build && npx playwright install --with-deps chromium && pnpm --filter @flowerd/explorer e2e`.
+`package.json` scripts: `"e2e:build": "node scripts/build-fixture-sites.mjs"`, `"e2e": "playwright test"`. Dev dependencies: `@playwright/test`, `sirv-cli`. Add `e2e-sites/` to `.gitignore`. CI: after unit tests, `pnpm --filter @verdant/explorer e2e:build && npx playwright install --with-deps chromium && pnpm --filter @verdant/explorer e2e`.
 
 - [ ] **Step 5: Run and fix until green**
 
-Run: `pnpm --filter @flowerd/explorer e2e:build && pnpm --filter @flowerd/explorer e2e`
+Run: `pnpm --filter @verdant/explorer e2e:build && pnpm --filter @verdant/explorer e2e`
 Expected: all journeys pass; both budgets pass. If the depth-2 budget fails, first try ELK options `elk.layered.nodePlacement.strategy: 'SIMPLE'` and `elk.layered.crossingMinimization.thoroughness: '3'`; if it still fails, lower the neighbour cap for depth 2 to 30 and record the measured number in the README's "Performance" section. Report actual numbers in the task summary, not just pass/fail.
 
 - [ ] **Step 6: Commit**

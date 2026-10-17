@@ -5,13 +5,13 @@ const target = computed(() => [props.error.host && `Host: ${props.error.host}`, 
 defineEmits<{ retry: [] }>();
 const hints: Record<LoadError['kind'], string> = {
   network: 'In static mode, schema.json must sit next to index.html. In live mode, the server must be running.',
-  invalid: 'Regenerate the file with `flowerd extract`.',
+  invalid: 'Regenerate the file with `verdant extract`.',
   server: 'Check DATABASE_URL, network access to the database, and that the user can read pg_catalog.',
 };
 </script>
 <template>
   <section class="error-panel" role="alert">
-    <h1>flowerd could not load the schema</h1>
+    <h1>verdant could not load the schema</h1>
     <p class="message">{{ error.message }}</p>
     <p v-if="target" class="target" data-target>{{ target }}</p>
     <p class="hint">{{ error.hint ?? hints[error.kind] }}</p>

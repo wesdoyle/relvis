@@ -1,5 +1,5 @@
 import { computed, type Ref } from 'vue';
-import type { SchemaDocument } from '@flowerd/core/browser';
+import type { SchemaDocument } from '@verdant/core/browser';
 import type { ViewState } from '~/utils/viewState';
 import type { RightTab } from './usePersonalState';
 

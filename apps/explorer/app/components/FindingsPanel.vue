@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
-import { coverageLine, formatFindingsMarkdown, FINDING_RULE_ORDER, FINDING_RULE_TITLES, type Finding, type SchemaDocument, type Severity } from '@flowerd/core/browser';
+import { coverageLine, formatFindingsMarkdown, FINDING_RULE_ORDER, FINDING_RULE_TITLES, type Finding, type SchemaDocument, type Severity } from '@verdant/core/browser';
 const props = defineProps<{ doc: SchemaDocument; dismissed: Set<string>; clusterNames?: Record<string, string> }>();
 const emit = defineEmits<{ focus: [tableId: string]; select: [id: string]; dismiss: [id: string]; restore: [id: string] }>();
 const severityId = useId();

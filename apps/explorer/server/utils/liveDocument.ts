@@ -1,7 +1,7 @@
-import { buildDocumentFromCatalog, extractLiveWithStats, type ConnectionOptions, type SchemaDocument } from '@flowerd/core';
+import { buildDocumentFromCatalog, extractLiveWithStats, type ConnectionOptions, type SchemaDocument } from '@verdant/core';
 
 /**
- * Extracts the live database with usage statistics, as `flowerd extract` does by default, and analyses it with the
+ * Extracts the live database with usage statistics, as `verdant extract` does by default, and analyses it with the
  * default cleanup thresholds. A stats query the role may not run leaves that part empty and records a warning;
  * it does not fail the request.
  */

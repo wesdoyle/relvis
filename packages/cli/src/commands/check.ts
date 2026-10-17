@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { checkConnection, type CheckReport } from '@flowerd/core';
+import { checkConnection, type CheckReport } from '@verdant/core';
 import { CliError, guarded } from '../io.ts';
 import { connectionArgs, connectionFailure, connectionFromArgs, connectionRequested, printNotice } from '../connection.ts';
 
@@ -16,7 +16,7 @@ export function formatCheck(r: CheckReport): { lines: string[]; warnings: string
     ['current user', r.currentUser],
     ['superuser', yesNo(r.superuser)],
     ['write access', r.writeAccess.length ? r.writeAccess.join('; ') : 'none'],
-    ['read-only', `${yesNo(r.sessionReadOnly)} (flowerd's session); role default: ${r.roleReadOnly ? 'read-only' : 'read-write'}`],
+    ['read-only', `${yesNo(r.sessionReadOnly)} (verdant's session); role default: ${r.roleReadOnly ? 'read-only' : 'read-write'}`],
     ['replica', yesNo(r.inRecovery)],
     ['TLS', tls],
     ['session limits', `statement_timeout ${r.session.statementTimeout}, lock_timeout ${r.session.lockTimeout}, idle_in_transaction_session_timeout ${r.session.idleInTransactionSessionTimeout}, application_name ${r.session.applicationName}`],
@@ -26,7 +26,7 @@ export function formatCheck(r: CheckReport): { lines: string[]; warnings: string
   const width = Math.max(...rows.map(([k]) => k.length)) + 2;
   const lines = [`connected to ${r.target.host}, database ${r.target.database}`, ...rows.map(([k, v]) => `  ${k.padEnd(width)}${v}`)];
   const warnings: string[] = [];
-  if (r.canWrite) warnings.push('this role can modify data; flowerd only reads, but a read-only role is recommended');
+  if (r.canWrite) warnings.push('this role can modify data; verdant only reads, but a read-only role is recommended');
   if (r.publicCreateSchemas.length) {
     const list = r.publicCreateSchemas.join(', ');
     warnings.push(`every role (PUBLIC) can create objects in schema ${list} (the default for public before PostgreSQL 15); to remove it: REVOKE CREATE ON SCHEMA ${list} FROM PUBLIC`);

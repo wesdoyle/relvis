@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SchemaDocument } from '@flowerd/core/browser';
+import type { SchemaDocument } from '@verdant/core/browser';
 const props = withDefaults(defineProps<{ doc: SchemaDocument; mode: 'static' | 'live'; theme?: 'system' | 'light' | 'dark'; lens: 'structure' | 'cleanup'; hasFindings: boolean }>(), { theme: 'system' });
 const next = computed(() => (props.theme === 'system' ? 'dark' : props.theme === 'dark' ? 'light' : 'system'));
 defineEmits<{ openPalette: []; toggleTheme: []; openReport: []; refresh: []; lens: [lens: 'structure' | 'cleanup'] }>();
@@ -17,7 +17,7 @@ const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
 </script>
 <template>
   <header class="topbar">
-    <span class="brand">flowerd</span>
+    <span class="brand">verdant</span>
     <span class="db">{{ doc.catalog.database.name }}</span>
     <span class="badge" :class="mode">{{ mode }}</span>
     <span class="muted">{{ extracted }}</span>

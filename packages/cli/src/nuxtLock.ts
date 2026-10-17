@@ -45,4 +45,4 @@ export function activeNuxtLock(explorer: string, env: NodeJS.ProcessEnv = proces
 }
 
 export const lockMessage = (explorer: string, lock: NuxtLock) =>
-  `another flowerd/nuxt build is running in ${lock.cwd || explorer}; wait for it and retry`;
+  `another verdant/nuxt build is running in ${lock.cwd || explorer}; wait for it and retry`;

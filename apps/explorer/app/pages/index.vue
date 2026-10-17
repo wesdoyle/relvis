@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { coverageLine } from '@flowerd/core/browser';
+import { coverageLine } from '@verdant/core/browser';
 import type { SearchHit } from '~/utils/searchIndex';
 import { resolveSelection } from '~/utils/selection';
 import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';

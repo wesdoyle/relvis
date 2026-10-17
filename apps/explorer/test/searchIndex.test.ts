@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@flowerd/core/browser';
+import { parseDocument } from '@verdant/core/browser';
 import { buildSearchIndex, search } from '../app/utils/searchIndex';
 const load = (name: string) => parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures', name), 'utf8')));
 const tiny = load('tiny.json');

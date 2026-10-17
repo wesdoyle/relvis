@@ -1,4 +1,4 @@
-import { cleanupScores, partitionRoots, rolledUpTableStats, statsWindow, type Finding, type SchemaDocument } from '@flowerd/core/browser';
+import { cleanupScores, partitionRoots, rolledUpTableStats, statsWindow, type Finding, type SchemaDocument } from '@verdant/core/browser';
 
 export type ScoreBand = 0 | 1 | 2 | 3 | 4;
 export interface CleanupView {

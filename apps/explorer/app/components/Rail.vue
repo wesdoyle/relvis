@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { partitionRoots, type SchemaDocument, type Table } from '@flowerd/core/browser';
+import { partitionRoots, type SchemaDocument, type Table } from '@verdant/core/browser';
 import { clusterHue } from '~/utils/palette';
 import { clusterLabel } from '~/utils/clusterName';
 const props = defineProps<{ doc: SchemaDocument; selected: string | null; focused: string | null; collapsed: Set<string>; clusterNames?: Record<string, string> }>();

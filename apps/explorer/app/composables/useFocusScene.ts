@@ -1,5 +1,5 @@
 import { computed, shallowRef, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { neighborhood, type Neighborhood, type SchemaDocument } from '@flowerd/core/browser';
+import { neighborhood, type Neighborhood, type SchemaDocument } from '@verdant/core/browser';
 import type { ViewState } from '../utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../utils/layoutTypes';
 import { buildFocusGraph, bareFocusGraph, applyFocusLayout, type FocusMeta, type FocusScene } from '../utils/focusLayout';
@@ -10,7 +10,7 @@ import { useLayoutClient } from './useLayoutClient';
 export const FOCUS_CAP = 40;
 export const FOCUS_CACHE_MAX = 50;
 
-declare global { interface Window { __flowerdLastLayoutMs?: number } }
+declare global { interface Window { __verdantLastLayoutMs?: number } }
 
 type LayoutFn = { layout: (req: LayoutRequest) => Promise<LayoutResult> };
 type Personal = { hidden: Ref<Set<string>>; unfolded: Ref<Set<string>>; pinned?: Ref<Set<string>> };
@@ -78,7 +78,7 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
     // Map iteration order is insertion order, so the first key is the oldest entry.
     if (cache.size > FOCUS_CACHE_MAX) cache.delete(cache.keys().next().value!);
     scene.value = sc; meta.value = m; fallback.value = result.fallback; layoutMs.value = result.ms; lastFocus = s.t;
-    if (typeof window !== 'undefined') window.__flowerdLastLayoutMs = result.ms;
+    if (typeof window !== 'undefined') window.__verdantLastLayoutMs = result.ms;
   }, { immediate: true });
 
   return { scene, meta, nb, busy, fallback, layoutMs };

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@flowerd/core/browser';
+import { parseDocument } from '@verdant/core/browser';
 import { cleanupSubtitle, cleanupView, clusterBand, scoreBand } from '../app/utils/cleanupLens';
 import { mapSceneKey } from '../app/utils/mapSceneCache';
 

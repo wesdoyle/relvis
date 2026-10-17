@@ -1,4 +1,4 @@
-import { partitionRoots, type Column, type Neighborhood, type Relationship, type SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, type Column, type Neighborhood, type Relationship, type SchemaDocument } from '@verdant/core/browser';
 import type { ElkNode, ElkExtendedEdge, ElkPort } from './layoutTypes';
 import { tableSize, rowCenterY, STUB, HEADER_H, MIN_W } from './geometry';
 

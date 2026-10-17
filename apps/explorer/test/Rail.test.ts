@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@flowerd/core/browser';
+import { parseDocument } from '@verdant/core/browser';
 import Rail from '../app/components/Rail.vue';
 import { buildMapGraph, applyMapLayout } from '../app/utils/mapLayout';
 import { gridLayout } from '../app/utils/layoutClient';

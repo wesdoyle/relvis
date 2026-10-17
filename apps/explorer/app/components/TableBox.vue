@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Column, Table } from '@flowerd/core/browser';
+import type { Column, Table } from '@verdant/core/browser';
 import { HEADER_H, ROW_H } from '~/utils/geometry';
 import type { Lod } from '~/utils/viewport';
 import { GHOST_PATH, KIND_PATHS } from '~/utils/notation';

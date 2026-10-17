@@ -88,22 +88,22 @@ describe.skipIf(!dockerAvailable())('usage statistics (PostgreSQL 16)', () => {
   });
   it('a role without SELECT on a table still extracts; its column stats are absent and no error is thrown', async () => {
     const url = pg.database([setup, activity, `
-      create role flowerd_limited login password 'limited';
-      grant usage on schema app to flowerd_limited;
-      grant select on app.read_only to flowerd_limited;
+      create role verdant_limited login password 'limited';
+      grant usage on schema app to verdant_limited;
+      grant select on app.read_only to verdant_limited;
     `]);
-    const limited = url.replace(/\/\/[^@]+@/, '//flowerd_limited:limited@');
+    const limited = url.replace(/\/\/[^@]+@/, '//verdant_limited:limited@');
     const { stats } = await extractLiveWithStats(limited, { stats: true });
     expect(stats!.columns['app.read_only.v']).toBeDefined();
     expect(stats!.columns['app.written.v']).toBeUndefined();
   });
   it('a denied stats query leaves that part empty and records a stats_query_denied warning', async () => {
     const url = pg.database([setup, activity, `
-      create role flowerd_nostat login password 'nostat';
-      grant usage on schema app to flowerd_nostat;
+      create role verdant_nostat login password 'nostat';
+      grant usage on schema app to verdant_nostat;
       revoke execute on function pg_relation_size(regclass) from public;
     `], 'nostat');
-    const limited = url.replace(/\/\/[^@]+@/, '//flowerd_nostat:nostat@');
+    const limited = url.replace(/\/\/[^@]+@/, '//verdant_nostat:nostat@');
     const { catalog, stats } = await extractLiveWithStats(limited, { stats: true });
     expect(stats).not.toBeNull();
     expect(stats!.indexes).toEqual({});

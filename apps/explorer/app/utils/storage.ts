@@ -1,7 +1,7 @@
 /** localStorage behind try/catch: reading the property, getItem and setItem can all throw (blocked storage, quota). */
 export function safeStorage() {
   let ls: Storage | null = null;
-  try { ls = window.localStorage; ls.getItem('flowerd:probe'); } catch { ls = null; }
+  try { ls = window.localStorage; ls.getItem('verdant:probe'); } catch { ls = null; }
   return {
     available: ls !== null,
     get(key: string): string | null { try { return ls?.getItem(key) ?? null; } catch { return null; } },

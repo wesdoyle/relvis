@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { LiveExtractError, ConnectionConfigError } from '@flowerd/core';
+import { LiveExtractError, ConnectionConfigError } from '@verdant/core';
 import { connectionFromConfig, describeLiveFailure } from '../server/utils/liveConnection';
 
 describe('connectionFromConfig', () => {
   const env = {};
-  it('prefers the connection object handed over by `flowerd serve` (JSON string or parsed by Nuxt)', () => {
+  it('prefers the connection object handed over by `verdant serve` (JSON string or parsed by Nuxt)', () => {
     const conn = { host: 'db.example.com', port: 5432, database: 'app', user: 'ro', sslmode: 'verify-full', sslrootcert: '/ca.pem' };
     expect(connectionFromConfig({ databaseConnection: JSON.stringify(conn), databaseUrl: 'postgres://x/y' }, env)).toEqual(conn);
     expect(connectionFromConfig({ databaseConnection: conn }, env)).toEqual(conn);

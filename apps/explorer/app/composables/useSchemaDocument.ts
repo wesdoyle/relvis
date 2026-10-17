@@ -1,4 +1,4 @@
-import { parseDocument, type SchemaDocument } from '@flowerd/core/browser';
+import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
 
 /** `host`/`database`: the live-mode connection target, when the server could read it (never credentials). */
 export interface LoadError { kind: 'network' | 'invalid' | 'server'; message: string; details?: string[]; hint?: string; host?: string; database?: string }
@@ -6,18 +6,18 @@ export interface LoadError { kind: 'network' | 'invalid' | 'server'; message: st
 const isZodError = (e: unknown): e is { issues: { path: (string | number)[]; message: string }[] } =>
   !!e && typeof e === 'object' && (e as { name?: string }).name === 'ZodError' && Array.isArray((e as { issues?: unknown }).issues);
 
-declare global { interface Window { __FLOWERD_SCHEMA__?: unknown } }
+declare global { interface Window { __VERDANT_SCHEMA__?: unknown } }
 
 function validate(json: unknown, source: string): SchemaDocument {
   try { return parseDocument(json); }
   catch (e) {
     const details = isZodError(e) ? e.issues.slice(0, 20).map((i) => `${i.path.join('.')}: ${i.message}`) : [String(e)];
-    throw { kind: 'invalid', message: `${source} is not a flowerd schema document`, details } satisfies LoadError;
+    throw { kind: 'invalid', message: `${source} is not a verdant schema document`, details } satisfies LoadError;
   }
 }
 
 /**
- * `embedded`: the document `flowerd build` writes into schema.js (`window.__FLOWERD_SCHEMA__`). Static pages opened from
+ * `embedded`: the document `verdant build` writes into schema.js (`window.__VERDANT_SCHEMA__`). Static pages opened from
  * disk cannot fetch ./schema.json, so the embedded copy is used when present; live mode always fetches.
  */
 export async function loadDocument(fetchImpl: typeof fetch, mode: 'static' | 'live', embedded?: unknown): Promise<SchemaDocument> {
@@ -33,7 +33,7 @@ export async function loadDocument(fetchImpl: typeof fetch, mode: 'static' | 'li
     const hint = body.hint ?? body.data?.hint;
     const err: LoadError = { kind: 'server', message: body.message != null ? String(body.message) : `${url} returned ${res.status}` };
     if (hint != null) err.hint = String(hint);
-    else if (mode === 'static' && res.status === 404) err.hint = 'schema.json was not found next to index.html. Generate it with `flowerd extract` and rebuild.';
+    else if (mode === 'static' && res.status === 404) err.hint = 'schema.json was not found next to index.html. Generate it with `verdant extract` and rebuild.';
     if (body.data?.host != null) err.host = String(body.data.host);
     if (body.data?.database != null) err.database = String(body.data.database);
     throw err;
@@ -51,7 +51,7 @@ export function useSchemaDocument() {
   const loading = useState('schemaLoading', () => false);
   async function reload() {
     loading.value = true; error.value = null;
-    try { doc.value = await loadDocument(fetch, mode, window.__FLOWERD_SCHEMA__); }
+    try { doc.value = await loadDocument(fetch, mode, window.__VERDANT_SCHEMA__); }
     catch (e) { error.value = e as LoadError; }
     finally { loading.value = false; }
   }

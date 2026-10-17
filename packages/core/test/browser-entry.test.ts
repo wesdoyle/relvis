@@ -20,7 +20,7 @@ function moduleGraph(entry: string): Map<string, string[]> {
   return out;
 }
 
-describe('@flowerd/core/browser entry', () => {
+describe('@verdant/core/browser entry', () => {
   const entry = fileURLToPath(new URL('../src/browser.ts', import.meta.url));
   it('exists and is exported from package.json', () => {
     expect(existsSync(entry)).toBe(true);

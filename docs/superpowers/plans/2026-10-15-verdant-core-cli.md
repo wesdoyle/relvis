@@ -1,14 +1,14 @@
-# flowerd Core + CLI Implementation Plan
+# verdant Core + CLI Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build `packages/core` (schema model, live and dump extractors, inference, graph queries, fixtures) and `packages/cli` (`flowerd extract`, `flowerd analyze`) so a schema can be turned into the JSON document the explorer consumes.
+**Goal:** Build `packages/core` (schema model, live and dump extractors, inference, graph queries, fixtures) and `packages/cli` (`verdant extract`, `verdant analyze`) so a schema can be turned into the JSON document the explorer consumes.
 
 **Architecture:** `packages/core` is pure TypeScript with no DOM or Nuxt dependency. Two extractors produce the same `Catalog`; one `analyze()` pass derives the `Analysis` block; `buildDocument()` joins them with a fingerprint. The CLI is a thin `citty` wrapper. Plan 2 (explorer) consumes only the `SchemaDocument` type and the graph query functions defined here.
 
 **Tech Stack:** Node 24, pnpm workspace, TypeScript strict, zod 4, `postgres` 3.4 driver, `libpg-query` 18.1 + `pgsql-deparser` 18.3, `graphology` 0.26 + `graphology-communities-louvain` 2.0, `citty`, Vitest 5, Docker Postgres for the live-extractor test.
 
-**Spec:** `docs/superpowers/specs/2026-10-15-flowerd-design.md`
+**Spec:** `docs/superpowers/specs/2026-10-15-verdant-design.md`
 
 ## Global Constraints
 
@@ -41,14 +41,14 @@
 - Create: `packages/cli/package.json`, `packages/cli/tsconfig.json`
 
 **Interfaces:**
-- Produces: workspace packages `@flowerd/core` and `flowerd` (cli). Test command `pnpm test` at root.
+- Produces: workspace packages `@verdant/core` and `verdant` (cli). Test command `pnpm test` at root.
 
 - [ ] **Step 1: Root files**
 
 `package.json`:
 ```json
 {
-  "name": "flowerd-workspace",
+  "name": "verdant-workspace",
   "private": true,
   "packageManager": "pnpm@10.17.0",
   "engines": { "node": ">=24" },
@@ -98,7 +98,7 @@ packages:
 engine-strict=true
 ```
 
-`README.md`: one paragraph: "flowerd turns a PostgreSQL schema into an interactive ERD explorer. See docs/superpowers/specs." plus the CLI synopsis from spec §13.
+`README.md`: one paragraph: "verdant turns a PostgreSQL schema into an interactive ERD explorer. See docs/superpowers/specs." plus the CLI synopsis from spec §13.
 
 `eslint.config.js`:
 ```js
@@ -116,7 +116,7 @@ export default tseslint.config(
 `packages/core/package.json`:
 ```json
 {
-  "name": "@flowerd/core",
+  "name": "@verdant/core",
   "version": "0.1.0",
   "type": "module",
   "exports": { ".": "./src/index.ts" },
@@ -160,18 +160,18 @@ export const version = '0.1.0';
 `packages/cli/package.json`:
 ```json
 {
-  "name": "flowerd",
+  "name": "verdant",
   "version": "0.1.0",
   "type": "module",
-  "bin": { "flowerd": "./bin/flowerd.mjs" },
+  "bin": { "verdant": "./bin/verdant.mjs" },
   "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit" },
-  "dependencies": { "@flowerd/core": "workspace:*", "citty": "^0.1.6", "tsx": "^4.0.0" }
+  "dependencies": { "@verdant/core": "workspace:*", "citty": "^0.1.6", "tsx": "^4.0.0" }
 }
 ```
 
 `packages/cli/tsconfig.json`: same as core's.
 
-`packages/cli/bin/flowerd.mjs`:
+`packages/cli/bin/verdant.mjs`:
 ```js
 #!/usr/bin/env node
 import { register } from 'node:module';
@@ -184,7 +184,7 @@ await import('../src/main.ts');
 
 - [ ] **Step 4: Install and verify**
 
-Run: `cd ~/personal/flowerd && pnpm install && pnpm typecheck`
+Run: `cd ~/personal/verdant && pnpm install && pnpm typecheck`
 Expected: install succeeds; typecheck passes with no errors (cli has no sources yet beyond bin; add an empty `packages/cli/src/main.ts` containing `export {};`).
 
 - [ ] **Step 5: Commit**
@@ -246,7 +246,7 @@ describe('model', () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @flowerd/core test`
+Run: `pnpm --filter @verdant/core test`
 Expected: FAIL, cannot resolve exports `CatalogSchema` etc.
 
 - [ ] **Step 3: Implement the schema**
@@ -425,7 +425,7 @@ export { buildDocument, parseDocument, emptyAnalysis } from './model/document.ts
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @flowerd/core test`
+Run: `pnpm --filter @verdant/core test`
 Expected: 4 passed.
 
 - [ ] **Step 5: Commit**
@@ -543,7 +543,7 @@ it('makeCatalog builds a valid catalog', () => {
 });
 ```
 
-Run: `pnpm --filter @flowerd/core test` → Expected: PASS.
+Run: `pnpm --filter @verdant/core test` → Expected: PASS.
 
 - [ ] **Step 4: Commit**
 
@@ -749,7 +749,7 @@ Note on `sql.unsafe` fragments: the only interpolated strings are literal class 
 
 - [ ] **Step 2: Typecheck and commit**
 
-Run: `pnpm --filter @flowerd/core typecheck` → Expected: no errors.
+Run: `pnpm --filter @verdant/core typecheck` → Expected: no errors.
 
 ```bash
 git add packages/core && git commit -m "feat(core): pg_catalog queries for live extraction"
@@ -958,7 +958,7 @@ Note: `search_path: ''` makes `format_type` and `pg_get_expr` qualify user-defin
 
 - [ ] **Step 5: Run, expect PASS**
 
-Run: `pnpm --filter @flowerd/core test -- extract-live`
+Run: `pnpm --filter @verdant/core test -- extract-live`
 Expected: 3 passed (or the suite skipped if Docker is absent; in that case, state so in the task report rather than claiming a pass).
 
 - [ ] **Step 6: Export and commit**
@@ -1454,7 +1454,7 @@ If libpg-query's error object exposes the position under a different property na
 
 - [ ] **Step 6: Run, iterate until PASS**
 
-Run: `pnpm --filter @flowerd/core test -- extract-dump extract-parity`
+Run: `pnpm --filter @verdant/core test -- extract-dump extract-parity`
 Expected: all pass (parity suite skipped without Docker, and say so).
 
 - [ ] **Step 7: Export and commit**
@@ -2304,7 +2304,7 @@ Add script to `packages/core/package.json`: `"fixtures": "tsx scripts/write-fixt
 
 - [ ] **Step 4: Run tests and generate**
 
-Run: `pnpm --filter @flowerd/core test -- synthetic && pnpm --filter @flowerd/core fixtures`
+Run: `pnpm --filter @verdant/core test -- synthetic && pnpm --filter @verdant/core fixtures`
 Expected: PASS; three JSON files written. The `extractedAt` in these files is regenerated on each run; that is acceptable because the fingerprint ignores it.
 
 - [ ] **Step 5: Export and commit**
@@ -2324,8 +2324,8 @@ git add packages/core && git commit -m "feat(core): synthetic 500-table fixture 
 - Test: `packages/cli/test/cli.test.ts`
 
 **Interfaces:**
-- Produces: `flowerd extract (--url <conn> | --dump <file>) [-o out.json] [--include-schema s]* [--exclude-schema s]* [--audit-pattern re]* [--hub-threshold n] [--name db]` writes a `SchemaDocument`; exit 0, or exit 2 with `error: <message>` on stderr (and `line <n>: <statement>` for `DumpParseError`).
-- `flowerd analyze --schema doc.json` prints clusters, hubs, junctions and warnings as text.
+- Produces: `verdant extract (--url <conn> | --dump <file>) [-o out.json] [--include-schema s]* [--exclude-schema s]* [--audit-pattern re]* [--hub-threshold n] [--name db]` writes a `SchemaDocument`; exit 0, or exit 2 with `error: <message>` on stderr (and `line <n>: <statement>` for `DumpParseError`).
+- `verdant analyze --schema doc.json` prints clusters, hubs, junctions and warnings as text.
 - `build` and `serve` are added in Plan 2.
 
 - [ ] **Step 1: Test**
@@ -2339,20 +2339,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const bin = fileURLToPath(new URL('../bin/flowerd.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
 const tiny = fileURLToPath(new URL('../../core/fixtures/tiny-schema.sql', import.meta.url));
 const run = (...args: string[]) => spawnSync('node', [bin, ...args], { encoding: 'utf8' });
 
-describe('flowerd extract', () => {
+describe('verdant extract', () => {
   it('writes a document from a dump', () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'flowerd-')), 'schema.json');
+    const out = join(mkdtempSync(join(tmpdir(), 'verdant-')), 'schema.json');
     const r = run('extract', '--dump', tiny, '-o', out);
     expect(r.status, r.stderr).toBe(0);
     const doc = JSON.parse(readFileSync(out, 'utf8'));
     expect(doc.version).toBe(1); expect(doc.catalog.tables).toHaveLength(7); expect(doc.analysis.junctions).toHaveLength(1);
   });
   it('fails with line number on a bad dump', () => {
-    const bad = join(mkdtempSync(join(tmpdir(), 'flowerd-')), 'bad.sql');
+    const bad = join(mkdtempSync(join(tmpdir(), 'verdant-')), 'bad.sql');
     writeFileSync(bad, 'CREATE TABLE a (x int);\nCREATE TABLE b (;\n');
     const r = run('extract', '--dump', bad);
     expect(r.status).toBe(2); expect(r.stderr).toMatch(/line 2/);
@@ -2361,9 +2361,9 @@ describe('flowerd extract', () => {
     expect(run('extract').status).toBe(2);
   });
 });
-describe('flowerd analyze', () => {
+describe('verdant analyze', () => {
   it('prints a summary', () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'flowerd-')), 'schema.json');
+    const out = join(mkdtempSync(join(tmpdir(), 'verdant-')), 'schema.json');
     run('extract', '--dump', tiny, '-o', out);
     const r = run('analyze', '--schema', out);
     expect(r.status).toBe(0);
@@ -2379,7 +2379,7 @@ describe('flowerd analyze', () => {
 `packages/cli/src/io.ts`:
 ```ts
 import { readFileSync, writeFileSync } from 'node:fs';
-import { parseDocument, type SchemaDocument } from '@flowerd/core';
+import { parseDocument, type SchemaDocument } from '@verdant/core';
 export function readDocument(path: string): SchemaDocument { return parseDocument(JSON.parse(readFileSync(path, 'utf8'))); }
 export function writeDocument(path: string, doc: SchemaDocument): void { writeFileSync(path, JSON.stringify(doc) + '\n'); }
 export class CliError extends Error { constructor(message: string, public exitCode = 2) { super(message); } }
@@ -2389,7 +2389,7 @@ export class CliError extends Error { constructor(message: string, public exitCo
 ```ts
 import { defineCommand } from 'citty';
 import { readFileSync } from 'node:fs';
-import { buildDocumentFromCatalog, extractDump, extractLive, DumpParseError, type AnalyzeOptions, type ExtractOptions } from '@flowerd/core';
+import { buildDocumentFromCatalog, extractDump, extractLive, DumpParseError, type AnalyzeOptions, type ExtractOptions } from '@verdant/core';
 import { writeDocument, CliError } from '../io.ts';
 
 const list = (v: unknown): string[] => (v === undefined ? [] : Array.isArray(v) ? v.map(String) : [String(v)]);
@@ -2461,7 +2461,7 @@ import extract from './commands/extract.ts';
 import analyze from './commands/analyze.ts';
 import { CliError } from './io.ts';
 
-const main = defineCommand({ meta: { name: 'flowerd', version: '0.1.0', description: 'PostgreSQL ERD explorer' }, subCommands: { extract, analyze } });
+const main = defineCommand({ meta: { name: 'verdant', version: '0.1.0', description: 'PostgreSQL ERD explorer' }, subCommands: { extract, analyze } });
 
 process.on('unhandledRejection', (e) => { fail(e); });
 function fail(e: unknown): never {
@@ -2474,13 +2474,13 @@ runMain(main).catch(fail);
 
 - [ ] **Step 4: Run, expect PASS**
 
-Run: `pnpm --filter flowerd test`
+Run: `pnpm --filter verdant test`
 Expected: 4 passed. If citty prints its own error for thrown `CliError` before our handler, wrap each command's `run` body in try/catch that calls `fail` directly.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add packages/cli && git commit -m "feat(cli): flowerd extract and analyze commands"
+git add packages/cli && git commit -m "feat(cli): verdant extract and analyze commands"
 ```
 
 ---
@@ -2517,7 +2517,7 @@ Docker is available on `ubuntu-latest` runners by default; drop the `services` b
 
 - [ ] **Step 2: README**
 
-Add sections: Install (`pnpm install`), Extract (`pnpm --filter flowerd exec flowerd extract --dump fixtures/pagila-schema.sql -o schema.json`), Analyze, Fixtures (public only; `fixtures/local/` is gitignored for private dumps), Development (`pnpm test`, Docker needed for live tests).
+Add sections: Install (`pnpm install`), Extract (`pnpm --filter verdant exec verdant extract --dump fixtures/pagila-schema.sql -o schema.json`), Analyze, Fixtures (public only; `fixtures/local/` is gitignored for private dumps), Development (`pnpm test`, Docker needed for live tests).
 
 - [ ] **Step 3: Run everything, commit**
 

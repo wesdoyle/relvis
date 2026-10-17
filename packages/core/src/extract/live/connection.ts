@@ -1,4 +1,4 @@
-// Connection settings for the live extractor (Node only; not part of @flowerd/core/browser).
+// Connection settings for the live extractor (Node only; not part of @verdant/core/browser).
 // Resolution follows libpq where it matters for hosted databases: explicit option, then the connection string, then
 // PG* environment variables, then the password file, then defaults. The password is never enumerable on the resolved
 // object, so it cannot leak through JSON.stringify, util.inspect or object spreads.
@@ -88,7 +88,7 @@ function applyKeyword(f: Fields, side: { hostaddr?: string }, key: string, value
   }
 }
 
-/** hostaddr is used only when host is absent (flowerd connects to one address and verifies against host). */
+/** hostaddr is used only when host is absent (verdant connects to one address and verifies against host). */
 function settleHostaddr(f: Fields, side: { hostaddr?: string }, notes: string[]): void {
   if (side.hostaddr === undefined) return;
   if (f.host !== undefined) notes.push('hostaddr is ignored because host is given');
@@ -309,7 +309,7 @@ export function resolveConnection(opts: ConnectionOptions, env: NodeJS.ProcessEn
   const envTimeout = e('PGCONNECT_TIMEOUT');
   const connectTimeoutSeconds = opts.connectTimeoutSeconds ?? u.connectTimeoutSeconds ?? (envTimeout !== undefined ? parseInteger(envTimeout, 'PGCONNECT_TIMEOUT', 1) : 10);
   const statementTimeoutSeconds = opts.statementTimeoutSeconds ?? 60;
-  const applicationName = opts.applicationName ?? u.applicationName ?? e('PGAPPNAME') ?? 'flowerd';
+  const applicationName = opts.applicationName ?? u.applicationName ?? e('PGAPPNAME') ?? 'verdant';
   for (const [what, v] of [['connect timeout', connectTimeoutSeconds], ['statement timeout', statementTimeoutSeconds]] as const) {
     if (!Number.isInteger(v) || v < 1) throw new ConnectionConfigError(`invalid ${what}: must be a whole number of seconds >= 1`);
   }

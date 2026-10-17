@@ -25,7 +25,7 @@ export default defineCommand({
     // explorer package: the document goes straight into the output directory afterwards.
     const r = await runChild(process.execPath, [nuxt, 'generate'], {
       cwd: dir, stdout: 'stderr',
-      env: { ...process.env, NUXT_PUBLIC_MODE: 'static', FLOWERD_SINGLE_BUNDLE: '1' },
+      env: { ...process.env, NUXT_PUBLIC_MODE: 'static', VERDANT_SINGLE_BUNDLE: '1' },
     });
     if (r.interrupted) throw new CliError('interrupted', r.code);
     if (r.code !== 0) {

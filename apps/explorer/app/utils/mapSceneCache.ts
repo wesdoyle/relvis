@@ -1,22 +1,22 @@
-import { partitionRoots, type SchemaDocument } from '@flowerd/core/browser';
+import { partitionRoots, type SchemaDocument } from '@verdant/core/browser';
 import { buildMapGraph, type MapScene } from './mapLayout';
 
 /**
  * The computed map scene, kept in sessionStorage so a reload in the same tab skips both ELK passes. The key covers
  * everything the scene is computed from, since the catalog fingerprint alone does not: an analysis change (cluster
  * names, importance from row estimates, cluster edge counts from the audit patterns) keeps the fingerprint, and so does
- * a new flowerd version with different layout code. A stored scene is used only when it has exactly the document's
+ * a new verdant version with different layout code. A stored scene is used only when it has exactly the document's
  * clusters and tiles; anything unreadable is ignored, and unavailable storage only costs the cache.
  */
-const PREFIX = 'flowerd:map-scene:v2:';
+const PREFIX = 'verdant:map-scene:v2:';
 /** Bump when the map layout code changes what it computes from the same input. */
 const MAP_LAYOUT_REVISION = 1;
-declare const __FLOWERD_VERSION__: string | undefined;
+declare const __VERDANT_VERSION__: string | undefined;
 /** The explorer version (injected at build time) and the layout revision. */
-export const LAYOUT_VERSION = `${typeof __FLOWERD_VERSION__ === 'string' ? __FLOWERD_VERSION__ : 'dev'}.${MAP_LAYOUT_REVISION}`;
+export const LAYOUT_VERSION = `${typeof __VERDANT_VERSION__ === 'string' ? __VERDANT_VERSION__ : 'dev'}.${MAP_LAYOUT_REVISION}`;
 
 function session(): Storage | null {
-  try { const s = window.sessionStorage; s.getItem('flowerd:probe'); return s; } catch { return null; }
+  try { const s = window.sessionStorage; s.getItem('verdant:probe'); return s; } catch { return null; }
 }
 /** Two independent 32-bit FNV-1a hashes of a string, as one base-36 token. */
 function hash(text: string): string {

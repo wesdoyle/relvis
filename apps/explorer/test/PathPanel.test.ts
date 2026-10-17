@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@flowerd/core/browser';
+import { parseDocument } from '@verdant/core/browser';
 import PathPanel from '../app/components/PathPanel.vue';
 import TableLink from '../app/components/TableLink.vue';
 import { computePaths } from '../app/composables/usePathQuery';

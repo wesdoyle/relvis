@@ -1,12 +1,12 @@
-# flowerd design
+# verdant design
 
 Date: 2026-10-15
 Status: approved in conversation, awaiting written review
-Repo: `~/personal/flowerd`
+Repo: `~/personal/verdant`
 
 ## 1. Purpose
 
-flowerd reads a PostgreSQL database and produces an interactive
+verdant reads a PostgreSQL database and produces an interactive
 Entity-Relationship Diagram (ERD) explorer. The explorer is a web page
 optimized for one job: a human, usually an engineer new to the
 database, understanding the schema. It must stay useful on real
@@ -75,7 +75,7 @@ Technology conclusions:
 
 Research pattern adopted: "search, show context, expand on demand"
 (van Ham and Perer) and Shneiderman's "overview first, zoom and
-filter, details on demand". flowerd's map-then-focus model is a
+filter, details on demand". verdant's map-then-focus model is a
 direct application of both.
 
 ## 3. Decisions
@@ -98,7 +98,7 @@ A pnpm workspace with three packages:
   inference pass, graph utilities, and layout request builders. Pure
   TypeScript, no Nuxt or DOM dependency. Everything else depends on
   it.
-- `packages/cli`: the `flowerd` command. Thin: argument parsing,
+- `packages/cli`: the `verdant` command. Thin: argument parsing,
   calling core, writing files, invoking the explorer build.
 - `apps/explorer`: the Nuxt application. Vue components, the Nitro
   server route for live mode, the ELK worker, and the static build
@@ -111,7 +111,7 @@ Data modes, selected by Nuxt runtime config:
   with a configurable TTL, and returns the model document. A
   `POST /api/schema/refresh` clears the cache. The explorer fetches
   `/api/schema` on load.
-- Static mode. `flowerd extract` writes `schema.json`. `flowerd build`
+- Static mode. `verdant extract` writes `schema.json`. `verdant build`
   copies it into the explorer's public assets and runs
   `nuxt generate`. The output under `dist/` is a static site: open
   from disk or host anywhere. The explorer fetches `./schema.json`
@@ -125,7 +125,7 @@ browser history works in both modes.
 
 One JSON document, defined as TypeScript types in `packages/core` and
 validated on load. It has two top-level blocks: `catalog`, a faithful
-mirror of what Postgres reports, and `analysis`, everything flowerd
+mirror of what Postgres reports, and `analysis`, everything verdant
 infers (section 7). Keeping them separate lets a reader trust the
 catalog block and lets inference change without touching extraction.
 
@@ -184,7 +184,7 @@ string, then the libpq variables (`PGHOST`, `PGPORT`, `PGDATABASE`,
 (password only, libpq matching; a file with group or world access is
 skipped with a notice), then defaults (localhost, 5432, database = user,
 connect timeout 10 s, statement timeout 60 s, application name
-`flowerd`). Connection strings: `postgres://` / `postgresql://` URLs,
+`verdant`). Connection strings: `postgres://` / `postgresql://` URLs,
 `jdbc:postgresql://` URLs (`ssl=true` means `require`) and libpq
 keyword strings. The resolved password is non-enumerable and never
 appears in messages, notices, documents or a child's command line.
@@ -210,7 +210,7 @@ are skipped for them, their indexes are left out, and one
 `table_locked` warning names them.
 
 Permission-limited roles: the tables and columns queries are required
-(failure aborts with a message saying flowerd needs pg_catalog read
+(failure aborts with a message saying verdant needs pg_catalog read
 access). Every other query runs in its own savepoint; on
 `insufficient_privilege`, `undefined_function`, `feature_not_supported`
 or `lock_not_available` it is rolled back to the savepoint, recorded as
@@ -278,7 +278,7 @@ Parser: `libpg-query`, run in Node only, never in the browser. Steps:
    kind the walker does not recognize is skipped with a warning.
 
 A parse failure, or a statement the walker fails to interpret,
-reports the statement text and line and aborts; flowerd does not
+reports the statement text and line and aborts; verdant does not
 guess around syntax errors.
 
 ## 7. Inference
@@ -448,7 +448,7 @@ map and focus views do not depend on the spike's outcome.
 - Click selects and populates the inspector. Double-click or Enter
   focuses. Esc returns to the previous view.
 - Depth control: plus and minus keys or a 1 to 3 slider.
-- Find path: pick two tables (inspector button or palette). flowerd
+- Find path: pick two tables (inspector button or palette). verdant
   computes up to 5 shortest FK paths with audit edges excluded by
   default, lists them in the inspector, and highlights the chosen
   path on the canvas.
@@ -597,12 +597,12 @@ Contrast meets WCAG AA in both themes.
 ## 13. CLI
 
 ```
-flowerd extract <connection>              -o schema.json
-flowerd extract --dump schema.sql         -o schema.json
-flowerd check   <connection>                        # connection, role, TLS and catalog-access report
-flowerd build   --schema schema.json      -o dist/
-flowerd serve   <connection>                        # live mode dev server
-flowerd analyze --schema schema.json               # prints clusters, hubs, junctions, warnings
+verdant extract <connection>              -o schema.json
+verdant extract --dump schema.sql         -o schema.json
+verdant check   <connection>                        # connection, role, TLS and catalog-access report
+verdant build   --schema schema.json      -o dist/
+verdant serve   <connection>                        # live mode dev server
+verdant analyze --schema schema.json               # prints clusters, hubs, junctions, warnings
 ```
 
 Options shared by `extract`: `--include-schema`, `--exclude-schema`,
@@ -626,7 +626,7 @@ URLs are not passed on. The live API route resolves it with the same
 
 `check` connects as `extract` does and prints the server version,
 database, current user, superuser and write privileges (warning: "this
-role can modify data; flowerd only reads, but a read-only role is
+role can modify data; verdant only reads, but a read-only role is
 recommended"; schemas where PUBLIC holds CREATE are named with the
 REVOKE that removes it), whether the session and the role default are
 read-only, whether the server is a replica, the TLS protocol and whether

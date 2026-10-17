@@ -102,9 +102,9 @@ function openssl(dir: string, args: string[]): void {
 
 /** Throwaway CA + server certificate (SAN DNS:localhost) and an unrelated CA, written to a temp directory. */
 export function makeTestCertificates(): { dir: string; caFile: string; wrongCaFile: string; cert: string; key: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'flowerd-tls-'));
+  const dir = mkdtempSync(join(tmpdir(), 'verdant-tls-'));
   const ca = (name: string) => openssl(dir, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${name}.key`, '-out', `${name}.crt`, '-days', '2',
-    '-subj', `/CN=flowerd test ${name}`, '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign']);
+    '-subj', `/CN=verdant test ${name}`, '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign']);
   ca('ca'); ca('wrong-ca');
   openssl(dir, ['req', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'server.key', '-out', 'server.csr', '-subj', '/CN=localhost']);
   writeFileSync(join(dir, 'ext.cnf'), 'subjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n');
@@ -179,7 +179,7 @@ export interface ReplicaPgServer {
 }
 
 export async function startReplica(opts: { image?: string } = {}): Promise<ReplicaPgServer> {
-  const network = `flowerd-repl-${process.pid}-${Date.now()}`;
+  const network = `verdant-repl-${process.pid}-${Date.now()}`;
   execFileSync('docker', ['network', 'create', network], { stdio: 'ignore' });
   const primaryName = `${network}-primary`;
   let primary: Container | null = null; let standby: Container | null = null;
