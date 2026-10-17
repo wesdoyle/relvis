@@ -68,7 +68,7 @@ node packages/cli/bin/flowerd.mjs analyze --schema schema.json
 
 A live extraction also reads the server's cumulative usage counters (`pg_stat_user_tables`, `pg_stat_user_indexes` and `pg_stats`) in the same read-only transaction, and `flowerd` derives cleanup findings from them: unused, write-only, static, empty, orphan and backup-named tables, unused indexes and dead views. A dump extraction has no counters, so only the structure-based findings appear. Pass `--no-stats` to skip reading the counters.
 
-The statistics views need no `SELECT` on your tables, so a read-only role can read them; only the column statistics (`pg_stats`) are limited to columns the role may select. A query the role cannot run is skipped with a warning, and `flowerd check` lists it on the `usage stats` line.
+The statistics views need no `SELECT` on your tables, so a read-only role can read them; only the column statistics (`pg_stats`) are limited to columns the role may select. A query the role cannot run is skipped with a warning, and `flowerd check` shows which counters the role can read and which it cannot on its `usage stats` line.
 
 The counters cover the period since the last statistics reset (before PostgreSQL 15, also since the last server restart). On a read replica they do not include writes made on the primary, so findings based on writes are unreliable there. The first line of every report says what period the counters cover and where they were read.
 
@@ -79,6 +79,19 @@ node packages/cli/bin/flowerd.mjs findings --schema schema.json --format md > fi
 ```
 
 `--unused-days` (default 90) is how long an object must be unused to be reported, and `--min-window-days` (default 30) is the shortest counter window that gets high confidence. Findings are heuristics: each has a severity and a confidence, and a table that is only used by a job that runs less often than the window will look unused.
+
+### Cleanup lens in the explorer
+
+| | Light | Dark |
+|---|---|---|
+| Cleanup lens with the Findings tab (Pagila, counters read from a replica) | ![Pagila map under the Cleanup lens with the Findings tab open, light theme](docs/images/pagila-cleanup-light.png) | ![Pagila map under the Cleanup lens with the Findings tab open, dark theme](docs/images/pagila-cleanup-dark.png) |
+
+1. Switch the lens in the top bar from Structure to Cleanup. Click it, or Tab to the lens group and use the arrow keys. Tiles and table boxes are shaded by how many cleanup findings they have. A table with a high-severity, high-confidence finding gets a dotted outline and a small ghost badge. A table with no usage counters is hatched.
+2. Read the coverage line in the status bar. It says how long the counters cover, whether they were read from a primary or a replica, and the PostgreSQL version. For a document without usage statistics it says that only structure-based findings are shown.
+3. Open the Findings tab in the right panel. Opening it under the Structure lens switches to Cleanup. Findings are grouped by rule, most actionable first, and can be filtered by minimum severity and by low confidence.
+4. Click a finding to focus its table. The table box shows a one-line reason under its name, and the Inspector's Health section lists the evidence and the raw counters.
+5. Dismiss a finding once you have checked it. Dismissals are saved in the browser for that schema; Show dismissed lists them again and Restore brings one back.
+6. Copy as Markdown puts the findings currently listed on the clipboard (dismissed ones are left out), in the same format as `flowerd findings --format md`.
 
 ## Static site
 

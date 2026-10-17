@@ -16,7 +16,7 @@ function record(name: string, value: unknown) {
  * after the first [data-cluster] element is inserted, i.e. a requestAnimationFrame inside a requestAnimationFrame, so the
  * frame that contains it has been produced.
  */
-async function firstClusterPaint(page: Page, opts: { reload?: boolean } = {}): Promise<number> {
+async function firstClusterPaint(page: Page, opts: { reload?: boolean; query?: string } = {}): Promise<number> {
   if (!opts.reload) await page.addInitScript(() => {
     const w = window as { __firstClusterPaint?: number };
     const mo = new MutationObserver(() => {
@@ -26,7 +26,7 @@ async function firstClusterPaint(page: Page, opts: { reload?: boolean } = {}): P
     });
     mo.observe(document, { childList: true, subtree: true });
   });
-  if (opts.reload) await page.reload(); else await page.goto('/synthetic/');
+  if (opts.reload) await page.reload(); else await page.goto(`/synthetic/${opts.query ?? ''}`);
   return page.waitForFunction(() => (window as { __firstClusterPaint?: number }).__firstClusterPaint).then((h) => h.jsonValue() as Promise<number>);
 }
 
@@ -39,6 +39,18 @@ test('map first paint under 1 s on 500 tables (median of 5 cold loads)', async (
   }
   record('map first paint ms (runs)', runs);
   record('map first paint ms (median)', median(runs));
+  expect(median(runs)).toBeLessThan(BUDGET.firstPaintMs);
+});
+
+test('map first paint under 1 s with the cleanup lens on (median of 5 cold loads)', async ({ browser }) => {
+  const runs: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const context = await browser.newContext();
+    runs.push(Math.round(await firstClusterPaint(await context.newPage(), { query: '?lens=cleanup' })));
+    await context.close();
+  }
+  record('map first paint ms, cleanup lens (runs)', runs);
+  record('map first paint ms, cleanup lens (median)', median(runs));
   expect(median(runs)).toBeLessThan(BUDGET.firstPaintMs);
 });
 
@@ -160,4 +172,27 @@ test('panning a depth-2 focus view has no long tasks', async ({ page }) => {
   record('pan focus core.tenants d=2', r);
   await expectPanned(page, before);
   expect(r.longTasks).toBe(BUDGET.longTasks);
+});
+
+test('switching lens on the 500-table map causes no long tasks', async ({ page }) => {
+  await open(page, 'synthetic');
+  await expect(page.locator('[data-cluster]')).toHaveCount(56);
+  await page.evaluate(() => {
+    const w = window as unknown as { __lensLong: number[] };
+    w.__lensLong = [];
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) w.__lensLong.push(e.duration); }).observe({ type: 'longtask' });
+  });
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+  const switches: number[] = [];
+  for (const lens of ['cleanup', 'structure', 'cleanup', 'structure'] as const) {
+    const t0 = await page.evaluate(() => performance.now());
+    await page.locator(`[data-lens="${lens}"]`).click();
+    if (lens === 'cleanup') await expect(page.locator('g.tile.ghost').first()).toBeAttached(); else await expect(page.locator('g.tile.ghost')).toHaveCount(0);
+    await frame();
+    switches.push(Math.round((await page.evaluate(() => performance.now())) - t0));
+  }
+  const long = await page.evaluate(() => (window as unknown as { __lensLong: number[] }).__lensLong);
+  record('lens switches (ms each, includes the click round trip)', switches);
+  record('lens switch long tasks', long);
+  expect(long.length).toBe(BUDGET.longTasks);
 });

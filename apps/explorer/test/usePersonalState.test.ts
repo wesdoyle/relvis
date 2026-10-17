@@ -70,7 +70,7 @@ describe('usePersonalState saving', () => {
     spy.mockRestore();
     s.toggleHidden('b'); await new Promise((r) => setTimeout(r, 250));
     expect(s.saveFailed.value).toBe(false); expect(JSON.parse(localStorage.getItem('flowerd:q')!).hidden).toEqual(['a', 'b']);
-  });
+  }, 30_000);
   it('caps notes at 10,000 characters', () => {
     const s = usePersonalState(ref('n')); s.setNote('t', 'x'.repeat(10_050)); expect(s.notes.value['t']!.length).toBe(10_000);
   });

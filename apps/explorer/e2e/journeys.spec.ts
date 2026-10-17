@@ -246,3 +246,98 @@ test('picking a table in the rail on the map pans its tile into view without cha
   await expect(table(page, target)).toBeInViewport();
   expect(await scale()).toBeCloseTo(before, 6);
 });
+
+const lensRadio = (page: Page, lens: 'structure' | 'cleanup') => page.locator(`[data-lens="${lens}"]`);
+// The page-level coverage line in the status strip (the Findings panel carries its own copy).
+const statusCoverage = (page: Page) => page.locator('.status [data-coverage]');
+const tileTransforms = (page: Page) => page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll<SVGElement>('.stage g.tile[data-table]')).map((e) => [e.getAttribute('data-table')!, e.style.transform])));
+
+test('cleanup journey: lens, findings, focus, dismiss, reload, copy, back to structure', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, 'synthetic');
+  await expect(page.locator('[data-cluster]')).toHaveCount(56);
+  await expect(statusCoverage(page)).toHaveCount(0);
+  const before = await tileTransforms(page);
+  expect(Object.keys(before).length).toBeGreaterThan(0);
+
+  // Tab to the lens group, then ArrowRight selects Cleanup and focus follows.
+  for (let i = 0; i < 10; i++) {
+    if (await page.evaluate(() => document.activeElement?.hasAttribute('data-lens'))) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(lensRadio(page, 'structure')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(lensRadio(page, 'cleanup')).toHaveAttribute('aria-checked', 'true');
+  await expect(lensRadio(page, 'cleanup')).toBeFocused();
+  await expect(page).toHaveURL(/[?&]lens=cleanup(&|$)/);
+  await expect(statusCoverage(page)).toContainText('Usage counters cover');
+  await expect(page.locator('g.tile.ghost').first()).toBeAttached();
+
+  // Findings tab → first "Unused tables" row → focus view on that table, drawn as a ghost with a subtitle.
+  await page.getByRole('tab', { name: /^Findings/ }).click();
+  const heading = page.locator('[data-rule-heading="unused-table"]');
+  await expect(heading).toContainText('Unused tables');
+  const row = page.locator('[data-row]').filter({ has: page.locator('[data-finding^="unused-table"]') }).first();
+  const subject = (await row.locator('.subject').textContent())!.trim();
+  await row.locator('button.row').click();
+  await expect(page).toHaveURL(new RegExp(`[?&]view=focus&t=${subject.replace('.', '\\.')}(&|$)`));
+  await settled(page);
+  const box = table(page, subject);
+  await expect(box).toHaveClass(/ghost/);
+  await expect(box.locator('[data-subtitle]')).toBeVisible();
+
+  // Dismissing the finding removes the ghost, and the dismissal survives a reload.
+  await row.locator('[data-action="dismiss"]').click();
+  await expect(table(page, subject)).not.toHaveClass(/ghost/);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^flowerd:[0-9a-f]{64}$/.test(k) && localStorage.getItem(k)!.includes('unused-table')).length)).toBe(1);
+  await page.reload();
+  await settled(page);
+  await expect(table(page, subject)).toBeVisible();
+  await expect(table(page, subject)).not.toHaveClass(/ghost/);
+
+  // Copy as Markdown (the findings tab is remembered across the reload).
+  await page.getByRole('button', { name: 'Copy as Markdown' }).click();
+  await expect(page.locator('[data-copy-status]')).toHaveText('Copied');
+  const md = await page.evaluate(() => navigator.clipboard.readText());
+  expect(md.startsWith('# Cleanup findings — synthetic')).toBe(true);
+  const unused = md.split('\n## ').find((sec) => sec.startsWith('Unused tables'))!;
+  expect(unused, 'a dismissed finding is not exported').not.toContain(`| ${subject} |`);
+
+  // Back to Structure: no cleanup styling, no coverage line, and the map is where it was.
+  await lensRadio(page, 'structure').click();
+  await expect(statusCoverage(page)).toHaveCount(0);
+  await expect(page.locator('.stage .ghost')).toHaveCount(0);
+  // A fresh load of the plain map URL (history back would restore the earlier Cleanup entries).
+  await open(page, 'synthetic');
+  await expect(page.locator('[data-cluster]')).toHaveCount(56);
+  await expect(page.locator('.stage .ghost')).toHaveCount(0);
+  expect(await tileTransforms(page)).toEqual(before);
+});
+
+test('the lens switcher: arrow keys move the lens both ways, coverage shows only under Cleanup', async ({ page }) => {
+  await open(page, 'synthetic');
+  await lensRadio(page, 'structure').focus();
+  await expect(statusCoverage(page)).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(lensRadio(page, 'cleanup')).toBeFocused();
+  await expect(lensRadio(page, 'cleanup')).toHaveAttribute('aria-checked', 'true');
+  await expect(statusCoverage(page)).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await expect(lensRadio(page, 'structure')).toBeFocused();
+  await expect(lensRadio(page, 'structure')).toHaveAttribute('aria-checked', 'true');
+  await expect(statusCoverage(page)).toHaveCount(0);
+});
+
+test('the top bar with the lens switcher does not overflow at 390 px wide', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, 'synthetic');
+  await expect(lensRadio(page, 'cleanup')).toBeVisible();
+  const m = await page.evaluate(() => {
+    const bar = document.querySelector('.topbar') as HTMLElement;
+    const lens = document.querySelector('.lens') as HTMLElement;
+    return { barScroll: bar.scrollWidth, barClient: bar.clientWidth, lensRight: lens.getBoundingClientRect().right, view: window.innerWidth };
+  });
+  expect(m.barScroll).toBeLessThanOrEqual(m.barClient);
+  expect(m.barClient, 'the bar keeps to the viewport').toBeLessThanOrEqual(m.view);
+  expect(m.lensRight).toBeLessThanOrEqual(m.view);
+});

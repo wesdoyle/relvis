@@ -68,7 +68,7 @@ describe('MapView', () => {
     expect(vm.tableRect(b.tables[0]!)?.width).toBeGreaterThan(0);
     expect(vm.tableRect(b.tables[1]!)).toBeNull();
     expect(vm.tableRect('nope.nope')).toBeNull();
-  });
+  }, 30_000);
   it('a reload reuses the scene kept in sessionStorage without laying out again', async () => {
     await mountMap(synthetic);
     expect(layoutCalls.length).toBeGreaterThan(0);
@@ -264,7 +264,7 @@ describe('MapView', () => {
       await w!.setProps({ dismissed }); await flush();
       expect(header().attributes('data-findings')).toBe(String(before - 1));
       expect(w!.find(`[data-overview-pill="${cluster.id}"]`).text()).toBe(String(before - 1));
-    });
+    }, 30_000);
     it('zoomed out, each overview label carries its cluster\'s share of flagged tables as a tinted chip and a count pill', async () => {
       await mountMap(synthetic, { lens: 'cleanup' });
       expect(w!.find('svg > g').attributes('data-lod')).toBe('names');

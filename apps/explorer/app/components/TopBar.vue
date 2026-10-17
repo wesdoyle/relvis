@@ -30,6 +30,8 @@ const warnings = computed(() => props.doc.catalog.extraction.warnings.length);
 </template>
 <style scoped>
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface); min-width: 0; }
+/* The grid columns are as wide as both panels, which can exceed a narrow viewport; the bar keeps to the viewport instead. */
+.topbar { box-sizing: border-box; width: 100vw; max-width: 100vw; position: sticky; left: 0; }
 .brand { font-weight: 700; letter-spacing: 0.02em; }
 .db { font-family: var(--font-mono); font-size: 13px; }
 .muted { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
@@ -41,5 +43,12 @@ kbd { font: 11px var(--font-ui); flex: none; border: 1px solid var(--border); bo
 .icon { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
 .icon:hover { background: var(--accent-soft); }
 .warn { color: var(--warn); }
+@media (max-width: 640px) {
+  .topbar { gap: 8px; }
+  .db { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .badge, .topbar .muted, .search kbd { display: none; }
+  .lens-switch { margin-left: 0; flex: none; }
+  .search { flex: 1 1 0; width: auto; min-width: 0; }
+}
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

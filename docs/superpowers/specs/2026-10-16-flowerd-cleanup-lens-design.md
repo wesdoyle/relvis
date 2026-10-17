@@ -1,7 +1,7 @@
 # flowerd cleanup lens design
 
 Date: 2026-10-16
-Status: design approved in conversation, awaiting written review
+Status: implemented
 Builds on: `2026-10-15-flowerd-design.md` (the base spec) and the hosted read-only connection work.
 
 ## 1. Purpose

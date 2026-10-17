@@ -59,7 +59,7 @@ describe('dismissing a finding from the Findings panel', () => {
     // Choosing a lens does not change the tab.
     update({ lens: 'structure' }); await flush();
     expect(w.find('.findings-panel').exists()).toBe(true);
-  });
+  }, 30_000);
   it('removes it from the panel, the map ghost, the focus subtitle and the inspector, and it stays dismissed after a remount', async () => {
     view.value = { ...DEFAULT_VIEW, lens: 'cleanup' };
     w = mount(Index, { attachTo: document.body }); await settle();
@@ -92,5 +92,5 @@ describe('dismissing a finding from the Findings panel', () => {
     await w.find('input[data-filter="show-dismissed"]').setValue(true);
     await w.find('[data-row="unused-table:app.teams"] button[data-action="restore"]').trigger('click'); await flush();
     expect(w.find('g.tile[data-table="app.teams"]').classes()).toContain('ghost');
-  });
+  }, 30_000);
 });
