@@ -45,6 +45,8 @@ They were met with headroom earlier (first paint about 540 ms, depth-2 layout 60
 
 ## Next stages (specified, not built)
 
+**Agent context** (`2026-11-04-verdant-agent-context-design.md`, approved): a pure core query module (overview, focus, path, search, findings) with budgeted, deterministic, provenance-carrying answers from the extracted document, exposed as `verdant context` and a `verdant mcp` stdio server, each answer linking to the same explorer view. Needs a plan.
+
 From the cleanup lens spec §8:
 
 - **Integrity:** implied foreign keys, foreign-key columns without an index, tables without a primary key, nullable foreign keys that are never null, mismatched types across implied relationships.
