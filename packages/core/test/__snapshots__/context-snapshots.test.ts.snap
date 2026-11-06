@@ -1,0 +1,631 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`pinned renderings > pagila > findings public > md 1`] = `
+"# findings — pagila
+
+_pagila · extracted 2026-10-16 (dump) · usage stats read_
+
+## Findings for public (15)
+
+- unused-table public.staff · severity high · confidence medium — No reads on this replica in the statistics window.
+  - No reads on this replica in 212 days (counters since 2026-03-18).
+  - Read on this replica only; writes are not counted on replicas.
+- unused-table public.film · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-index public.film.idx_fk_language_id · severity high · confidence medium — Index idx_fk_language_id is never used. …
+- unused-table public.city · severity high · confidence medium — Not read on this replica since 2026-05-25. …
+- unused-table public.film_actor · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-table public.film_category · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-table public.actor · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-index public.actor.idx_actor_last_name · severity medium · confidence medium — Index idx_actor_last_name is never used. …
+- unused-table public.category · severity high · confidence medium — No reads on this replica in the statistics window. …
+- dead-view public.actor_info · severity medium · confidence medium — Every relation this view reads is unused. …
+- dead-view public.film_list · severity medium · confidence medium — Every relation this view reads is unused. …
+- dead-view public.nicer_but_slower_film_list · severity medium · confidence medium — Every relation this view reads is unused. …
+- unused-index public.payment_p2022_03.idx_fk_payment_p2022_03_customer_id · severity medium · confidence medium — Index idx_fk_payment_p2022_03_customer_id is never used. …
+- unused-index public.payment_p2022_03.payment_p2022_03_customer_id_idx · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. …
+- unused-index public.payment_p2022_04.payment_p2022_04_customer_id_idx · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. …
+
+**Omitted:** 28 detail lines for findings → verdant context findings public --budget 1200
+Explorer: [open this view](?c=public&lens=cleanup)
+"
+`;
+
+exports[`pinned renderings > pagila > findings public > text 1`] = `
+"pagila · extracted 2026-10-16 (dump) · usage stats read
+
+Findings for public (15)
+- unused-table public.staff · severity high · confidence medium — No reads on this replica in the statistics window.
+    No reads on this replica in 212 days (counters since 2026-03-18).
+    Read on this replica only; writes are not counted on replicas.
+- unused-table public.film · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-index public.film.idx_fk_language_id · severity high · confidence medium — Index idx_fk_language_id is never used. …
+- unused-table public.city · severity high · confidence medium — Not read on this replica since 2026-05-25. …
+- unused-table public.film_actor · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-table public.film_category · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-table public.actor · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-index public.actor.idx_actor_last_name · severity medium · confidence medium — Index idx_actor_last_name is never used. …
+- unused-table public.category · severity high · confidence medium — No reads on this replica in the statistics window. …
+- dead-view public.actor_info · severity medium · confidence medium — Every relation this view reads is unused. …
+- dead-view public.film_list · severity medium · confidence medium — Every relation this view reads is unused. …
+- dead-view public.nicer_but_slower_film_list · severity medium · confidence medium — Every relation this view reads is unused. …
+- unused-index public.payment_p2022_03.idx_fk_payment_p2022_03_customer_id · severity medium · confidence medium — Index idx_fk_payment_p2022_03_customer_id is never used. …
+- unused-index public.payment_p2022_03.payment_p2022_03_customer_id_idx · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. …
+- unused-index public.payment_p2022_04.payment_p2022_04_customer_id_idx · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. …
+
+Omitted: 28 detail lines for findings → verdant context findings public --budget 1200
+Explorer: ?c=public&lens=cleanup
+"
+`;
+
+exports[`pinned renderings > pagila > focus public.film depth 1 > md 1`] = `
+"# focus — pagila
+
+_pagila · extracted 2026-10-16 (dump) · usage stats read_
+
+## public.film
+
+- public.film · table in schema public · cluster public · rows ? · size ?
+
+## Columns (14)
+
+- film_id integer NOT NULL
+  - default nextval('public.film_film_id_seq'::regclass)
+- title text NOT NULL
+- description text
+- release_year public.year
+- language_id integer NOT NULL
+- original_language_id integer
+- rental_duration smallint NOT NULL
+  - default 3
+- rental_rate numeric(4,2) NOT NULL
+  - default 4.99
+- length smallint
+- replacement_cost numeric(5,2) NOT NULL
+  - default 19.99
+- rating public.mpaa_rating
+  - default 'G'::public.mpaa_rating
+- last_update timestamp with time zone NOT NULL
+  - default now()
+- special_features text[]
+- fulltext tsvector NOT NULL
+
+## Keys and constraints
+
+- primary key (film_id)
+
+## Indexes (4)
+
+- film_fulltext_idx: gist (fulltext)
+- idx_fk_language_id: btree (language_id)
+- idx_fk_original_language_id: btree (original_language_id)
+- idx_title: btree (title)
+
+## Direct relations (9)
+
+- public.inventory
+  - inventory.film_id → film.film_id · many→one · fk
+- public.film_actor (junction public.actor ↔ public.film)
+  - film_actor.film_id → film.film_id · many→one · fk
+- public.film_category (junction public.film ↔ public.category)
+  - film_category.film_id → film.film_id · many→one · fk
+- public.language
+  - film.language_id → language.language_id · many→one · fk
+  - film.original_language_id → language.language_id · many→one, optional · fk
+- public.actor_info (view)
+  - view reads from film
+  - view reads from film_actor
+  - view reads from film_category
+
+## Findings (2)
+
+- unused-table · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-index · severity high · confidence medium — Index idx_fk_language_id is never used. (public.film.idx_fk_language_id) …
+
+**Omitted:** 4 more direct relations; 4 detail lines for findings → verdant context focus public.film --depth 1 --budget 700
+Explorer: [open this view](?view=focus&t=public.film)
+"
+`;
+
+exports[`pinned renderings > pagila > focus public.film depth 1 > text 1`] = `
+"pagila · extracted 2026-10-16 (dump) · usage stats read
+
+public.film
+- public.film · table in schema public · cluster public · rows ? · size ?
+
+Columns (14)
+- film_id integer NOT NULL
+    default nextval('public.film_film_id_seq'::regclass)
+- title text NOT NULL
+- description text
+- release_year public.year
+- language_id integer NOT NULL
+- original_language_id integer
+- rental_duration smallint NOT NULL
+    default 3
+- rental_rate numeric(4,2) NOT NULL
+    default 4.99
+- length smallint
+- replacement_cost numeric(5,2) NOT NULL
+    default 19.99
+- rating public.mpaa_rating
+    default 'G'::public.mpaa_rating
+- last_update timestamp with time zone NOT NULL
+    default now()
+- special_features text[]
+- fulltext tsvector NOT NULL
+
+Keys and constraints
+- primary key (film_id)
+
+Indexes (4)
+- film_fulltext_idx: gist (fulltext)
+- idx_fk_language_id: btree (language_id)
+- idx_fk_original_language_id: btree (original_language_id)
+- idx_title: btree (title)
+
+Direct relations (9)
+- public.inventory
+    inventory.film_id → film.film_id · many→one · fk
+- public.film_actor (junction public.actor ↔ public.film)
+    film_actor.film_id → film.film_id · many→one · fk
+- public.film_category (junction public.film ↔ public.category)
+    film_category.film_id → film.film_id · many→one · fk
+- public.language
+    film.language_id → language.language_id · many→one · fk
+    film.original_language_id → language.language_id · many→one, optional · fk
+- public.actor_info (view)
+    view reads from film
+    view reads from film_actor
+    view reads from film_category
+
+Findings (2)
+- unused-table · severity high · confidence medium — No reads on this replica in the statistics window. …
+- unused-index · severity high · confidence medium — Index idx_fk_language_id is never used. (public.film.idx_fk_language_id) …
+
+Omitted: 4 more direct relations; 4 detail lines for findings → verdant context focus public.film --depth 1 --budget 700
+Explorer: ?view=focus&t=public.film
+"
+`;
+
+exports[`pinned renderings > pagila > focus public.payment_p2022_01 depth 1 > md 1`] = `
+"# focus — pagila
+
+_pagila · extracted 2026-10-16 (dump) · usage stats read_
+
+## public.payment
+
+- public.payment · partitioned in schema public · cluster public · rows ? · size ?
+  - public.payment_p2022_01 is a partition of public.payment; showing the root
+  - 55 partitions
+
+## Columns (6)
+
+- payment_id integer NOT NULL
+  - default nextval('public.payment_payment_id_seq'::regclass)
+- customer_id integer NOT NULL
+- staff_id integer NOT NULL
+- rental_id integer NOT NULL
+- amount numeric(5,2) NOT NULL
+- payment_date timestamp with time zone NOT NULL
+
+## Keys and constraints
+
+- primary key (payment_date, payment_id)
+
+## Indexes (0)
+
+- (none)
+
+## Direct relations (6)
+
+- public.customer
+  - payment.customer_id → customer.customer_id · many→one · fk
+- public.rental
+  - payment.rental_id → rental.rental_id · many→one · fk
+  - rental.customer_id → customer.customer_id · many→one · fk
+  - rental.staff_id → staff.staff_id · many→one · fk
+- public.staff
+  - payment.staff_id → staff.staff_id · many→one · fk
+- public.rental_by_category (materialized view)
+  - view reads from payment
+  - view reads from rental
+- public.sales_by_film_category (view)
+  - view reads from payment
+  - view reads from rental
+- public.sales_by_store (view)
+  - view reads from payment
+  - view reads from rental
+  - view reads from staff
+
+## Findings (3)
+
+- unused-index · severity medium · confidence medium — Index idx_fk_payment_p2022_03_customer_id is never used. (public.payment_p2022_03.idx_fk_payment_p2022_03_customer_id) …
+- unused-index · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. (public.payment_p2022_03.payment_p2022_03_customer_id_idx) …
+- unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx) …
+
+**Omitted:** 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 700
+Explorer: [open this view](?view=focus&t=public.payment)
+"
+`;
+
+exports[`pinned renderings > pagila > focus public.payment_p2022_01 depth 1 > text 1`] = `
+"pagila · extracted 2026-10-16 (dump) · usage stats read
+
+public.payment
+- public.payment · partitioned in schema public · cluster public · rows ? · size ?
+    public.payment_p2022_01 is a partition of public.payment; showing the root
+    55 partitions
+
+Columns (6)
+- payment_id integer NOT NULL
+    default nextval('public.payment_payment_id_seq'::regclass)
+- customer_id integer NOT NULL
+- staff_id integer NOT NULL
+- rental_id integer NOT NULL
+- amount numeric(5,2) NOT NULL
+- payment_date timestamp with time zone NOT NULL
+
+Keys and constraints
+- primary key (payment_date, payment_id)
+
+Indexes (0)
+- (none)
+
+Direct relations (6)
+- public.customer
+    payment.customer_id → customer.customer_id · many→one · fk
+- public.rental
+    payment.rental_id → rental.rental_id · many→one · fk
+    rental.customer_id → customer.customer_id · many→one · fk
+    rental.staff_id → staff.staff_id · many→one · fk
+- public.staff
+    payment.staff_id → staff.staff_id · many→one · fk
+- public.rental_by_category (materialized view)
+    view reads from payment
+    view reads from rental
+- public.sales_by_film_category (view)
+    view reads from payment
+    view reads from rental
+- public.sales_by_store (view)
+    view reads from payment
+    view reads from rental
+    view reads from staff
+
+Findings (3)
+- unused-index · severity medium · confidence medium — Index idx_fk_payment_p2022_03_customer_id is never used. (public.payment_p2022_03.idx_fk_payment_p2022_03_customer_id) …
+- unused-index · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. (public.payment_p2022_03.payment_p2022_03_customer_id_idx) …
+- unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx) …
+
+Omitted: 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 700
+Explorer: ?view=focus&t=public.payment
+"
+`;
+
+exports[`pinned renderings > pagila > overview > md 1`] = `
+"# overview — pagila
+
+_pagila · extracted 2026-10-16 (dump) · usage stats read_
+
+## Schemas (1)
+
+- public: 15 tables, 8 views
+
+## Clusters (1, by importance)
+
+- public · top public.customer · 15 tables, 8 views · rows ? · size ?
+
+## Hubs (0)
+
+- (none)
+
+## Junction tables (2)
+
+- public.film_actor: public.actor ↔ public.film
+- public.film_category: public.film ↔ public.category
+
+## Cleanup findings (15)
+
+- unused-table: 7 (high 7, medium 0, low 0)
+- dead-view: 3 (high 0, medium 3, low 0)
+- unused-index: 5 (high 1, medium 4, low 0)
+
+Explorer: [open this view](?view=map)
+"
+`;
+
+exports[`pinned renderings > pagila > overview > text 1`] = `
+"pagila · extracted 2026-10-16 (dump) · usage stats read
+
+Schemas (1)
+- public: 15 tables, 8 views
+
+Clusters (1, by importance)
+- public · top public.customer · 15 tables, 8 views · rows ? · size ?
+
+Hubs (0)
+- (none)
+
+Junction tables (2)
+- public.film_actor: public.actor ↔ public.film
+- public.film_category: public.film ↔ public.category
+
+Cleanup findings (15)
+- unused-table: 7 (high 7, medium 0, low 0)
+- dead-view: 3 (high 0, medium 3, low 0)
+- unused-index: 5 (high 1, medium 4, low 0)
+
+Explorer: ?view=map
+"
+`;
+
+exports[`pinned renderings > pagila > path public.customer public.film > md 1`] = `
+"# path — pagila
+
+_pagila · extracted 2026-10-16 (dump) · usage stats read_
+
+## Join paths from public.customer to public.film (shortest first)
+
+- public.customer → public.store → public.inventory → public.film (3 hops)
+  - customer.store_id = store.store_id · many→one · fk
+  - store.store_id = inventory.store_id · one→many · fk
+  - inventory.film_id = film.film_id · many→one · fk
+- public.customer → public.rental → public.inventory → public.film (3 hops)
+  - customer.customer_id = rental.customer_id · one→many · fk
+  - rental.inventory_id = inventory.inventory_id · many→one · fk
+  - inventory.film_id = film.film_id · many→one · fk
+
+Explorer: [open this view](?path=public.customer%2Cpublic.film)
+"
+`;
+
+exports[`pinned renderings > pagila > path public.customer public.film > text 1`] = `
+"pagila · extracted 2026-10-16 (dump) · usage stats read
+
+Join paths from public.customer to public.film (shortest first)
+- public.customer → public.store → public.inventory → public.film (3 hops)
+    customer.store_id = store.store_id · many→one · fk
+    store.store_id = inventory.store_id · one→many · fk
+    inventory.film_id = film.film_id · many→one · fk
+- public.customer → public.rental → public.inventory → public.film (3 hops)
+    customer.customer_id = rental.customer_id · one→many · fk
+    rental.inventory_id = inventory.inventory_id · many→one · fk
+    inventory.film_id = film.film_id · many→one · fk
+
+Explorer: ?path=public.customer%2Cpublic.film
+"
+`;
+
+exports[`pinned renderings > tiny > findings app.users > md 1`] = `
+"# findings — tiny
+
+_tiny · extracted 2026-10-16 (dump) · no usage stats_
+
+## Findings for app.users (0)
+
+- (none)
+
+Explorer: [open this view](?view=focus&t=app.users&lens=cleanup)
+"
+`;
+
+exports[`pinned renderings > tiny > findings app.users > text 1`] = `
+"tiny · extracted 2026-10-16 (dump) · no usage stats
+
+Findings for app.users (0)
+- (none)
+
+Explorer: ?view=focus&t=app.users&lens=cleanup
+"
+`;
+
+exports[`pinned renderings > tiny > focus app.users depth 2 > md 1`] = `
+"# focus — tiny
+
+_tiny · extracted 2026-10-16 (dump) · no usage stats_
+
+## app.users
+
+- app.users · table in schema app · cluster app · rows ? · size ?
+  - — People who can log in
+
+## Columns (4)
+
+- id integer NOT NULL
+  - default nextval('app.users_id_seq'::regclass)
+- email text NOT NULL
+  - — Unique login email
+- status app.status NOT NULL
+  - default 'active'::app.status
+- created_at timestamp with time zone NOT NULL
+  - default now()
+
+## Keys and constraints
+
+- primary key (id)
+- unique users_email_key (email)
+
+## Indexes (1)
+
+- users_email_key: unique btree (email)
+
+## Direct relations (4)
+
+- app.teams
+  - teams.created_by → users.id · many→one, optional · fk · audit
+  - teams.owner_id → users.id · many→one · fk · audit
+- app.memberships (junction app.users ↔ app.teams)
+  - memberships.team_id → teams.id · many→one · fk
+  - memberships.user_id → users.id · many→one · fk
+- app.tasks
+  - tasks.assignee_id → users.id · many→one, optional · fk
+  - tasks.project_id → projects.id · many→one · fk
+- app.profiles
+  - profiles.user_id → users.id · one→one · fk
+
+## 2 hops away (2)
+
+- app.projects
+  - projects.parent_id → projects.id · many→one, optional · fk
+  - projects.team_id → teams.id · many→one · fk
+- app.open_tasks (view)
+  - view reads from projects
+  - view reads from tasks
+
+Explorer: [open this view](?view=focus&t=app.users&d=2)
+"
+`;
+
+exports[`pinned renderings > tiny > focus app.users depth 2 > text 1`] = `
+"tiny · extracted 2026-10-16 (dump) · no usage stats
+
+app.users
+- app.users · table in schema app · cluster app · rows ? · size ?
+    — People who can log in
+
+Columns (4)
+- id integer NOT NULL
+    default nextval('app.users_id_seq'::regclass)
+- email text NOT NULL
+    — Unique login email
+- status app.status NOT NULL
+    default 'active'::app.status
+- created_at timestamp with time zone NOT NULL
+    default now()
+
+Keys and constraints
+- primary key (id)
+- unique users_email_key (email)
+
+Indexes (1)
+- users_email_key: unique btree (email)
+
+Direct relations (4)
+- app.teams
+    teams.created_by → users.id · many→one, optional · fk · audit
+    teams.owner_id → users.id · many→one · fk · audit
+- app.memberships (junction app.users ↔ app.teams)
+    memberships.team_id → teams.id · many→one · fk
+    memberships.user_id → users.id · many→one · fk
+- app.tasks
+    tasks.assignee_id → users.id · many→one, optional · fk
+    tasks.project_id → projects.id · many→one · fk
+- app.profiles
+    profiles.user_id → users.id · one→one · fk
+
+2 hops away (2)
+- app.projects
+    projects.parent_id → projects.id · many→one, optional · fk
+    projects.team_id → teams.id · many→one · fk
+- app.open_tasks (view)
+    view reads from projects
+    view reads from tasks
+
+Explorer: ?view=focus&t=app.users&d=2
+"
+`;
+
+exports[`pinned renderings > tiny > overview > md 1`] = `
+"# overview — tiny
+
+_tiny · extracted 2026-10-16 (dump) · no usage stats_
+
+## Schemas (1)
+
+- app: 6 tables, 1 view
+
+## Clusters (1, by importance)
+
+- app · top app.users · 6 tables, 1 view · rows ? · size ?
+
+## Hubs (0)
+
+- (none)
+
+## Junction tables (1)
+
+- app.memberships: app.users ↔ app.teams
+
+Explorer: [open this view](?view=map)
+"
+`;
+
+exports[`pinned renderings > tiny > overview > text 1`] = `
+"tiny · extracted 2026-10-16 (dump) · no usage stats
+
+Schemas (1)
+- app: 6 tables, 1 view
+
+Clusters (1, by importance)
+- app · top app.users · 6 tables, 1 view · rows ? · size ?
+
+Hubs (0)
+- (none)
+
+Junction tables (1)
+- app.memberships: app.users ↔ app.teams
+
+Explorer: ?view=map
+"
+`;
+
+exports[`pinned renderings > tiny > path app.tasks app.teams > md 1`] = `
+"# path — tiny
+
+_tiny · extracted 2026-10-16 (dump) · no usage stats_
+
+## Join paths from app.tasks to app.teams (shortest first)
+
+- app.tasks → app.projects → app.teams (2 hops)
+  - tasks.project_id = projects.id · many→one · fk
+  - projects.team_id = teams.id · many→one · fk
+- app.tasks → app.users → app.teams (2 hops)
+  - tasks.assignee_id = users.id · many→one, optional · fk
+  - users.id = teams.created_by · one→many, optional · fk · audit
+- app.tasks → app.users → app.teams (2 hops)
+  - tasks.assignee_id = users.id · many→one, optional · fk
+  - users.id = teams.owner_id · one→many · fk · audit
+
+Explorer: [open this view](?path=app.tasks%2Capp.teams)
+"
+`;
+
+exports[`pinned renderings > tiny > path app.tasks app.teams > text 1`] = `
+"tiny · extracted 2026-10-16 (dump) · no usage stats
+
+Join paths from app.tasks to app.teams (shortest first)
+- app.tasks → app.projects → app.teams (2 hops)
+    tasks.project_id = projects.id · many→one · fk
+    projects.team_id = teams.id · many→one · fk
+- app.tasks → app.users → app.teams (2 hops)
+    tasks.assignee_id = users.id · many→one, optional · fk
+    users.id = teams.created_by · one→many, optional · fk · audit
+- app.tasks → app.users → app.teams (2 hops)
+    tasks.assignee_id = users.id · many→one, optional · fk
+    users.id = teams.owner_id · one→many · fk · audit
+
+Explorer: ?path=app.tasks%2Capp.teams
+"
+`;
+
+exports[`pinned renderings > tiny > search email > md 1`] = `
+"# search — tiny
+
+_tiny · extracted 2026-10-16 (dump) · no usage stats_
+
+## Matches for "email" (1)
+
+- app.users.email · column text in app.users · cluster app
+
+Explorer: [open this view](?q=email)
+"
+`;
+
+exports[`pinned renderings > tiny > search email > text 1`] = `
+"tiny · extracted 2026-10-16 (dump) · no usage stats
+
+Matches for "email" (1)
+- app.users.email · column text in app.users · cluster app
+
+Explorer: ?q=email
+"
+`;
