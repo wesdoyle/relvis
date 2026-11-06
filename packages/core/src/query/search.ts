@@ -1,5 +1,7 @@
 import fuzzysort, { type Prepared } from 'fuzzysort';
-import { compareStrings, partitionRoots, type SchemaDocument } from '@verdant/core/browser';
+import { compareStrings } from '../util/compare.ts';
+import { partitionRoots } from '../model/partitions.ts';
+import type { SchemaDocument } from '../model/types.ts';
 
 export interface SearchHit { kind: 'table' | 'column' | 'type'; id: string; table?: string; label: string; detail: string; score: number }
 interface Entry {

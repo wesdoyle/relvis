@@ -12,6 +12,7 @@
     "fixtures": "tsx scripts/write-fixtures.ts"
   },
   "dependencies": {
+    "fuzzysort": "^4.0.2",
     "graphology": "^0.26.0",
     "graphology-communities-louvain": "^2.0.2",
     "graphology-types": "^0.24.0",
