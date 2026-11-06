@@ -1,9 +1,9 @@
-import type { SchemaDocument, Table } from '../model/types.ts';
+import type { SchemaDocument } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
 import { compareStrings } from '../util/compare.ts';
 import { FINDING_RULE_ORDER } from '../findings/format.ts';
-import { clusterMembers, clusterRank, hubOf, isView, tableById } from './common.ts';
-import { fmtBytes, fmtCount } from './format.ts';
+import { clusterMembers, clusterRank, foldedSizes, hubOf, isView, sumKnown, tableById } from './common.ts';
+import { plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section } from './types.ts';
 
@@ -12,14 +12,6 @@ const EDGES_PER_CLUSTER = 3;
 
 /** Clusters kept whatever the budget: the overview exists to name them, so it never degrades to schemas and hubs alone. */
 const MIN_CLUSTERS = 5;
-
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** Sum of the known values, or null when none is known, so a schema-only document is not reported as empty. */
-const sumKnown = (values: (number | null)[]): number | null => {
-  const known = values.filter((v) => v !== null);
-  return known.length ? known.reduce((s, v) => s + v, 0) : null;
-};
 
 /**
  * The whole-schema answer: schemas, clusters by importance, hubs, junctions and (when present) a findings summary.
@@ -30,22 +22,7 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
   const parts = partitionRoots(doc.catalog);
   const real = doc.catalog.tables.filter((t) => !parts.has(t.id));
 
-  // Partitions are grouped under the root they fold to, whichever cluster analysis put them in, so a root's data is
-  // reported with the root.
-  const partitionsOf = new Map<string, Table[]>();
-  for (const t of doc.catalog.tables) {
-    const root = parts.get(t.id);
-    if (root) partitionsOf.set(root, [...(partitionsOf.get(root) ?? []), t]);
-  }
-  // A partitioned root's own estimate is unknown or, on PostgreSQL 13 and older, zero, so the larger of it and the sum
-  // over its leaves is used. Only leaves are added: a sub-partitioned level can carry an estimate that already covers
-  // the leaves under it.
-  const rowsOf = (t: Table): number | null => {
-    const leaves = sumKnown((partitionsOf.get(t.id) ?? []).filter((p) => p.kind === 'partition').map((p) => p.rowEstimate));
-    return t.rowEstimate === null ? leaves : leaves === null ? t.rowEstimate : Math.max(t.rowEstimate, leaves);
-  };
-  // A partitioned relation holds no storage itself, so sizes add up across the root and everything under it.
-  const bytesOf = (t: Table): number | null => sumKnown([t.sizeBytes, ...(partitionsOf.get(t.id) ?? []).map((p) => p.sizeBytes)]);
+  const { rowsOf, bytesOf } = foldedSizes(doc, parts);
 
   const schemas: Item[] = [...doc.catalog.schemas].sort((a, b) => compareStrings(a.name, b.name)).map((s) => {
     const mine = real.filter((t) => t.schema === s.name);
@@ -72,7 +49,7 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     const label = c.name === c.id ? c.id : `${c.name} [${c.id}]`;
     const size = `${plural(count, 'table')}${views ? `, ${plural(views, 'view')}` : ''}`;
     return [{
-      text: `${label} · ${lead.isHub ? 'hub' : 'top'} ${lead.table} · ${size} · ${rows === null ? 'rows ?' : `~${fmtCount(rows)} rows`} · ${bytes === null ? 'size ?' : fmtBytes(bytes)}`,
+      text: `${label} · ${lead.isHub ? 'hub' : 'top'} ${lead.table} · ${size} · ${rowsText(rows)} · ${sizeText(bytes)}`,
       ...(edges.length ? { detail: edges } : {}),
       data: { id: c.id, hub: lead.isHub ? lead.table : null, top: lead.table, tables: count, views, rows, bytes },
     }];

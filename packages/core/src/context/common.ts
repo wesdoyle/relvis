@@ -51,6 +51,41 @@ export function clusterRank(doc: SchemaDocument, parts = partitionRoots(doc.cata
   return [...doc.analysis.clusters].sort((a, b) => score.get(b.id)! - score.get(a.id)! || compareStrings(a.id, b.id));
 }
 
+/** Sum of the known values, or null when none is known, so a schema-only document is not reported as empty. */
+export const sumKnown = (values: (number | null)[]): number | null => {
+  const known = values.filter((v) => v !== null);
+  return known.length ? known.reduce((s, v) => s + v, 0) : null;
+};
+
+/**
+ * Rows and bytes of a table with its partitions folded in, and the partitions themselves. Partitions are grouped under
+ * the root they fold to, whichever cluster analysis put them in, so a root's data is reported with the root.
+ */
+export function foldedSizes(doc: SchemaDocument, parts = partitionRoots(doc.catalog)): {
+  partitionsOf: (id: string) => Table[];
+  rowsOf: (t: Table) => number | null;
+  bytesOf: (t: Table) => number | null;
+} {
+  const byRoot = new Map<string, Table[]>();
+  for (const t of doc.catalog.tables) {
+    const root = parts.get(t.id);
+    if (root) byRoot.set(root, [...(byRoot.get(root) ?? []), t]);
+  }
+  const partitionsOf = (id: string): Table[] => byRoot.get(id) ?? [];
+  return {
+    partitionsOf,
+    // A partitioned root's own estimate is unknown or, on PostgreSQL 13 and older, zero, so the larger of it and the
+    // sum over its leaves is used. Only leaves are added: a sub-partitioned level can carry an estimate that already
+    // covers the leaves under it.
+    rowsOf: (t) => {
+      const leaves = sumKnown(partitionsOf(t.id).filter((p) => p.kind === 'partition').map((p) => p.rowEstimate));
+      return t.rowEstimate === null ? leaves : leaves === null ? t.rowEstimate : Math.max(t.rowEstimate, leaves);
+    },
+    // A partitioned relation holds no storage itself, so sizes add up across the root and everything under it.
+    bytesOf: (t) => sumKnown([t.sizeBytes, ...partitionsOf(t.id).map((p) => p.sizeBytes)]),
+  };
+}
+
 /**
  * A table id as the agent typed it, resolved to the id the answer is about. Partitions fold to their root. An unknown
  * id raises ContextError with the nearest matches, which the caller fills from search.

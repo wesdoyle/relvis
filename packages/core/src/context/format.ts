@@ -24,3 +24,14 @@ export function fmtBytes(n: number | null | undefined): string {
   }
   return `${u === 0 ? v : v.toFixed(1).replace(/\.0$/, '')} ${units[u]}`;
 }
+
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** A row estimate as every answer words it; an unknown one is said to be unknown, never shown as zero. */
+export const rowsText = (rows: number | null): string => (rows === null ? 'rows ?' : `~${fmtCount(rows)} rows`);
+
+/** A size as every answer words it; an unknown one is said to be unknown. */
+export const sizeText = (bytes: number | null): string => (bytes === null ? 'size ?' : fmtBytes(bytes));
+
+/** Free text from the database (comments, expressions, evidence) on one line: a line break would end the item it is in. */
+export const oneLine = (s: string): string => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();

@@ -79,10 +79,10 @@ Arguments: table id, depth 1 to 3 (default 1). Default budget 500 at depth 1, 1,
 2. Columns: name, type, nullability, default, identity or generated marker, comment.
 3. Keys and constraints: primary key, unique, check and exclusion constraints, with definitions.
 4. Indexes: columns or expressions, uniqueness, method, predicate.
-5. Neighbourhood: each related table within the depth, with the join columns, cardinality, direction, and a label of `fk` for a declared foreign key or `implied` for an implied relationship. Tables appear in importance order.
+5. Neighbourhood: each related table within the depth, with the join columns, cardinality, direction, and a label of `fk` for a declared foreign key or `implied` for an implied relationship. Related tables are grouped by hop distance, nearest first, and ordered by importance within a group. Each relationship is listed once.
 6. Findings on the table (when present), each with severity, confidence and evidence lines.
 
-Truncation order: findings evidence lines, then related tables collapse to their id (the footer counts the omitted lines), then indexes, then column comments and defaults. Explorer link: the focus view at the same depth.
+Truncation order: findings evidence lines, then the farthest hop group (join lines, then tables), then nearer groups in turn, then indexes, then column comments and defaults. Explorer link: the focus view at the same depth.
 
 ### 4.3 path
 

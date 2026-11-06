@@ -35,7 +35,7 @@ describe('@verdant/core/browser entry', () => {
   });
   it('exports the browser-safe API', async () => {
     const m = await import('../src/browser.ts');
-    for (const name of ['parseDocument', 'emptyAnalysis', 'neighborhood', 'shortestPaths', 'compareStrings', 'maskCredentials', 'SchemaDocumentSchema', 'partitionRoots', 'statsWindow', 'rolledUpTableStats']) expect(m, name).toHaveProperty(name);
+    for (const name of ['parseDocument', 'emptyAnalysis', 'neighborhood', 'shortestPaths', 'compareStrings', 'compareFindings', 'maskCredentials', 'SchemaDocumentSchema', 'partitionRoots', 'statsWindow', 'rolledUpTableStats']) expect(m, name).toHaveProperty(name);
     expect(m).not.toHaveProperty('buildDocument');
     expect(m).not.toHaveProperty('fingerprint');
     expect(m).not.toHaveProperty('cleanupFindings');
