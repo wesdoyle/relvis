@@ -86,7 +86,7 @@ Truncation order: findings evidence lines, then related tables from the farthest
 
 ### 4.3 path
 
-Arguments: two table ids. Default budget 400. Returns the shortest path through declared foreign keys as an ordered join list (`a.col = b.col` per hop, with cardinality), then up to two alternative paths of the same length. If no declared path exists the answer says so and lists implied relationships that would connect the tables in a separate, labelled section. Implied edges never appear inside a declared path. Explorer link: the find-path view.
+Arguments: two table ids. Default budget 400. Returns the shortest path through declared foreign keys as an ordered join list (`a.col = b.col` per hop, with cardinality), then up to two alternative paths of the same length; paths through audit relationships are listed after the others. If no declared path exists the answer says so and lists implied relationships that would connect the tables in a separate, labelled section. Implied edges never appear inside a declared path. Explorer link: the find-path view.
 
 ### 4.4 search
 

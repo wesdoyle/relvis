@@ -11,6 +11,9 @@ import { ContextError, type ContextOptions, type Draft, type Item, type Section,
 /** The shortest path and up to two alternatives of the same length. */
 const MAX_PATHS = 3;
 
+/** How many shortest paths are enumerated before the audit ordering picks the ones to list. */
+const CANDIDATE_PATHS = 12;
+
 const EXTERNAL = ' (outside the extracted schemas)';
 
 /**
@@ -48,7 +51,13 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
 
   const parts = partitionRoots(doc.catalog);
   const relationships = foldedRelationships(doc, parts);
-  const paths = shortestPaths({ ...doc, analysis: { ...doc.analysis, relationships } }, a, b, { includeAudit: true, max: MAX_PATHS });
+  // A route through an audit key (created_by, owner_id) is rarely the join wanted, so paths with fewer audit hops go
+  // first; among equals the enumeration's relationship-id order stands. Enough candidates are enumerated for the
+  // ordering to see every shortest path of an ordinary schema before the list is cut.
+  const auditHops = (path: Relationship[]): number => path.filter((r) => r.audit).length;
+  const paths = shortestPaths({ ...doc, analysis: { ...doc.analysis, relationships } }, a, b, { includeAudit: true, max: CANDIDATE_PATHS })
+    .sort((x, y) => auditHops(x) - auditHops(y))
+    .slice(0, MAX_PATHS);
 
   const sections: Section[] = [];
   if (paths.length) {

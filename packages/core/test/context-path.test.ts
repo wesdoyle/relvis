@@ -61,16 +61,46 @@ describe('path', () => {
     expect(section(pathDraft(tiny, 'app.users', 'app.tasks', {}, nearest), 'paths').items[0]!.detail).toEqual(['users.id = tasks.assignee_id · one→many, optional · fk']);
   });
 
-  it('walks audit keys like any other, in relationship-id order', () => {
-    // tasks reaches teams through projects and, by the two audit keys on teams, through users; all are two hops.
-    const d = pathDraft(tiny, 'app.tasks', 'app.teams', {}, nearest);
-    expect(section(d, 'paths').items.map((i) => i.data!['relationships'])).toEqual([
+  it('lists paths through audit keys after the others, in relationship-id order among equals', () => {
+    // tasks reaches teams through projects and, by the two audit keys on teams, through users; all are two hops, and
+    // the audit routes sort first by relationship id.
+    expect(shortestPaths(tiny, 'app.tasks', 'app.teams', { includeAudit: true, max: 10 }).map((p) => p.map((r) => r.id))).toEqual([
       ['app.tasks.tasks_assignee_fk', 'app.teams.teams_created_by_fk'],
       ['app.tasks.tasks_assignee_fk', 'app.teams.teams_owner_fk'],
       ['app.tasks.tasks_project_fk', 'app.projects.projects_team_fk'],
     ]);
-    expect(texts(d, 'paths')).toEqual(['app.tasks → app.users → app.teams (2 hops)', 'app.tasks → app.users → app.teams (2 hops)', 'app.tasks → app.projects → app.teams (2 hops)']);
-    expect(section(d, 'paths').items[2]!.detail).toEqual(['tasks.project_id = projects.id · many→one · fk', 'projects.team_id = teams.id · many→one · fk']);
+    const d = pathDraft(tiny, 'app.tasks', 'app.teams', {}, nearest);
+    expect(section(d, 'paths').items.map((i) => i.data!['relationships'])).toEqual([
+      ['app.tasks.tasks_project_fk', 'app.projects.projects_team_fk'],
+      ['app.tasks.tasks_assignee_fk', 'app.teams.teams_created_by_fk'],
+      ['app.tasks.tasks_assignee_fk', 'app.teams.teams_owner_fk'],
+    ]);
+    expect(texts(d, 'paths')).toEqual(['app.tasks → app.projects → app.teams (2 hops)', 'app.tasks → app.users → app.teams (2 hops)', 'app.tasks → app.users → app.teams (2 hops)']);
+    expect(section(d, 'paths').items[0]!.detail).toEqual(['tasks.project_id = projects.id · many→one · fk', 'projects.team_id = teams.id · many→one · fk']);
+  });
+
+  it('cuts the list to three only after the audit ordering', () => {
+    // Four two-hop routes from src to dst; the only one without an audit key sorts last by relationship id.
+    const doc = buildDocumentFromCatalog(makeCatalog({
+      tables: {
+        'app.src': { columns: ['id', 'created_by', 'owner_id', 'updated_by', 'zone_id'], pk: ['id'] },
+        'app.dst': { columns: ['id'], pk: ['id'] },
+        'app.m1': { columns: ['id', 'dst_id'], pk: ['id'] }, 'app.m2': { columns: ['id', 'dst_id'], pk: ['id'] },
+        'app.m3': { columns: ['id', 'dst_id'], pk: ['id'] }, 'app.m4': { columns: ['id', 'dst_id'], pk: ['id'] },
+      },
+      fks: [
+        ['app.src.created_by', 'app.m1.id', 'fk_a'], ['app.src.owner_id', 'app.m2.id', 'fk_b'], ['app.src.updated_by', 'app.m3.id', 'fk_c'], ['app.src.zone_id', 'app.m4.id', 'fk_z'],
+        ['app.m1.dst_id', 'app.dst.id'], ['app.m2.dst_id', 'app.dst.id'], ['app.m3.dst_id', 'app.dst.id'], ['app.m4.dst_id', 'app.dst.id'],
+      ],
+    }));
+    const enumerated = shortestPaths(doc, 'app.src', 'app.dst', { includeAudit: true, max: 10 });
+    expect(enumerated.map((p) => p[0]!.id)).toEqual(['app.src.fk_a', 'app.src.fk_b', 'app.src.fk_c', 'app.src.fk_z']);
+    expect(enumerated.map((p) => p[0]!.audit)).toEqual([true, true, true, false]);
+    const d = pathDraft(doc, 'app.src', 'app.dst', {}, nearest);
+    expect(section(d, 'paths').items.map((i) => i.data!['relationships'])).toEqual([
+      ['app.src.fk_z', 'app.m4.fk7'], ['app.src.fk_a', 'app.m1.fk4'], ['app.src.fk_b', 'app.m2.fk5'],
+    ]);
+    expect(section(d, 'paths').items[0]!.detail).toEqual(['src.zone_id = m4.id · many→one · fk', 'm4.dst_id = dst.id · many→one · fk']);
   });
 
   it('lists equal-length alternatives in relationship-id order, audit keys marked', () => {
