@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { extractDump, buildDocumentFromCatalog, parseDocument } from '../src/index.ts';
 import { neighborhood } from '../src/query/neighborhood.ts';
 import { shortestPaths } from '../src/query/paths.ts';
+import { makeCatalog } from './helpers/catalog.ts';
 
 const docP = extractDump(readFileSync(new URL('../fixtures/tiny-schema.sql', import.meta.url), 'utf8')).then(buildDocumentFromCatalog);
 const base = { cap: 40, hidden: new Set<string>(), includeAudit: true, collapseJunctions: false };
@@ -104,6 +105,27 @@ describe('shortestPaths', () => {
     // The preference weighs the whole route, not only its first hop: profiles reaches teams only through users and
     // then an audit key, so both routes cost one and keep their id order.
     expect(shortestPaths(doc, 'app.profiles', 'app.teams', { includeAudit: true, max: 5, preferNonAudit: true }).map((p) => p[1]!.id)).toEqual(['app.teams.teams_created_by_fk', 'app.teams.teams_owner_fk']);
+  });
+  it('with preferNonAudit finishes every cheaper route before a dearer one, whatever subtree it sits in', () => {
+    // src reaches dst through y (one plain key, two audit keys) and through w (one plain key); by id the whole y
+    // subtree, audit routes included, comes before w.
+    const doc = buildDocumentFromCatalog(makeCatalog({
+      tables: {
+        'app.src': { columns: ['id', 'y_id', 'w_id'], pk: ['id'] },
+        'app.y': { columns: ['id', 'dst_id', 'created_by', 'owner_id'], pk: ['id'] },
+        'app.w': { columns: ['id', 'dst_id'], pk: ['id'] },
+        'app.dst': { columns: ['id'], pk: ['id'] },
+      },
+      fks: [
+        ['app.src.y_id', 'app.y.id', 'a_y'], ['app.src.w_id', 'app.w.id', 'b_w'],
+        ['app.y.dst_id', 'app.dst.id', 'y_dst'], ['app.y.created_by', 'app.dst.id', 'y_created_by'], ['app.y.owner_id', 'app.dst.id', 'y_owner'],
+        ['app.w.dst_id', 'app.dst.id', 'w_dst'],
+      ],
+    }));
+    const ids = (o: { max: number; preferNonAudit?: boolean }) => shortestPaths(doc, 'app.src', 'app.dst', { includeAudit: true, ...o }).map((p) => p.map((r) => r.id.split('.').at(-1)).join('+'));
+    expect(ids({ max: 10 })).toEqual(['a_y+y_created_by', 'a_y+y_dst', 'a_y+y_owner', 'b_w+w_dst']);
+    expect(ids({ max: 10, preferNonAudit: true })).toEqual(['a_y+y_dst', 'b_w+w_dst', 'a_y+y_created_by', 'a_y+y_owner']);
+    expect(ids({ max: 2, preferNonAudit: true })).toEqual(['a_y+y_dst', 'b_w+w_dst']);
   });
 });
 
