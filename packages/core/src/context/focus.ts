@@ -8,8 +8,8 @@ import { oneLine, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section, TruncationStep } from './types.ts';
 
-/** High enough that the neighbourhood is never capped: the budget decides what an answer leaves out, and reports it. */
-const NO_CAP = 10_000;
+/** The neighbourhood is never capped: the budget decides what an answer leaves out, and reports it. */
+const NO_CAP = Number.POSITIVE_INFINITY;
 
 const HOP_TITLES: Record<number, string> = { 1: 'Direct relations', 2: '2 hops away', 3: '3 hops away' };
 const HOP_NOUNS: Record<number, string> = { 1: 'direct relations', 2: 'tables 2 hops away', 3: 'tables 3 hops away' };
@@ -73,7 +73,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
   const head: Item = {
     text: `${id} · ${t.kind.replace('_', ' ')} in schema ${t.schema} · cluster ${cluster ?? '(none)'} · ${rowsText(rows)} · ${sizeText(bytes)}`,
     ...(headDetail.length ? { detail: headDetail } : {}),
-    data: { id, kind: t.kind, schema: t.schema, cluster, rowEstimate: rows, sizeBytes: bytes },
+    data: { id, kind: t.kind, schema: t.schema, cluster, comment: t.comment, partitions, rowEstimate: rows, sizeBytes: bytes },
   };
 
   const columns: Item[] = doc.catalog.columns
@@ -125,6 +125,8 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
   }
 
   // A bare table name is ambiguous when two tables of the neighbourhood share it across schemas; those keep their schema.
+  // A table outside the extracted schemas (an FK target the schema filter left out) is not in the catalog and keeps
+  // its full id, and does not make a name of the catalog's ambiguous.
   const nameCount = new Map<string, number>();
   for (const x of n.tables) {
     const name = tables.get(x)?.name;
@@ -144,8 +146,8 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     if (r.from === id && r.to === id) selfReferences.push(r);
     else under(r.from === id ? r.to : r.from, joinLine(r));
   }
-  for (const v of reads) if (v.view !== id) under(v.view, `view reads from ${v.references}`);
-  for (const v of reads) if (v.view === id) under(v.references, `read by view ${id}`);
+  for (const v of reads) if (v.view !== id) under(v.view, `view reads from ${short(v.references)}`);
+  for (const v of reads) if (v.view === id) under(v.references, `read by view ${short(id)}`);
 
   const constraints = doc.catalog.constraints.filter((c) => c.table === id).sort((a, b) => compareStrings(a.name, b.name) || compareStrings(a.id, b.id));
   const keys: Item[] = [
@@ -155,6 +157,8 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     ...selfReferences.map((r) => ({ text: `self reference (${r.fromColumns.join(', ')}) → (${r.toColumns.join(', ')})`, data: { kind: 'self-reference', columns: r.fromColumns, references: r.toColumns } })),
   ];
 
+  // Only the root's own indexes: on PostgreSQL 11 and later they cascade to every partition, so a partition's index is
+  // either one of these or a local extra. Findings about a partition's index are shown with the root nonetheless.
   const indexes: Item[] = doc.catalog.indexes
     .filter((i) => i.table === id && !i.primary)
     .sort((a, b) => compareStrings(a.name, b.name) || compareStrings(a.id, b.id))
@@ -163,10 +167,16 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
   const junctions = new Map(doc.analysis.junctions.map((j) => [j.table, j]));
   const related = (distance: number): Item[] => [...hop].filter(([, d]) => d === distance).map(([x]) => x).sort(byImportance(doc)).map((x) => {
     const j = junctions.get(x);
-    const kind = tables.get(x)?.kind;
-    const label = j ? ` (junction ${j.left} ↔ ${j.right})` : kind === 'view' || kind === 'materialized_view' ? ` (${kind.replace('_', ' ')})` : '';
+    const kind = j ? 'junction' : tables.get(x)?.kind ?? 'external';
+    const label = j ? ` (junction ${j.left} ↔ ${j.right})`
+      : kind === 'view' || kind === 'materialized_view' ? ` (${kind.replace('_', ' ')})`
+      : kind === 'external' ? ' (outside the extracted schemas)' : '';
     const detail = lines.get(x);
-    return { text: `${x}${label}`, ...(detail ? { detail } : {}), data: { id: x, cluster: doc.analysis.tableCluster[x] ?? null, hop: distance } };
+    return {
+      text: `${x}${label}`,
+      ...(detail ? { detail } : {}),
+      data: { id: x, kind, ...(j ? { junction: { left: j.left, right: j.right } } : {}), cluster: doc.analysis.tableCluster[x] ?? null, hop: distance },
+    };
   });
 
   const sections: Section[] = [

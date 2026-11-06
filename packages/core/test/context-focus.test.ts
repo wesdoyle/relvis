@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { buildDocumentFromCatalog, compareFindings, extractDump, neighborhood, parseDocument, type Finding, type Relationship, type SchemaDocument } from '../src/index.ts';
 import { focusDraft } from '../src/context/focus.ts';
@@ -40,7 +40,7 @@ describe('focus', () => {
     expect(table.items).toEqual([{
       text: 'app.users · table in schema app · cluster app · rows ? · size ?',
       detail: ['— People who can log in'],
-      data: { id: 'app.users', kind: 'table', schema: 'app', cluster: 'app', rowEstimate: null, sizeBytes: null },
+      data: { id: 'app.users', kind: 'table', schema: 'app', cluster: 'app', comment: 'People who can log in', partitions: 0, rowEstimate: null, sizeBytes: null },
     }]);
 
     const columns = section(d, 'columns');
@@ -71,8 +71,10 @@ describe('focus', () => {
     expect(tiny.analysis.importance['app.memberships']).toBe(tiny.analysis.importance['app.tasks']);
     expect(hop1.items.map((i) => i.text)).toEqual(['app.teams', 'app.memberships (junction app.users ↔ app.teams)', 'app.tasks', 'app.profiles']);
     expect(hop1.items.map((i) => i.data)).toEqual([
-      { id: 'app.teams', cluster: 'app', hop: 1 }, { id: 'app.memberships', cluster: 'app', hop: 1 },
-      { id: 'app.tasks', cluster: 'app', hop: 1 }, { id: 'app.profiles', cluster: 'app', hop: 1 },
+      { id: 'app.teams', kind: 'table', cluster: 'app', hop: 1 },
+      { id: 'app.memberships', kind: 'junction', junction: { left: 'app.users', right: 'app.teams' }, cluster: 'app', hop: 1 },
+      { id: 'app.tasks', kind: 'table', cluster: 'app', hop: 1 },
+      { id: 'app.profiles', kind: 'table', cluster: 'app', hop: 1 },
     ]);
     // In relationship-id order: teams_created_by_fk sorts before teams_owner_fk.
     expect(item(d, 'hop1', 'app.teams').detail).toEqual([
@@ -94,12 +96,13 @@ describe('focus', () => {
     expect(texts(d, 'hop1')).toEqual(['app.teams', 'app.tasks', 'app.open_tasks (view)']);
     expect(section(d, 'hop2').title).toBe('2 hops away (2)');
     expect(texts(d, 'hop2')).toEqual(['app.users', 'app.memberships (junction app.users ↔ app.teams)']);
-    expect(item(d, 'hop2', 'app.users').data).toEqual({ id: 'app.users', cluster: 'app', hop: 2 });
+    expect(item(d, 'hop2', 'app.users').data).toEqual({ id: 'app.users', kind: 'table', cluster: 'app', hop: 2 });
 
     // The focus table's own self reference is a key of the table, not a relation to another one.
     expect(texts(d, 'keys')).toEqual(['primary key (id)', 'self reference (parent_id) → (id)']);
     expect(texts(d, 'indexes')).toEqual(['projects_team_name_idx: unique btree (team_id, name) where (parent_id IS NULL)']);
-    expect(item(d, 'hop1', 'app.open_tasks').detail).toEqual(['view reads from app.projects', 'view reads from app.tasks']);
+    expect(item(d, 'hop1', 'app.open_tasks').detail).toEqual(['view reads from projects', 'view reads from tasks']);
+    expect(item(d, 'hop1', 'app.open_tasks').data).toEqual({ id: 'app.open_tasks', kind: 'view', cluster: 'app', hop: 1 });
     // A relationship leaving the focus is listed under its target; any other under its source.
     expect(item(d, 'hop1', 'app.teams').detail).toEqual([
       'projects.team_id → teams.id · many→one · fk',
@@ -123,7 +126,7 @@ describe('focus', () => {
     const d = focusDraft(tiny, 'app.projects', 3, {}, nearest);
     expect(d.sections.map((s) => s.id)).toEqual(['table', 'columns', 'keys', 'indexes', 'hop1', 'hop2', 'hop3']);
     expect(section(d, 'hop3').title).toBe('3 hops away (1)');
-    expect(section(d, 'hop3').items).toEqual([{ text: 'app.profiles', detail: ['profiles.user_id → users.id · one→one · fk'], data: { id: 'app.profiles', cluster: 'app', hop: 3 } }]);
+    expect(section(d, 'hop3').items).toEqual([{ text: 'app.profiles', detail: ['profiles.user_id → users.id · one→one · fk'], data: { id: 'app.profiles', kind: 'table', cluster: 'app', hop: 3 } }]);
     expect(d.explorerUrl).toBe('?view=focus&t=app.projects&d=3');
     // Everything is within two hops of app.users, so depth 3 adds nothing.
     expect(focusDraft(tiny, 'app.users', 3, {}, nearest).sections.map((s) => s.id)).toEqual(['table', 'columns', 'keys', 'indexes', 'hop1', 'hop2']);
@@ -141,8 +144,8 @@ describe('focus', () => {
     expect(section(d, 'table').items[0]!.detail).toBeUndefined();
     expect(texts(d, 'columns')).toEqual(['id unknown', 'title unknown', 'project unknown']);
     expect(texts(d, 'hop1')).toEqual(['app.projects', 'app.tasks']);
-    expect(item(d, 'hop1', 'app.projects').detail).toEqual(['projects.parent_id → projects.id · many→one, optional · fk', 'read by view app.open_tasks']);
-    expect(item(d, 'hop1', 'app.tasks').detail).toEqual(['tasks.project_id → projects.id · many→one · fk', 'read by view app.open_tasks']);
+    expect(item(d, 'hop1', 'app.projects').detail).toEqual(['projects.parent_id → projects.id · many→one, optional · fk', 'read by view open_tasks']);
+    expect(item(d, 'hop1', 'app.tasks').detail).toEqual(['tasks.project_id → projects.id · many→one · fk', 'read by view open_tasks']);
   });
 
   describe('partitions', () => {
@@ -174,7 +177,7 @@ describe('focus', () => {
       expect(lines.filter((l) => l.startsWith('payment.'))).toHaveLength(3);
       expect(lines.some((l) => l.includes('payment_p'))).toBe(false);
       expect(item(d, 'hop1', 'public.sales_by_store').text).toBe('public.sales_by_store (view)');
-      expect(item(d, 'hop1', 'public.sales_by_store').detail).toEqual(['view reads from public.payment', 'view reads from public.rental', 'view reads from public.staff']);
+      expect(item(d, 'hop1', 'public.sales_by_store').detail).toEqual(['view reads from payment', 'view reads from rental', 'view reads from staff']);
     });
 
     it('reports the root\'s rows and size with its partitions included, as the overview does', () => {
@@ -185,7 +188,7 @@ describe('focus', () => {
       }
       const head = () => section(focusDraft(doc, 'public.payment', 1, {}, nearest), 'table').items[0]!;
       expect(head().text).toBe('public.payment · partitioned in schema public · cluster public · ~5.5k rows · 440 KB');
-      expect(head().data).toMatchObject({ rowEstimate: 5500, sizeBytes: 55 * 8192 });
+      expect(head().data).toMatchObject({ partitions: 55, comment: null, rowEstimate: 5500, sizeBytes: 55 * 8192 });
       doc.catalog.tables.find((t) => t.id === 'public.payment')!.rowEstimate = 9000;
       expect(head().data).toMatchObject({ rowEstimate: 9000 });
     });
@@ -194,12 +197,13 @@ describe('focus', () => {
       const doc = structuredClone(pagila);
       doc.catalog.viewDependencies.push({ view: 'public.staff_list', references: 'public.payment_p2022_02' }, { view: 'public.staff_list', references: 'public.payment_p2022_03' });
       const d = focusDraft(doc, 'public.payment', 1, {}, nearest);
-      expect(item(d, 'hop1', 'public.staff_list').detail).toEqual(['view reads from public.payment', 'view reads from public.staff']);
+      expect(item(d, 'hop1', 'public.staff_list').detail).toEqual(['view reads from payment', 'view reads from staff']);
     });
   });
 
   describe('keys, indexes and column details', () => {
-    const rich = async () => buildDocumentFromCatalog(await extractDump(`
+    let rich: SchemaDocument;
+    beforeAll(async () => { rich = buildDocumentFromCatalog(await extractDump(`
       CREATE SCHEMA shop;
       CREATE TABLE shop.items (
         id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -222,10 +226,10 @@ describe('focus', () => {
       CREATE INDEX items_note_idx ON shop.items (coalesce(email, '(none)'));
       CREATE INDEX items_qty_idx ON shop.items USING hash (qty);
       CREATE MATERIALIZED VIEW shop.item_totals AS SELECT id, total FROM shop.items;
-    `));
+    `)); });
 
-    it('lists default, identity, generated and comment lines in that order, each on one line', async () => {
-      const d = focusDraft(await rich(), 'shop.items', 1, {}, nearest);
+    it('lists default, identity, generated and comment lines in that order, each on one line', () => {
+      const d = focusDraft(rich, 'shop.items', 1, {}, nearest);
       const columns = section(d, 'columns').items;
       expect(columns.map((c) => c.text)).toEqual(['id integer NOT NULL', 'sku text NOT NULL', 'email text', 'price numeric(10,2) NOT NULL', 'qty integer NOT NULL', 'total numeric', 'during tsrange']);
       expect(columns[0]!.detail).toEqual(['identity by default']);
@@ -235,8 +239,8 @@ describe('focus', () => {
       expect(section(d, 'table').items[0]!.detail).toEqual(['— Things for sale. One row per SKU.']);
     });
 
-    it('lists the primary key, then unique constraints, then check and exclusion constraints, by name', async () => {
-      const d = focusDraft(await rich(), 'shop.items', 1, {}, nearest);
+    it('lists the primary key, then unique constraints, then check and exclusion constraints, by name', () => {
+      const d = focusDraft(rich, 'shop.items', 1, {}, nearest);
       expect(texts(d, 'keys')).toEqual([
         'primary key (id)',
         'unique items_b_email_key (email, sku)',
@@ -246,8 +250,8 @@ describe('focus', () => {
       ]);
     });
 
-    it('shows an expression index by its key expressions, and the method and predicate of each index', async () => {
-      const d = focusDraft(await rich(), 'shop.items', 1, {}, nearest);
+    it('shows an expression index by its key expressions, and the method and predicate of each index', () => {
+      const d = focusDraft(rich, 'shop.items', 1, {}, nearest);
       // The primary key's index is left to the keys section; the exclusion constraint's index is listed.
       expect(section(d, 'indexes').title).toBe('Indexes (6)');
       expect(texts(d, 'indexes')).toEqual([
@@ -260,11 +264,29 @@ describe('focus', () => {
       ]);
     });
 
-    it('labels a materialized view among the relations', async () => {
-      const d = focusDraft(await rich(), 'shop.items', 1, {}, nearest);
-      expect(section(d, 'hop1').items).toEqual([{ text: 'shop.item_totals (materialized view)', detail: ['view reads from shop.items'], data: { id: 'shop.item_totals', cluster: 'shop', hop: 1 } }]);
-      expect(section(focusDraft(await rich(), 'shop.item_totals', 1, {}, nearest), 'table').items[0]!.text).toMatch(/^shop\.item_totals · materialized view in schema shop · /);
+    it('labels a materialized view among the relations', () => {
+      const d = focusDraft(rich, 'shop.items', 1, {}, nearest);
+      expect(section(d, 'hop1').items).toEqual([{ text: 'shop.item_totals (materialized view)', detail: ['view reads from items'], data: { id: 'shop.item_totals', kind: 'materialized_view', cluster: 'shop', hop: 1 } }]);
+      expect(section(focusDraft(rich, 'shop.item_totals', 1, {}, nearest), 'table').items[0]!.text).toMatch(/^shop\.item_totals · materialized view in schema shop · /);
     });
+  });
+
+  it('labels a relation to a table outside the extracted schemas and still gives its join line', async () => {
+    const doc = buildDocumentFromCatalog(await extractDump(`
+      CREATE SCHEMA app; CREATE SCHEMA other;
+      CREATE TABLE app.users (id integer PRIMARY KEY);
+      CREATE TABLE other.audit (id integer PRIMARY KEY, user_id integer REFERENCES app.users (id), note text);
+    `, { includeSchemas: ['other'] }));
+    expect(doc.catalog.extraction.warnings.map((w) => w.code)).toContain('fk_target_excluded');
+    expect(doc.catalog.tables.map((t) => t.id)).toEqual(['other.audit']);
+    const d = focusDraft(doc, 'other.audit', 2, {}, nearest);
+    expect(section(d, 'hop1').items).toEqual([{
+      text: 'app.users (outside the extracted schemas)',
+      detail: ['audit.user_id → app.users.id · many→one, optional · fk'],
+      data: { id: 'app.users', kind: 'external', cluster: null, hop: 1 },
+    }]);
+    expect(d.sections.map((s) => s.id)).toEqual(['table', 'columns', 'keys', 'indexes', 'hop1']);
+    expect(() => focusDraft(doc, 'app.users', 1, {}, nearest)).toThrow(ContextError);
   });
 
   it('qualifies a table name in a join line when two related tables share it', () => {
@@ -345,7 +367,6 @@ describe('focus', () => {
   });
 
   describe('under budget', () => {
-    const withLines = (a: ContextAnswer | Draft, id: string) => section(a, id).items.filter((i) => i.detail).length;
     const stripped = (a: ContextAnswer | Draft, id: string) => section(a, id).items.filter((i) => i.text.endsWith(' …')).length;
 
     it('fits the default budget on the biggest hub with the join lines of every direct relation it keeps', () => {
@@ -373,15 +394,30 @@ describe('focus', () => {
       expect(section(full, 'hop2').title).toBe('2 hops away (162)');
       const tables = (a: ContextAnswer, id: string) => section(a, id).items.length;
 
-      // Tight enough to cut into the second hop, loose enough to leave the first whole.
-      const some = at(big, 'core.tenants', 2, 25_000);
+      // One token short of the whole answer: the second hop loses tables, the first nothing.
+      const whole = at(big, 'core.tenants', 2, 1e9);
+      const some = at(big, 'core.tenants', 2, whole.tokens - 1);
       expect(tables(some, 'hop2')).toBeGreaterThan(0);
       expect(tables(some, 'hop2')).toBeLessThan(162);
       expect(section(some, 'hop1').items).toEqual(section(full, 'hop1').items);
       expect(stripped(some, 'hop2')).toBe(0);
 
-      // Just past the point where the second hop is gone: the first has lost exactly one table and no join line.
-      const none = at(big, 'core.tenants', 2, 19_900);
+      // The answer with the second hop gone and nothing else, written out. Its own size as a budget leaves the first hop
+      // whole; at most one last hop-2 table can remain, since a bare id is no longer than the "(omitted)" line that
+      // replaces it.
+      const emptied: ContextAnswer = {
+        ...whole,
+        sections: whole.sections.map((s) => (s.id === 'hop2' ? { ...s, items: [], dropped: 162 } : s)),
+        omitted: [{ what: '162 more tables 2 hops away', query: `verdant context focus core.tenants --depth 2 --budget ${Math.ceil(whole.tokens / 100) * 100}` }],
+      };
+      emptied.tokens = tokensOf(renderText(emptied));
+      const almost = at(big, 'core.tenants', 2, emptied.tokens);
+      expect(almost.tokens).toBeLessThanOrEqual(emptied.tokens);
+      expect(tables(almost, 'hop2')).toBeLessThanOrEqual(1);
+      expect(section(almost, 'hop1').items).toEqual(section(full, 'hop1').items);
+      // Below both that size and the one-table form (a bare id can be a token shorter than the "(omitted)" line), the
+      // second hop is gone and the first has lost exactly one table and no join line.
+      const none = at(big, 'core.tenants', 2, emptied.tokens - 2);
       expect(tables(none, 'hop2')).toBe(0);
       expect(section(none, 'hop1').items).toEqual(section(full, 'hop1').items.slice(0, 315));
       expect(none.omitted.map((o) => o.what)).toEqual(['1 more direct relations', '162 more tables 2 hops away']);
@@ -398,7 +434,7 @@ describe('focus', () => {
       // The floor: five direct relations, their join lines gone only after that.
       const floor = at(big, 'core.tenants', 2, 1);
       expect(section(floor, 'hop1').items.map((i) => i.data!['id'])).toEqual(section(full, 'hop1').items.slice(0, 5).map((i) => i.data!['id']));
-      expect(stripped(floor, 'hop1')).toBe(withLines(full, 'hop1') ? 5 : 0);
+      expect(stripped(floor, 'hop1')).toBe(5);
       expect(floor.omitted.map((o) => o.what)).toEqual(['311 more direct relations', expect.stringMatching(/^\d+ detail lines for direct relations$/), '162 more tables 2 hops away']);
       expect(floor.tokens).toBeGreaterThan(1);
     });
@@ -480,7 +516,7 @@ describe('focus', () => {
     doc.analysis.findings = [];
     const d = focusDraft(doc, 'app.lonely', 3, {}, nearest);
     expect(d.sections.map((s) => s.id)).toEqual(['table', 'columns', 'keys', 'indexes', 'hop1']);
-    expect(section(d, 'table').items[0]!.data).toEqual({ id: 'app.lonely', kind: 'table', schema: 'app', cluster: null, rowEstimate: null, sizeBytes: null });
+    expect(section(d, 'table').items[0]!.data).toEqual({ id: 'app.lonely', kind: 'table', schema: 'app', cluster: null, comment: null, partitions: 0, rowEstimate: null, sizeBytes: null });
     expect(renderText(finalize(d, doc, { now: doc.catalog.database.extractedAt, budget: 500 }))).toBe([
       'test · extracted 2026-01-01 (dump) · no usage stats', '',
       'app.lonely', '- app.lonely · table in schema app · cluster (none) · rows ? · size ?', '',
