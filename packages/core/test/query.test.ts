@@ -89,6 +89,22 @@ describe('shortestPaths', () => {
     const doc = await docP;
     expect(shortestPaths(doc, 'app.users', 'app.open_tasks', { includeAudit: true, max: 5 })).toEqual([]);
   });
+  it('with preferNonAudit lists the routes with the fewest audit relationships first, in id order among equals', async () => {
+    const doc = await docP;
+    const byId = shortestPaths(doc, 'app.tasks', 'app.teams', { includeAudit: true, max: 5 }).map((p) => p.map((r) => r.id));
+    expect(byId).toEqual([
+      ['app.tasks.tasks_assignee_fk', 'app.teams.teams_created_by_fk'],
+      ['app.tasks.tasks_assignee_fk', 'app.teams.teams_owner_fk'],
+      ['app.tasks.tasks_project_fk', 'app.projects.projects_team_fk'],
+    ]);
+    const preferred = shortestPaths(doc, 'app.tasks', 'app.teams', { includeAudit: true, max: 5, preferNonAudit: true }).map((p) => p.map((r) => r.id));
+    expect(preferred).toEqual([byId[2], byId[0], byId[1]]);
+    // The cut applies to the ordered list, so the audit-free route survives a max of one.
+    expect(shortestPaths(doc, 'app.tasks', 'app.teams', { includeAudit: true, max: 1, preferNonAudit: true }).map((p) => p.map((r) => r.id))).toEqual([byId[2]]);
+    // The preference weighs the whole route, not only its first hop: profiles reaches teams only through users and
+    // then an audit key, so both routes cost one and keep their id order.
+    expect(shortestPaths(doc, 'app.profiles', 'app.teams', { includeAudit: true, max: 5, preferNonAudit: true }).map((p) => p[1]!.id)).toEqual(['app.teams.teams_created_by_fk', 'app.teams.teams_owner_fk']);
+  });
 });
 
 describe('neighborhood partition folding', () => {

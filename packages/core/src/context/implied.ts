@@ -10,7 +10,11 @@ export interface ImpliedEdge {
   toColumn: string;
 }
 
-/** `categories` → `category`, `statuses` → `status`, `users` → `user`; anything else is left as it is. */
+/**
+ * `categories` → `category`, `statuses` → `status`, `users` → `user`; anything else is left as it is. The rules are
+ * crude on purpose: a stem that is not a word (`sheep` → `shee`, `bus` → `bu`) matches no column, so a bad guess costs
+ * nothing, while a missing rule would hide a real candidate.
+ */
 function singular(name: string): string {
   if (name.endsWith('ies')) return `${name.slice(0, -3)}y`;
   if (name.endsWith('ses')) return name.slice(0, -2);

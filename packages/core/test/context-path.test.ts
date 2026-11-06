@@ -79,28 +79,47 @@ describe('path', () => {
     expect(section(d, 'paths').items[0]!.detail).toEqual(['tasks.project_id = projects.id · many→one · fk', 'projects.team_id = teams.id · many→one · fk']);
   });
 
-  it('cuts the list to three only after the audit ordering', () => {
-    // Four two-hop routes from src to dst; the only one without an audit key sorts last by relationship id.
+  it('lists the audit-free routes however many audit routes sort ahead of them', () => {
+    // Fourteen two-hop routes from src to dst through audit keys (every column name the default audit patterns match)
+    // whose ids sort before the single ordinary one.
+    const auditColumns = ['created', 'updated', 'modified', 'deleted', 'approved', 'assigned'].flatMap((w) => [`${w}_by`, `${w}_by_id`]).concat('owner_id', 'author_id');
+    const mids = auditColumns.map((_, i) => `app.m${String(i).padStart(2, '0')}`);
     const doc = buildDocumentFromCatalog(makeCatalog({
       tables: {
-        'app.src': { columns: ['id', 'created_by', 'owner_id', 'updated_by', 'zone_id'], pk: ['id'] },
+        'app.src': { columns: ['id', ...auditColumns, 'zone_id'], pk: ['id'] },
         'app.dst': { columns: ['id'], pk: ['id'] },
-        'app.m1': { columns: ['id', 'dst_id'], pk: ['id'] }, 'app.m2': { columns: ['id', 'dst_id'], pk: ['id'] },
-        'app.m3': { columns: ['id', 'dst_id'], pk: ['id'] }, 'app.m4': { columns: ['id', 'dst_id'], pk: ['id'] },
+        ...Object.fromEntries(mids.map((m) => [m, { columns: ['id', 'dst_id'], pk: ['id'] }])),
+        'app.zone': { columns: ['id', 'dst_id'], pk: ['id'] },
       },
       fks: [
-        ['app.src.created_by', 'app.m1.id', 'fk_a'], ['app.src.owner_id', 'app.m2.id', 'fk_b'], ['app.src.updated_by', 'app.m3.id', 'fk_c'], ['app.src.zone_id', 'app.m4.id', 'fk_z'],
-        ['app.m1.dst_id', 'app.dst.id'], ['app.m2.dst_id', 'app.dst.id'], ['app.m3.dst_id', 'app.dst.id'], ['app.m4.dst_id', 'app.dst.id'],
+        ...mids.map((m, i): [string, string, string] => [`app.src.${auditColumns[i]}`, `${m}.id`, `fk_a${String(i).padStart(2, '0')}`]),
+        ['app.src.zone_id', 'app.zone.id', 'fk_z'],
+        ...mids.map((m): [string, string, string] => [`${m}.dst_id`, 'app.dst.id', 'dst_fk']),
+        ['app.zone.dst_id', 'app.dst.id', 'dst_fk'],
       ],
     }));
-    const enumerated = shortestPaths(doc, 'app.src', 'app.dst', { includeAudit: true, max: 10 });
-    expect(enumerated.map((p) => p[0]!.id)).toEqual(['app.src.fk_a', 'app.src.fk_b', 'app.src.fk_c', 'app.src.fk_z']);
-    expect(enumerated.map((p) => p[0]!.audit)).toEqual([true, true, true, false]);
+    const enumerated = shortestPaths(doc, 'app.src', 'app.dst', { includeAudit: true, max: 100 });
+    expect(enumerated).toHaveLength(15);
+    expect(enumerated.map((p) => p[0]!.audit)).toEqual([...auditColumns.map(() => true), false]);
     const d = pathDraft(doc, 'app.src', 'app.dst', {}, nearest);
     expect(section(d, 'paths').items.map((i) => i.data!['relationships'])).toEqual([
-      ['app.src.fk_z', 'app.m4.fk7'], ['app.src.fk_a', 'app.m1.fk4'], ['app.src.fk_b', 'app.m2.fk5'],
+      ['app.src.fk_z', 'app.zone.dst_fk'], ['app.src.fk_a00', 'app.m00.dst_fk'], ['app.src.fk_a01', 'app.m01.dst_fk'],
     ]);
-    expect(section(d, 'paths').items[0]!.detail).toEqual(['src.zone_id = m4.id · many→one · fk', 'm4.dst_id = dst.id · many→one · fk']);
+    expect(section(d, 'paths').items[0]!.detail).toEqual(['src.zone_id = zone.id · many→one · fk', 'zone.dst_id = dst.id · many→one · fk']);
+
+    // On the synthetic schema a third of the 113 shortest routes from product_line_21 to files are audit-free, and the
+    // first of those is 38th by id; the answer lists them first.
+    const all = shortestPaths(big, 'catalog.product_line_21', 'core.files', { includeAudit: true, max: 1000 });
+    expect(all).toHaveLength(113);
+    expect(all.findIndex((p) => !p.some((r) => r.audit))).toBe(37);
+    const synthetic = pathDraft(big, 'catalog.product_line_21', 'core.files', {}, nearest);
+    expect(section(synthetic, 'paths').items.map((i) => i.data!['relationships'])).toEqual(all.filter((p) => !p.some((r) => r.audit)).slice(0, 3).map((p) => p.map((r) => r.id)));
+    expect(texts(synthetic, 'paths')[0]).toBe('catalog.product_line_21 → core.tenants → analytics.campaign → core.files (3 hops)');
+    expect(section(synthetic, 'paths').items[0]!.detail).toEqual([
+      'product_line_21.tenant_id = tenants.id · many→one · fk',
+      'tenants.id = campaign.tenant_id · one→many · fk',
+      'campaign.file_id = files.id · many→one, optional · fk',
+    ]);
   });
 
   it('lists equal-length alternatives in relationship-id order, audit keys marked', () => {
@@ -156,7 +175,7 @@ describe('path', () => {
       const d = pathDraft(doc, 'app.orders', 'app.customers', {}, nearest);
       expect(d.sections.map((s) => s.id)).toEqual(['paths', 'implied']);
       const paths = section(d, 'paths');
-      expect(paths.title).toBe('Join paths from app.orders to app.customers (shortest first)');
+      expect(paths.title).toBe('Join paths from app.orders to app.customers');
       expect(paths.min).toBe(1);
       expect(paths.items).toEqual([{ text: 'No path through declared foreign keys between app.orders and app.customers.' }]);
       const implied = section(d, 'implied');
@@ -172,7 +191,7 @@ describe('path', () => {
       expect(renderText(finalize(d, doc, { now: doc.catalog.database.extractedAt, budget: 1e9 }))).toBe([
         'test · extracted 2026-01-01 (dump) · no usage stats',
         '',
-        'Join paths from app.orders to app.customers (shortest first)',
+        'Join paths from app.orders to app.customers',
         '- No path through declared foreign keys between app.orders and app.customers.',
         '',
         'Implied relationships (by column name, not declared; verify before joining)',
