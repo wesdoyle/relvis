@@ -10,5 +10,6 @@ export { cleanupScores } from './findings/score.ts';
 export { compareFindings, coverageLine, formatFindingsMarkdown, formatFindingsText, FINDING_RULE_ORDER, FINDING_RULE_TITLES, type FindingsFormatOptions } from './findings/format.ts';
 export type { CleanupOptions } from './findings/cleanup.ts';
 export * from './query/index.ts';
+export * from './context/index.ts';
 export { compareStrings } from './util/compare.ts';
 export { maskCredentials } from './util/mask.ts';

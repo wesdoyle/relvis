@@ -19,6 +19,7 @@ export { buildFkGraph } from './analyze/graph.ts';
 export { cleanupFindings, cleanupScores, statsWindow, rolledUpTableStats, type CleanupOptions } from './findings/index.ts';
 export { compareFindings, coverageLine, formatFindingsMarkdown, formatFindingsText, FINDING_RULE_ORDER, FINDING_RULE_TITLES, type FindingsFormatOptions } from './findings/format.ts';
 export * from './query/index.ts';
+export * from './context/index.ts';
 export { syntheticCatalog } from './fixtures/synthetic.ts';
 export { syntheticStats } from './fixtures/syntheticStats.ts';
 export { maskCredentials } from './util/mask.ts';
