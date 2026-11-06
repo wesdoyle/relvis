@@ -28,15 +28,19 @@ export interface SchemaContext {
 /** How many tables an error about an unknown id offers as the nearest matches. */
 const NEAREST = 5;
 
+/** Columns outrank tables for many queries, so the tables are picked from a wider window of hits. */
+const NEAREST_WINDOW = NEAREST * 10;
+
 /**
  * The five agent queries over one document. Options given here hold for every call; a call's options override them,
  * and a budget neither gives falls back to the query's default. The search index, which search and every "nearest
  * match" error need, is built on first use and shared, so a long-lived server pays for it once per document load.
+ * The document is read as given and must not be changed afterwards: a reload creates a new context.
  */
 export function createContext(doc: SchemaDocument, base: ContextOptions = {}): SchemaContext {
   let index: SearchIndex | null = null;
   const sharedIndex = (): SearchIndex => (index ??= buildSearchIndex(doc));
-  const nearest = (q: string): string[] => search(sharedIndex(), q, NEAREST).filter((h) => h.kind === 'table').map((h) => h.id);
+  const nearest = (q: string): string[] => search(sharedIndex(), q, NEAREST_WINDOW).filter((h) => h.kind === 'table').slice(0, NEAREST).map((h) => h.id);
   const answer = (fallback: number, o: ContextOptions | undefined, draft: (opts: ContextOptions) => Draft): ContextAnswer => {
     const opts = { ...base, ...o, budget: o?.budget ?? base.budget ?? fallback };
     return finalize(draft(opts), doc, opts);

@@ -2,8 +2,7 @@ import type { Index, Relationship, SchemaDocument } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
 import { neighborhood } from '../query/neighborhood.ts';
 import { compareStrings } from '../util/compare.ts';
-import { compareFindings } from '../findings/format.ts';
-import { byImportance, foldedSizes, resolveTable, shortNames, tableById } from './common.ts';
+import { byImportance, findingsFor, foldedSizes, resolveTable, shortNames, tableById } from './common.ts';
 import { oneLine, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section, TruncationStep } from './types.ts';
@@ -181,9 +180,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     if (distance === 1 || items.length) sections.push({ id: `hop${distance}`, title: `${HOP_TITLES[distance]} (${items.length})`, items, noun: HOP_NOUNS[distance]!, ...(distance === 1 ? { min: MIN_DIRECT } : {}) });
   }
 
-  // A finding on a partition or one of its indexes belongs to the root the partition folds to. Two findings on one
-  // subject can tie on severity and confidence, so the finding id settles the order.
-  const findings = doc.analysis.findings.filter((f) => fold(f.subject.table) === id).sort((a, b) => compareFindings(a, b) || compareStrings(a.id, b.id));
+  const findings = findingsFor(doc, id, parts);
   if (findings.length) {
     sections.push({
       id: 'findings',

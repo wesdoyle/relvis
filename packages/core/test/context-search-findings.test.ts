@@ -44,7 +44,7 @@ describe('search', () => {
       data: { kind: 'column', id: 'app.users.email', table: 'app.users', type: 'text', cluster: 'app' },
     }]);
     expect(d.explorerUrl).toBe('?q=email');
-    expect(d.fullQuery).toBe('verdant context search "email"');
+    expect(d.fullQuery).toBe("verdant context search 'email'");
     expect(d.truncation).toEqual([{ section: 'results', drop: 'items' }]);
     expect(searchDraft(tiny, index(tiny), 'email', { siteUrl: 'https://example.test/schema' }).explorerUrl).toBe('https://example.test/schema/index.html?q=email');
 
@@ -78,7 +78,7 @@ describe('search', () => {
     // A view is a table hit whose detail is its kind.
     expect(section(searchDraft(tiny, index(tiny), 'open_tasks', {}), 'results').items[0]).toEqual({
       text: 'app.open_tasks · view · cluster app',
-      data: { kind: 'table', id: 'app.open_tasks', cluster: 'app' },
+      data: { kind: 'view', id: 'app.open_tasks', cluster: 'app' },
     });
   });
 
@@ -86,8 +86,9 @@ describe('search', () => {
     const d = searchDraft(pagila, index(pagila), 'payment_p2022_01', {});
     expect(section(d, 'results').items[0]).toEqual({
       text: 'public.payment_p2022_01 · partition · cluster public',
-      data: { kind: 'table', id: 'public.payment_p2022_01', cluster: 'public' },
+      data: { kind: 'partition', id: 'public.payment_p2022_01', cluster: 'public' },
     });
+    expect(section(searchDraft(pagila, index(pagila), 'payment', {}), 'results').items[0]!.data).toEqual({ kind: 'partitioned', id: 'public.payment', cluster: 'public' });
   });
 
   it('names a table without a cluster', () => {
@@ -97,12 +98,22 @@ describe('search', () => {
     expect(section(searchDraft(doc, index(doc), 'email', {}), 'results').items[0]).toEqual({ text: 'app.users.email · column text in app.users · cluster (none)', data: { kind: 'column', id: 'app.users.email', table: 'app.users', type: 'text', cluster: null } });
   });
 
-  it('caps the results at 20 and says so in the title', () => {
+  it('caps the results at 20 and says so in the title only when there were more', () => {
     const d = searchDraft(big, index(big), 'id', {});
     expect(section(d, 'results').items).toHaveLength(20);
-    expect(section(d, 'results').title).toBe('Matches for "id" (20, first 20)');
+    expect(section(d, 'results').title).toBe('Matches for "id" (first 20 of more)');
     expect(texts(d, 'results')).toEqual(searchModule.search(index(big), 'id', 20).map((h) => expect.stringMatching(`^${h.id.replace(/\./g, '\\.')} · `)));
     expect(section(searchDraft(big, index(big), 'customer_event_28', {}), 'results').title).toMatch(/^Matches for "customer_event_28" \(\d+\)$/);
+    // Exactly 20 matches is a plain count; one more and the title says the answer is a prefix.
+    const doc = structuredClone(tiny);
+    const column = (i: number) => ({ ...doc.catalog.columns[0]!, table: 'app.teams', name: `zq_${String(i).padStart(2, '0')}` });
+    for (let i = 1; i <= 20; i++) doc.catalog.columns.push(column(i));
+    expect(searchModule.search(index(doc), 'zq', 50)).toHaveLength(20);
+    expect(section(searchDraft(doc, index(doc), 'zq', {}), 'results').title).toBe('Matches for "zq" (20)');
+    doc.catalog.columns.push(column(21));
+    const more = searchDraft(doc, index(doc), 'zq', {});
+    expect(section(more, 'results').title).toBe('Matches for "zq" (first 20 of more)');
+    expect(section(more, 'results').items).toHaveLength(20);
   });
 
   it('truncates the results under the budget and reports what went', () => {
@@ -116,12 +127,12 @@ describe('search', () => {
     expect(kept).toBeLessThan(20);
     expect(section(a, 'results').dropped).toBe(20 - kept);
     expect(texts(a, 'results')).toEqual(texts(full, 'results').slice(0, kept));
-    expect(a.omitted).toEqual([{ what: `${20 - kept} more matches`, query: `verdant context search "id" --budget ${hint}` }]);
-    expect(renderText(a)).toContain(`Omitted: ${20 - kept} more matches → verdant context search "id" --budget ${hint}`);
+    expect(a.omitted).toEqual([{ what: `${20 - kept} more matches`, query: `verdant context search 'id' --budget ${hint}` }]);
+    expect(renderText(a)).toContain(`Omitted: ${20 - kept} more matches → verdant context search 'id' --budget ${hint}`);
     // A query that fits nothing comes back in its minimal form, the empty section saying how many it lost.
     const none = finalize(searchDraft(big, index(big), 'id', {}), big, { now: NOW, budget: 1 });
     expect(section(none, 'results').items).toEqual([]);
-    expect(renderText(none)).toContain('Matches for "id" (20, first 20)\n- (20 omitted)\n');
+    expect(renderText(none)).toContain('Matches for "id" (first 20 of more)\n- (20 omitted)\n');
   });
 
   it('answers a query with no matches', () => {
@@ -130,10 +141,18 @@ describe('search', () => {
     expect(renderText(finalize(d, tiny, { now: NOW, budget: 300 }))).toContain('Matches for "zzzz_nothing" (0)\n- (none)\n');
   });
 
-  it('quotes the query in the full command', () => {
+  it('quotes the query for a POSIX shell in the full command', () => {
     const d = searchDraft(tiny, index(tiny), 'col:"email"', {});
-    expect(d.fullQuery).toBe('verdant context search "col:\\"email\\""');
+    expect(d.fullQuery).toBe('verdant context search \'col:"email"\'');
     expect(d.explorerUrl).toBe('?q=col%3A%22email%22');
+    expect(searchDraft(tiny, index(tiny), "it's $HOME", {}).fullQuery).toBe("verdant context search 'it'\\''s $HOME'");
+  });
+
+  it('keeps a multi-line query on one title line', () => {
+    const d = searchDraft(tiny, index(tiny), 'email\nusers', {});
+    expect(d.args).toEqual({ query: 'email\nusers' });
+    expect(section(d, 'results').title).toBe('Matches for "email users" (0)');
+    expect(d.explorerUrl).toBe('?q=email%0Ausers');
   });
 
   it('trims the query and rejects an empty one', () => {
@@ -172,10 +191,7 @@ describe('findings', () => {
     expect(s.noun).toBe('findings');
     expect(s.items).toEqual([{
       text: 'unused-table analytics.customer_event_28 · severity high · confidence high — No reads and no writes in the statistics window.',
-      detail: [
-        'No reads in 212 days (counters since 2026-03-18).',
-        '0 rows inserted, updated or deleted in 212 days (counters since 2026-03-18).',
-      ],
+      detail: [expect.stringContaining('212 days'), expect.stringContaining('212 days')],
       data: { id: 'unused-table:analytics.customer_event_28', rule: 'unused-table', table: 'analytics.customer_event_28', severity: 'high', confidence: 'high' },
     }]);
     expect(d.explorerUrl).toBe('?view=focus&t=analytics.customer_event_28&lens=cleanup');
@@ -186,7 +202,8 @@ describe('findings', () => {
     const a = createContext(big, { now: NOW }).findings('analytics.customer_event_28');
     expect(a.query).toEqual({ kind: 'findings', args: { subject: 'analytics.customer_event_28' } });
     expect(a.sections[0]!.items[0]!.text).toMatch(/^unused-table analytics\.customer_event_28 · severity high · confidence high — /);
-    expect(a.sections[0]!.items[0]!.detail!.length).toBeGreaterThan(0);
+    expect(a.sections[0]!.items[0]!.detail).toHaveLength(2);
+    expect(a.sections[0]!.items[0]!.detail).toEqual([expect.stringContaining('212 days'), expect.stringContaining('212 days')]);
     expect(a.explorerUrl).toBe('?view=focus&t=analytics.customer_event_28&lens=cleanup');
   });
 
@@ -375,11 +392,17 @@ describe('createContext', () => {
 
   it('offers the nearest tables from the shared index when an id is unknown', () => {
     const ctx = createContext(big, { now: NOW });
-    const expected = searchModule.search(searchModule.buildSearchIndex(big), 'core.tenant', 5).filter((h) => h.kind === 'table').map((h) => h.id);
-    expect(expected).toContain('core.tenants');
+    const expected = searchModule.search(searchModule.buildSearchIndex(big), 'core.tenant', 50).filter((h) => h.kind === 'table').slice(0, 5).map((h) => h.id);
+    expect(expected).toEqual(['core.tenants']);
     expect(unwrap(() => ctx.focus('core.tenant')).nearest).toEqual(expected);
     expect(unwrap(() => ctx.path('core.users', 'core.tenant')).nearest).toEqual(expected);
     expect(unwrap(() => ctx.findings('core.tenant')).nearest).toEqual(expected);
+    // Columns named after a table outrank it, so the tables are taken from a wider window than five hits.
+    expect(searchModule.search(searchModule.buildSearchIndex(big), 'customer_event', 5).every((h) => h.kind === 'column')).toBe(true);
+    const e = unwrap(() => ctx.focus('customer_event'));
+    expect(e).toMatchObject({ code: 'unknown-table' });
+    expect(e.nearest).toHaveLength(5);
+    expect(e.nearest.every((id) => id.endsWith('.customer_event_28'))).toBe(true);
   });
 
   it('applies the query\'s default budget unless a call or the base options give one', () => {

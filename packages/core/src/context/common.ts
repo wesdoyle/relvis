@@ -1,5 +1,6 @@
-import type { Cluster, SchemaDocument, Table } from '../model/types.ts';
+import type { Cluster, Finding, SchemaDocument, Table } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
+import { compareFindings } from '../findings/format.ts';
 import { compareStrings } from '../util/compare.ts';
 import { ContextError } from './types.ts';
 
@@ -101,6 +102,17 @@ export function shortNames(tables: Map<string, Table>, ids: Iterable<string>): (
     const name = tables.get(x)?.name;
     return name !== undefined && nameCount.get(name) === 1 ? name : x;
   };
+}
+
+/**
+ * The findings about a table, in the order the explorer's findings panel lists them. A finding on a partition or one
+ * of its indexes belongs to the root the partition folds to. Two findings on one subject can tie on severity and
+ * confidence, so the finding id settles the order.
+ */
+export function findingsFor(doc: SchemaDocument, table: string, parts = partitionRoots(doc.catalog)): Finding[] {
+  return doc.analysis.findings
+    .filter((f) => (parts.get(f.subject.table) ?? f.subject.table) === table)
+    .sort((a, b) => compareFindings(a, b) || compareStrings(a.id, b.id));
 }
 
 /**
