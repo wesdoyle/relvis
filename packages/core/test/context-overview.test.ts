@@ -15,8 +15,8 @@ describe('overview', () => {
     const d = overviewDraft(tiny, {});
     expect(d.sections.map((s) => s.id)).toEqual(['schemas', 'clusters', 'hubs', 'junctions']);
     expect(d.sections[0]!.items[0]!.text).toBe('app: 6 tables, 1 view');
-    expect(d.sections[1]!.items[0]!.text).toBe('app (schema app) · hub app.users · 7 tables · rows ? · size ?');
-    expect(d.sections[1]!.items[0]!.data).toMatchObject({ rows: null, bytes: null });
+    expect(d.sections[1]!.items[0]!.text).toBe('app (schema app) · top app.users · 7 tables · rows ? · size ?');
+    expect(d.sections[1]!.items[0]!.data).toMatchObject({ hub: null, top: 'app.users', rows: null, bytes: null });
     expect(d.sections[3]!.items[0]!.text).toBe('app.memberships: app.users ↔ app.teams');
     expect(d.explorerUrl).toBe('?view=map');
   });
@@ -31,8 +31,13 @@ describe('overview', () => {
     const d = overviewDraft(big, {});
     const c = d.sections.find((s) => s.id === 'clusters')!;
     expect(c.items[0]!.data!['id']).toBe('core:tenants');
+    expect(c.items[0]!.text).toMatch(/^tenants \(schema core\) · hub core\.tenants · /);
+    expect(c.items[0]!.data).toMatchObject({ hub: 'core.tenants', top: 'core.tenants' });
     expect(c.items[0]!.detail![0]).toMatch(/^→ .+: \d+ relationships?$/);
     expect(c.items.length).toBe(56);
+    const prefixNamed = c.items.find((i) => i.data!['id'] === 'analytics:invoice')!;
+    expect(prefixNamed.text).toMatch(/^invoice \(schema analytics\) · top analytics\.invoice_note_7 · /);
+    expect(prefixNamed.data).toMatchObject({ hub: null, top: 'analytics.invoice_note_7' });
   });
 
   it('fits the default budget on 500 tables and says what it left out', () => {

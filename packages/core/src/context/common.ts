@@ -19,17 +19,16 @@ export const tableById = (doc: SchemaDocument): Map<string, Table> => new Map(do
 export const byImportance = (doc: SchemaDocument) => (a: string, b: string): number =>
   (doc.analysis.importance[b] ?? 0) - (doc.analysis.importance[a] ?? 0) || compareStrings(a, b);
 
-/** Inbound declared relationships per table (self-references excluded). */
-export function inbound(doc: SchemaDocument): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const r of doc.analysis.relationships) if (r.from !== r.to) m.set(r.to, (m.get(r.to) ?? 0) + 1);
-  return m;
-}
-
-/** The cluster's hub: most inbound relationships, then importance, then id. */
-export function hubOf(doc: SchemaDocument, c: Cluster, inb = inbound(doc)): string {
-  const cmp = byImportance(doc);
-  return [...c.tables].sort((a, b) => (inb.get(b) ?? 0) - (inb.get(a) ?? 0) || cmp(a, b))[0] ?? c.id;
+/**
+ * The table a cluster is led by, mirroring how analysis names clusters: the member that is a hub (the one with the most
+ * inbound relationships when there are several, ties by id) is the hub; a cluster without one is led by its most
+ * important member, which the answer must not call a hub.
+ */
+export function hubOf(doc: SchemaDocument, c: Cluster): { table: string; isHub: boolean } {
+  const hubs = new Map(doc.analysis.hubs.map((h) => [h.table, h.inbound]));
+  const hub = c.tables.filter((t) => hubs.has(t)).sort((a, b) => hubs.get(b)! - hubs.get(a)! || compareStrings(a, b))[0];
+  if (hub) return { table: hub, isHub: true };
+  return { table: [...c.tables].sort(byImportance(doc))[0] ?? c.id, isHub: false };
 }
 
 /** Clusters in importance order: summed member importance, then id. */

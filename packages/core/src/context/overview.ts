@@ -2,7 +2,7 @@ import type { SchemaDocument } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
 import { compareStrings } from '../util/compare.ts';
 import { FINDING_RULE_ORDER } from '../findings/format.ts';
-import { clusterRank, hubOf, inbound, isView, tableById } from './common.ts';
+import { clusterRank, hubOf, isView, tableById } from './common.ts';
 import { fmtBytes, fmtCount } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section } from './types.ts';
@@ -28,7 +28,6 @@ const sumKnown = (values: (number | null)[]): number | null => {
 export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
   const tables = tableById(doc);
   const parts = partitionRoots(doc.catalog);
-  const inb = inbound(doc);
   const real = doc.catalog.tables.filter((t) => !parts.has(t.id));
 
   const schemas: Item[] = [...doc.catalog.schemas].sort((a, b) => compareStrings(a.name, b.name)).map((s) => {
@@ -42,16 +41,16 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     const members = c.tables.filter((t) => !parts.has(t)).map((t) => tables.get(t)).filter((t) => t !== undefined);
     const rows = sumKnown(members.map((t) => t.rowEstimate));
     const bytes = sumKnown(members.map((t) => t.sizeBytes));
-    const hub = hubOf(doc, c, inb);
+    const { table: lead, isHub } = hubOf(doc, c);
     const edges = doc.analysis.clusterEdges
       .filter((e) => e.from === c.id || e.to === c.id)
       .sort((a, b) => b.count - a.count || compareStrings(a.from + a.to, b.from + b.to))
       .slice(0, EDGES_PER_CLUSTER)
       .map((e) => `→ ${e.from === c.id ? e.to : e.from}: ${plural(e.count, 'relationship')}`);
     return {
-      text: `${c.name} (schema ${c.schema}) · hub ${hub} · ${members.length} tables · ${rows === null ? 'rows ?' : `~${fmtCount(rows)} rows`} · ${bytes === null ? 'size ?' : fmtBytes(bytes)}`,
+      text: `${c.name} (schema ${c.schema}) · ${isHub ? 'hub' : 'top'} ${lead} · ${members.length} tables · ${rows === null ? 'rows ?' : `~${fmtCount(rows)} rows`} · ${bytes === null ? 'size ?' : fmtBytes(bytes)}`,
       ...(edges.length ? { detail: edges } : {}),
-      data: { id: c.id, hub, tables: members.length, rows, bytes },
+      data: { id: c.id, hub: isHub ? lead : null, top: lead, tables: members.length, rows, bytes },
     };
   });
 
