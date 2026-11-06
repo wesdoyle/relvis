@@ -9,21 +9,22 @@ export const tokensOf = (text: string): number => Math.ceil(text.length / 4);
 /** The budget named in the omitted footer is the full answer's size rounded up to this step. */
 const BUDGET_HINT_STEP = 100;
 
-/** The note left on an item whose detail block was stripped. */
-const omittedSuffix = (lines: number): string => ` (+${lines} ${lines === 1 ? 'line' : 'lines'} omitted)`;
-
-/** Characters the detail lines occupy in the text rendering: four spaces of indent, the line, a newline. */
-const detailChars = (detail: string[]): number => detail.reduce((n, d) => n + 4 + d.length + 1, 0);
+/** Marks an item whose detail block was stripped; the footer says how many lines went, so the item only flags it. */
+const STRIPPED_MARK = ' …';
 
 /**
  * Applies the budget to a draft. Truncation follows `draft.truncation` in order: a `detail` step strips detail blocks
- * from the section's items, last item first, each stripped item noting how many lines went; an `items` step removes
- * items from the end down to the section's `min`, counting them on the section's `dropped`. After every removal the
- * text rendering is measured again, so an answer is never cut inside an item. Exhausting every step leaves the minimal
- * form with `tokens` above the budget.
+ * from the section's items, last item first, marking each stripped item; an `items` step removes items from the end
+ * down to the section's `min`, counting them on the section's `dropped`. After every removal the text rendering is
+ * measured again, so an answer is never cut inside an item. Exhausting every step leaves the minimal form with `tokens`
+ * above the budget.
  *
  * Everything removed is reported in `omitted`, stripped detail lines included, so an answer that lost anything says
  * which budget returns it whole. The first measurement is of the whole answer, which is how that budget is known.
+ *
+ * Reporting a removal costs text of its own: a footer entry, and an "(N omitted)" line for an emptied section. A step
+ * over a small section may not pay for that, so a step that ends with the text no shorter than it began is undone.
+ * Every step therefore ends no longer than it started, and no answer is longer than the untruncated one.
  *
  * Without an injected clock the document's own extraction instant stands in for "now", so a missing clock reads as
  * "age unknown, assume fresh" rather than inventing a date.
@@ -54,38 +55,42 @@ export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & 
   for (const step of draft.truncation) {
     const s = sections.find((x) => x.id === step.section);
     if (!s) throw new Error(`truncation step names unknown section "${step.section}"`);
+    const before = length;
+    let undo: () => void;
     if (step.drop === 'detail') {
-      const before = length;
-      const undo: Array<() => void> = [];
+      const restores: Array<() => void> = [];
+      undo = () => restores.forEach((restore) => restore());
       for (let i = s.items.length - 1; i >= 0; i--) {
         const it: Item = s.items[i]!;
         const { text, detail } = it;
         if (!detail?.length) continue;
-        // A short detail block can be shorter than the note that replaces it; stripping it would lengthen the answer.
-        const suffix = omittedSuffix(detail.length);
-        if (detailChars(detail) <= suffix.length) continue;
-        undo.push(() => {
+        restores.push(() => {
           it.text = text;
           it.detail = detail;
           stripped.delete(it);
         });
         stripped.set(it, detail.length);
-        it.text = `${text}${suffix}`;
+        it.text = `${text}${STRIPPED_MARK}`;
         delete it.detail;
         if (measure()) return answer;
       }
-      // Reporting the stripped lines costs a footer entry, which a few short blocks do not pay for. A pass that leaves
-      // the answer no shorter is undone, so truncation never returns more text than it started with.
-      if (undo.length && length >= before) {
-        for (const restore of undo) restore();
-        measure();
-      }
     } else {
-      while (s.items.length > (s.min ?? 0)) {
-        s.items.pop();
+      const { items, dropped } = s;
+      const kept = [...items];
+      undo = () => {
+        items.splice(0, items.length, ...kept);
+        if (dropped === undefined) delete s.dropped;
+        else s.dropped = dropped;
+      };
+      while (items.length > (s.min ?? 0)) {
+        items.pop();
         s.dropped = (s.dropped ?? 0) + 1;
         if (measure()) return answer;
       }
+    }
+    if (length >= before) {
+      undo();
+      measure();
     }
   }
   measure();

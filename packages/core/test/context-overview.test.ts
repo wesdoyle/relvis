@@ -111,9 +111,21 @@ describe('overview', () => {
       expect(item.data).toMatchObject({ rows: 55 * 100, bytes: 55 * 8192 });
       expect(item.text).toBe('public · top public.customer · 15 tables, 8 views · ~5.5k rows · 440 KB');
 
-      // The root's own estimate, when it has one, already covers its partitions.
-      doc.catalog.tables.find((t) => t.id === 'public.payment')!.rowEstimate = 7;
-      expect(overviewDraft(doc, {}).sections[1]!.items[0]!.data).toMatchObject({ rows: 7, bytes: 55 * 8192 });
+    });
+
+    it('uses the larger of a partitioned root\'s own estimate and the sum over its leaves', () => {
+      const doc = pagilaWithPartitionSizes();
+      const root = doc.catalog.tables.find((t) => t.id === 'public.payment')!;
+      const rows = () => overviewDraft(doc, {}).sections[1]!.items[0]!.data!['rows'];
+      // PostgreSQL 13 and older report a partitioned root as 0 rows, not unknown.
+      root.rowEstimate = 0;
+      expect(rows()).toBe(55 * 100);
+      root.rowEstimate = 9000;
+      expect(rows()).toBe(9000);
+      for (const t of doc.catalog.tables) if (t.partitionOf === 'public.payment') t.rowEstimate = null;
+      expect(rows()).toBe(9000);
+      root.rowEstimate = null;
+      expect(rows()).toBeNull();
     });
 
     it('does not add a sub-partitioned level\'s estimate to the leaves under it', () => {
@@ -183,7 +195,7 @@ describe('overview', () => {
       expect(renderText(a)).toMatch(/\nOmitted: \d+ more clusters; \d+ detail lines for clusters; 43 more junction tables → verdant context overview --budget 3500\n/);
       expect(section(a, 'clusters').items.length).toBeGreaterThan(5);
       expect(section(a, 'clusters').items[0]!.data!['id']).toBe('core:tenants');
-      expect(section(a, 'clusters').items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows · size ? (+3 lines omitted)');
+      expect(section(a, 'clusters').items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows · size ? …');
       expect(section(a, 'hubs').items).toHaveLength(10);
     });
 
@@ -199,6 +211,20 @@ describe('overview', () => {
       expect(renderMarkdown(a)).toContain('## Junction tables (43)\n\n- (43 omitted)\n');
       // The floor is kept even though the minimal form is over this budget.
       expect(a.tokens).toBeGreaterThan(300);
+    });
+
+    it('returns a small answer whole rather than spending more text on saying what it cut', () => {
+      const full = at(tiny, 800);
+      expect(full.tokens).toBe(70);
+      expect(at(tiny, 69)).toEqual(full);
+      expect(at(tiny, 69).omitted).toEqual([]);
+    });
+
+    it('never returns more than the untruncated answer, at any budget', () => {
+      const fullTiny = at(tiny, 1e9);
+      for (let budget = 1; budget <= fullTiny.tokens; budget++) expect(at(tiny, budget).tokens, `tiny at ${budget}`).toBeLessThanOrEqual(fullTiny.tokens);
+      const fullBig = at(big, 1e9);
+      for (let budget = 1; budget <= fullBig.tokens; budget += 50) expect(at(big, budget).tokens, `synthetic-500 at ${budget}`).toBeLessThanOrEqual(fullBig.tokens);
     });
 
     it('reports cluster edges it stripped even when every item is kept', () => {

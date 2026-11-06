@@ -82,9 +82,9 @@ describe('finalize (budget engine)', () => {
     expect(a.sections[1]!.items.every((i) => !i.detail)).toBe(true);
     const k = a.sections[1]!.items.length;
     expect(k).toBeLessThan(20);
-    // A stripped detail block leaves "(+N lines omitted)" on the item text; under it the kept items are a prefix.
-    expect(a.sections[1]!.items.map((i) => i.text.replace(/ \(\+\d+ lines? omitted\)$/, ''))).toEqual(Array.from({ length: k }, (_, i) => `item ${i}`));
-    expect(a.sections[1]!.items[0]!.text).toBe('item 0 (+2 lines omitted)');
+    // A stripped detail block leaves a mark on the item text; under it the kept items are a prefix.
+    expect(a.sections[1]!.items.map((i) => i.text.replace(/ …$/, ''))).toEqual(Array.from({ length: k }, (_, i) => `item ${i}`));
+    expect(a.sections[1]!.items[0]!.text).toBe('item 0 …');
     const query = `verdant context overview --budget ${Math.ceil(full.tokens / 100) * 100}`;
     // The detail lines of the items that went are covered by the item count; only the kept items' lines are reported.
     expect(a.omitted).toEqual([{ what: `${20 - k} more betas`, query }, { what: `${2 * k} detail lines for betas`, query }]);
@@ -117,24 +117,41 @@ describe('finalize (budget engine)', () => {
     expect(renderText(a)).toContain('Alpha\n- item 0\n    detail 0a\n    detail 0b\n\n');
     expect(a.omitted.map((x) => x.what)).toEqual(['1 more alphas', '4 more betas']);
   });
-  it('keeps a detail block whose omitted note would be longer than the block', () => {
-    const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['y'] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
-    const full = finalize(one, tiny, { now: NOW, budget: 10_000 });
-    const a = finalize(one, tiny, { now: NOW, budget: full.tokens - 1 });
-    expect(a.tokens).toBeLessThanOrEqual(full.tokens);
-    expect(a.sections[0]!.items[0]).toEqual({ text: 'item', detail: ['y'] });
-  });
-  it('pluralises the omitted note', () => {
+  it('marks an item whose detail was stripped and counts the lines in the footer', () => {
     const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['x'.repeat(200)] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
     const a = finalize(one, tiny, { now: NOW, budget: 1 });
-    expect(a.sections[0]!.items[0]!.text).toBe('item (+1 line omitted)');
+    expect(a.sections[0]!.items[0]).toEqual({ text: 'item …' });
     expect(a.omitted.map((x) => x.what)).toEqual(['1 detail line for alphas']);
   });
-  it('undoes a detail pass that would cost more in the footer than it saves', () => {
-    const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['a detail line long enough to be worth dropping'] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
-    const full = finalize(one, tiny, { now: NOW, budget: 10_000 });
-    const a = finalize(one, tiny, { now: NOW, budget: full.tokens - 1 });
-    expect(a).toEqual(full);
+  it('undoes a detail step that would cost more in the footer than it saves', () => {
+    for (const detail of [['y'], ['a detail line long enough to be worth dropping']]) {
+      const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
+      const full = finalize(one, tiny, { now: NOW, budget: 10_000 });
+      expect(finalize(one, tiny, { now: NOW, budget: full.tokens - 1 })).toEqual(full);
+    }
+  });
+  it('undoes an items step that would cost more to report than it saves, and carries on with the next step', () => {
+    const d: Draft = {
+      ...draft(0),
+      sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'x' }], noun: 'alphas' }, { id: 'b', title: 'Beta', items: Array.from({ length: 30 }, (_, i) => ({ text: `a long enough item ${i}` })), noun: 'betas' }],
+      truncation: [{ section: 'a', drop: 'items' }, { section: 'b', drop: 'items' }],
+    };
+    const full = finalize(d, tiny, { now: NOW, budget: 10_000 });
+    const a = finalize(d, tiny, { now: NOW, budget: 1 });
+    expect(a.sections[0]).toEqual(full.sections[0]);
+    expect(a.sections[0]!.dropped).toBeUndefined();
+    expect(a.sections[1]).toMatchObject({ items: [], dropped: 30 });
+    expect(a.omitted.map((x) => x.what)).toEqual(['30 more betas']);
+  });
+  it('never returns more than the untruncated answer, at any budget', () => {
+    for (const n of [1, 2, 3, 20]) {
+      const full = finalize(draft(n), tiny, { now: NOW, budget: 10_000 });
+      for (let budget = 1; budget <= full.tokens; budget++) {
+        const a = finalize(draft(n), tiny, { now: NOW, budget });
+        expect(a.tokens, `draft(${n}) at budget ${budget}`).toBeLessThanOrEqual(full.tokens);
+        if (budget === full.tokens) expect(a).toEqual(full);
+      }
+    }
   });
   it('reports an answer that only lost detail lines, with a budget that returns them', () => {
     const full = finalize(draft(20), tiny, { now: NOW, budget: 10_000 });

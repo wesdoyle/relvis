@@ -37,10 +37,13 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     const root = parts.get(t.id);
     if (root) partitionsOf.set(root, [...(partitionsOf.get(root) ?? []), t]);
   }
-  // A partitioned root usually has no estimate of its own, so its leaves stand in. Only leaves are added: a
-  // sub-partitioned level can carry an estimate that already covers the leaves under it.
-  const rowsOf = (t: Table): number | null =>
-    t.rowEstimate ?? sumKnown((partitionsOf.get(t.id) ?? []).filter((p) => p.kind === 'partition').map((p) => p.rowEstimate));
+  // A partitioned root's own estimate is unknown or, on PostgreSQL 13 and older, zero, so the larger of it and the sum
+  // over its leaves is used. Only leaves are added: a sub-partitioned level can carry an estimate that already covers
+  // the leaves under it.
+  const rowsOf = (t: Table): number | null => {
+    const leaves = sumKnown((partitionsOf.get(t.id) ?? []).filter((p) => p.kind === 'partition').map((p) => p.rowEstimate));
+    return t.rowEstimate === null ? leaves : leaves === null ? t.rowEstimate : Math.max(t.rowEstimate, leaves);
+  };
   // A partitioned relation holds no storage itself, so sizes add up across the root and everything under it.
   const bytesOf = (t: Table): number | null => sumKnown([t.sizeBytes, ...(partitionsOf.get(t.id) ?? []).map((p) => p.sizeBytes)]);
 
