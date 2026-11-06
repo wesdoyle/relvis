@@ -11,9 +11,16 @@ function header(a: ContextAnswer): string[] {
   return out;
 }
 
+/** Omissions that share a query are listed together with the query printed once after them. */
+function omittedList(a: ContextAnswer): string {
+  const byQuery = new Map<string, string[]>();
+  for (const o of a.omitted) byQuery.set(o.query, [...(byQuery.get(o.query) ?? []), o.what]);
+  return [...byQuery].map(([query, whats]) => `${whats.join('; ')} → ${query}`).join('; ');
+}
+
 function footer(a: ContextAnswer, md: boolean): string[] {
   const out: string[] = [];
-  if (a.omitted.length) out.push(`${md ? '**Omitted:**' : 'Omitted:'} ${a.omitted.map((o) => `${o.what} → ${o.query}`).join('; ')}`);
+  if (a.omitted.length) out.push(`${md ? '**Omitted:**' : 'Omitted:'} ${omittedList(a)}`);
   out.push(md ? `Explorer: [open this view](${a.explorerUrl})` : `Explorer: ${a.explorerUrl}`);
   return out;
 }

@@ -22,7 +22,8 @@ const detailChars = (detail: string[]): number => detail.reduce((n, d) => n + 4 
  * text rendering is measured again, so an answer is never cut inside an item. Exhausting every step leaves the minimal
  * form with `tokens` above the budget.
  *
- * The first measurement is of the whole answer, so the omitted footer can name a budget that is known to return all of it.
+ * Everything removed is reported in `omitted`, stripped detail lines included, so an answer that lost anything says
+ * which budget returns it whole. The first measurement is of the whole answer, which is how that budget is known.
  *
  * Without an injected clock the document's own extraction instant stands in for "now", so a missing clock reads as
  * "age unknown, assume fresh" rather than inventing a date.
@@ -30,6 +31,8 @@ const detailChars = (detail: string[]): number => detail.reduce((n, d) => n + 4 
 export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & { budget: number }): ContextAnswer {
   const sections: Section[] = draft.sections.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, ...(i.detail ? { detail: [...i.detail] } : {}) })) }));
   let query = draft.fullQuery;
+  let length = 0;
+  const stripped = new Map<Item, number>();
   const answer: ContextAnswer = {
     provenance: provenance(doc, o.now ?? doc.catalog.database.extractedAt, o.staleDays),
     query: { kind: draft.kind, args: draft.args },
@@ -40,8 +43,10 @@ export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & 
     ...(draft.data !== undefined ? { data: draft.data } : {}),
   };
   const measure = (): boolean => {
-    answer.omitted = omissions(sections, query);
-    answer.tokens = tokensOf(renderText(answer));
+    answer.omitted = omissions(sections, stripped, query);
+    const text = renderText(answer);
+    length = text.length;
+    answer.tokens = tokensOf(text);
     return answer.tokens <= o.budget;
   };
   if (measure()) return answer;
@@ -50,15 +55,30 @@ export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & 
     const s = sections.find((x) => x.id === step.section);
     if (!s) throw new Error(`truncation step names unknown section "${step.section}"`);
     if (step.drop === 'detail') {
+      const before = length;
+      const undo: Array<() => void> = [];
       for (let i = s.items.length - 1; i >= 0; i--) {
         const it: Item = s.items[i]!;
-        if (!it.detail?.length) continue;
+        const { text, detail } = it;
+        if (!detail?.length) continue;
         // A short detail block can be shorter than the note that replaces it; stripping it would lengthen the answer.
-        const suffix = omittedSuffix(it.detail.length);
-        if (detailChars(it.detail) <= suffix.length) continue;
-        it.text = `${it.text}${suffix}`;
+        const suffix = omittedSuffix(detail.length);
+        if (detailChars(detail) <= suffix.length) continue;
+        undo.push(() => {
+          it.text = text;
+          it.detail = detail;
+          stripped.delete(it);
+        });
+        stripped.set(it, detail.length);
+        it.text = `${text}${suffix}`;
         delete it.detail;
         if (measure()) return answer;
+      }
+      // Reporting the stripped lines costs a footer entry, which a few short blocks do not pay for. A pass that leaves
+      // the answer no shorter is undone, so truncation never returns more text than it started with.
+      if (undo.length && length >= before) {
+        for (const restore of undo) restore();
+        measure();
       }
     } else {
       while (s.items.length > (s.min ?? 0)) {
@@ -72,7 +92,16 @@ export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & 
   return answer;
 }
 
-/** One footer entry per section that lost items, in section order so the footer is as stable as the sections. */
-function omissions(sections: Section[], query: string): Omission[] {
-  return sections.filter((s) => s.dropped).map((s) => ({ what: `${s.dropped} more ${s.noun}`, query }));
+/**
+ * What the footer reports, in section order so it is as stable as the sections: for each section the items it lost,
+ * then the detail lines stripped from the items it kept (a dropped item's detail is covered by the item count).
+ */
+function omissions(sections: Section[], stripped: Map<Item, number>, query: string): Omission[] {
+  return sections.flatMap((s) => {
+    const lines = s.items.reduce((n, i) => n + (stripped.get(i) ?? 0), 0);
+    return [
+      ...(s.dropped ? [{ what: `${s.dropped} more ${s.noun}`, query }] : []),
+      ...(lines ? [{ what: `${lines} detail ${lines === 1 ? 'line' : 'lines'} for ${s.noun}`, query }] : []),
+    ];
+  });
 }

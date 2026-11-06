@@ -73,8 +73,9 @@ describe('finalize (budget engine)', () => {
     const full = finalize(draft(20), tiny, { now: NOW, budget: 10_000 });
     const trimmed = finalize(draft(20), tiny, { now: NOW, budget: full.tokens - 1 });
     expect(trimmed.sections[1]!.items).toHaveLength(20);
-    expect(trimmed.sections[1]!.items.some((i) => !i.detail)).toBe(true);
-    expect(trimmed.omitted).toEqual([]);
+    const strippedItems = trimmed.sections[1]!.items.filter((i) => !i.detail).length;
+    expect(strippedItems).toBeGreaterThan(0);
+    expect(trimmed.omitted.map((x) => x.what)).toEqual([`${2 * strippedItems} detail lines for betas`]);
 
     const a = finalize(draft(20), tiny, { now: NOW, budget: Math.floor(full.tokens / 2) });
     expect(a.tokens).toBeLessThanOrEqual(Math.floor(full.tokens / 2));
@@ -84,7 +85,9 @@ describe('finalize (budget engine)', () => {
     // A stripped detail block leaves "(+N lines omitted)" on the item text; under it the kept items are a prefix.
     expect(a.sections[1]!.items.map((i) => i.text.replace(/ \(\+\d+ lines? omitted\)$/, ''))).toEqual(Array.from({ length: k }, (_, i) => `item ${i}`));
     expect(a.sections[1]!.items[0]!.text).toBe('item 0 (+2 lines omitted)');
-    expect(a.omitted[0]).toEqual({ what: `${20 - k} more betas`, query: `verdant context overview --budget ${Math.ceil(full.tokens / 100) * 100}` });
+    const query = `verdant context overview --budget ${Math.ceil(full.tokens / 100) * 100}`;
+    // The detail lines of the items that went are covered by the item count; only the kept items' lines are reported.
+    expect(a.omitted).toEqual([{ what: `${20 - k} more betas`, query }, { what: `${2 * k} detail lines for betas`, query }]);
     expect(a.sections[1]!.dropped).toBe(20 - k);
   });
   it('names a budget in the omitted footer that returns the whole answer', () => {
@@ -122,8 +125,38 @@ describe('finalize (budget engine)', () => {
     expect(a.sections[0]!.items[0]).toEqual({ text: 'item', detail: ['y'] });
   });
   it('pluralises the omitted note', () => {
+    const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['x'.repeat(200)] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
+    const a = finalize(one, tiny, { now: NOW, budget: 1 });
+    expect(a.sections[0]!.items[0]!.text).toBe('item (+1 line omitted)');
+    expect(a.omitted.map((x) => x.what)).toEqual(['1 detail line for alphas']);
+  });
+  it('undoes a detail pass that would cost more in the footer than it saves', () => {
     const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['a detail line long enough to be worth dropping'] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
-    expect(finalize(one, tiny, { now: NOW, budget: 1 }).sections[0]!.items[0]!.text).toBe('item (+1 line omitted)');
+    const full = finalize(one, tiny, { now: NOW, budget: 10_000 });
+    const a = finalize(one, tiny, { now: NOW, budget: full.tokens - 1 });
+    expect(a).toEqual(full);
+  });
+  it('reports an answer that only lost detail lines, with a budget that returns them', () => {
+    const full = finalize(draft(20), tiny, { now: NOW, budget: 10_000 });
+    const cut = finalize(draft(20), tiny, { now: NOW, budget: full.tokens - 1 });
+    expect(cut.sections.map((x) => x.items.length)).toEqual([2, 20]);
+    expect(cut.sections.every((x) => x.dropped === undefined)).toBe(true);
+    expect(cut.tokens).toBeLessThan(full.tokens);
+    expect(cut.omitted).toHaveLength(1);
+    expect(cut.omitted[0]!.what).toMatch(/^\d+ detail lines for betas$/);
+    expect(renderText(cut)).toMatch(/\nOmitted: \d+ detail lines for betas → verdant context overview --budget \d+00\n/);
+    const hinted = Number(/ --budget (\d+)$/.exec(cut.omitted[0]!.query)![1]);
+    expect(finalize(draft(20), tiny, { now: NOW, budget: hinted })).toEqual(full);
+  });
+  it('prints the footer query once, after everything it covers', () => {
+    const a = finalize(draft(20), tiny, { now: NOW, budget: 1 });
+    const query = a.omitted[0]!.query;
+    expect(a.omitted).toEqual([{ what: '1 more alphas', query }, { what: '20 more betas', query }]);
+    expect(renderText(a)).toContain(`\nOmitted: 1 more alphas; 20 more betas → ${query}\nExplorer: ?view=map\n`);
+    expect(renderMarkdown(a)).toContain(`\n**Omitted:** 1 more alphas; 20 more betas → ${query}\nExplorer: [open this view](?view=map)\n`);
+    // An answer assembled elsewhere may carry more than one query; each is still printed once.
+    const mixed = { ...a, omitted: [{ what: 'p', query: 'q1' }, { what: 'r', query: 'q2' }, { what: 's', query: 'q1' }] };
+    expect(renderText(mixed)).toContain('\nOmitted: p; s → q1; r → q2\n');
   });
   it('throws when a truncation step names an unknown section', () => {
     const bad: Draft = { ...draft(3), truncation: [{ section: 'nope', drop: 'items' }] };

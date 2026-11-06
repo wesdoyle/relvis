@@ -47,6 +47,8 @@ Formatters render an answer to `text`, `md` or `json`. Text and Markdown are for
 
 `budget` is an approximate token count (characters over four, measured on the text rendering). The default is per query (§4). Truncation is applied in a fixed order per query, lowest-importance items first, and the provenance line, the first section's header and the `omitted` footer are never truncated. An answer whose minimal form exceeds the budget is returned in minimal form with `tokens` above the budget; it is never cut mid-item.
 
+The footer lists what was left out (items dropped and detail lines stripped, per section) followed once by the query that returns the full answer, which carries the budget that fits it: the untruncated size rounded up to the next 100. A section emptied by the budget prints how many items were omitted rather than "(none)".
+
 Importance comes from the document's `analysis.importance` for tables and from the ranking already used by the map for clusters and hubs. Ties break by id, so the order is stable.
 
 ### 3.3 Staleness
