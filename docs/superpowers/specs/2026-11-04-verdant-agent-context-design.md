@@ -67,7 +67,7 @@ Default budget 800. Sections, in order:
 4. Junction tables.
 5. Findings summary by rule and severity (only when the document has findings).
 
-Truncation order: cluster edges, then clusters from the bottom of the list, then junctions, then hubs. Explorer link: the map.
+Truncation order: cluster edges, then junctions, then clusters from the bottom of the list (never below five), then hubs. Explorer link: the map.
 
 ### 4.2 focus
 

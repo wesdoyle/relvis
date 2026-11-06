@@ -10,7 +10,16 @@ import type { ContextOptions, Draft, Item, Section } from './types.ts';
 /** How many of a cluster's strongest edges to other clusters the cluster line carries as detail. */
 const EDGES_PER_CLUSTER = 3;
 
+/** Clusters kept whatever the budget: the overview exists to name them, so it never degrades to schemas and hubs alone. */
+const MIN_CLUSTERS = 5;
+
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Sum of the known values, or null when none is known, so a schema-only document is not reported as empty. */
+const sumKnown = (values: (number | null)[]): number | null => {
+  const known = values.filter((v) => v !== null);
+  return known.length ? known.reduce((s, v) => s + v, 0) : null;
+};
 
 /**
  * The whole-schema answer: schemas, clusters by importance, hubs, junctions and (when present) a findings summary.
@@ -31,8 +40,8 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
 
   const clusters: Item[] = clusterRank(doc).map((c) => {
     const members = c.tables.filter((t) => !parts.has(t)).map((t) => tables.get(t)).filter((t) => t !== undefined);
-    const rows = members.reduce((s, t) => s + (t.rowEstimate ?? 0), 0);
-    const bytes = members.reduce((s, t) => s + (t.sizeBytes ?? 0), 0);
+    const rows = sumKnown(members.map((t) => t.rowEstimate));
+    const bytes = sumKnown(members.map((t) => t.sizeBytes));
     const hub = hubOf(doc, c, inb);
     const edges = doc.analysis.clusterEdges
       .filter((e) => e.from === c.id || e.to === c.id)
@@ -40,7 +49,7 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
       .slice(0, EDGES_PER_CLUSTER)
       .map((e) => `→ ${e.from === c.id ? e.to : e.from}: ${plural(e.count, 'relationship')}`);
     return {
-      text: `${c.name} (schema ${c.schema}) · hub ${hub} · ${members.length} tables · ~${fmtCount(rows)} rows · ${fmtBytes(bytes)}`,
+      text: `${c.name} (schema ${c.schema}) · hub ${hub} · ${members.length} tables · ${rows === null ? 'rows ?' : `~${fmtCount(rows)} rows`} · ${bytes === null ? 'size ?' : fmtBytes(bytes)}`,
       ...(edges.length ? { detail: edges } : {}),
       data: { id: c.id, hub, tables: members.length, rows, bytes },
     };
@@ -56,7 +65,7 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
 
   const sections: Section[] = [
     { id: 'schemas', title: `Schemas (${schemas.length})`, items: schemas, noun: 'schemas' },
-    { id: 'clusters', title: `Clusters (${clusters.length}, by importance)`, items: clusters, noun: 'clusters' },
+    { id: 'clusters', title: `Clusters (${clusters.length}, by importance)`, items: clusters, noun: 'clusters', min: MIN_CLUSTERS },
     { id: 'hubs', title: `Hubs (${hubs.length})`, items: hubs, noun: 'hubs' },
     { id: 'junctions', title: `Junction tables (${junctions.length})`, items: junctions, noun: 'junction tables' },
   ];
@@ -84,8 +93,8 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     fullQuery: 'verdant context overview --budget 4000',
     truncation: [
       { section: 'clusters', drop: 'detail' },
-      { section: 'clusters', drop: 'items' },
       { section: 'junctions', drop: 'items' },
+      { section: 'clusters', drop: 'items' },
       { section: 'hubs', drop: 'items' },
     ],
   };

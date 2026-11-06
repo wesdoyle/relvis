@@ -15,7 +15,8 @@ describe('overview', () => {
     const d = overviewDraft(tiny, {});
     expect(d.sections.map((s) => s.id)).toEqual(['schemas', 'clusters', 'hubs', 'junctions']);
     expect(d.sections[0]!.items[0]!.text).toBe('app: 6 tables, 1 view');
-    expect(d.sections[1]!.items[0]!.text).toMatch(/^app \(schema app\) · hub app\.users · 7 tables/);
+    expect(d.sections[1]!.items[0]!.text).toBe('app (schema app) · hub app.users · 7 tables · rows ? · size ?');
+    expect(d.sections[1]!.items[0]!.data).toMatchObject({ rows: null, bytes: null });
     expect(d.sections[3]!.items[0]!.text).toBe('app.memberships: app.users ↔ app.teams');
     expect(d.explorerUrl).toBe('?view=map');
   });
@@ -39,5 +40,14 @@ describe('overview', () => {
     expect(a.tokens).toBeLessThanOrEqual(800);
     expect(a.omitted.some((o) => /more clusters/.test(o.what))).toBe(true);
     expect(renderText(a)).toContain('core.tenants: 316 inbound');
+  });
+
+  it('keeps its top clusters under budget, dropping junctions first', () => {
+    const a = finalize(overviewDraft(big, {}), big, { now: NOW, budget: 800 });
+    const c = a.sections.find((s) => s.id === 'clusters')!;
+    expect(c.items.length).toBeGreaterThanOrEqual(5);
+    expect(c.items[0]!.data!['id']).toBe('core:tenants');
+    expect(c.items[0]!.text).toMatch(/~\d+(\.\d)?k rows · size \?/);
+    expect(a.sections.find((s) => s.id === 'hubs')!.items.length).toBe(10);
   });
 });
