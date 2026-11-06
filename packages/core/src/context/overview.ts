@@ -1,8 +1,8 @@
-import type { SchemaDocument } from '../model/types.ts';
+import type { SchemaDocument, Table } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
 import { compareStrings } from '../util/compare.ts';
 import { FINDING_RULE_ORDER } from '../findings/format.ts';
-import { clusterRank, hubOf, isView, tableById } from './common.ts';
+import { clusterMembers, clusterRank, hubOf, isView, tableById } from './common.ts';
 import { fmtBytes, fmtCount } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section } from './types.ts';
@@ -30,28 +30,49 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
   const parts = partitionRoots(doc.catalog);
   const real = doc.catalog.tables.filter((t) => !parts.has(t.id));
 
+  // Partitions are grouped under the root they fold to, whichever cluster analysis put them in, so a root's data is
+  // reported with the root.
+  const partitionsOf = new Map<string, Table[]>();
+  for (const t of doc.catalog.tables) {
+    const root = parts.get(t.id);
+    if (root) partitionsOf.set(root, [...(partitionsOf.get(root) ?? []), t]);
+  }
+  // A partitioned root usually has no estimate of its own, so its leaves stand in. Only leaves are added: a
+  // sub-partitioned level can carry an estimate that already covers the leaves under it.
+  const rowsOf = (t: Table): number | null =>
+    t.rowEstimate ?? sumKnown((partitionsOf.get(t.id) ?? []).filter((p) => p.kind === 'partition').map((p) => p.rowEstimate));
+  // A partitioned relation holds no storage itself, so sizes add up across the root and everything under it.
+  const bytesOf = (t: Table): number | null => sumKnown([t.sizeBytes, ...(partitionsOf.get(t.id) ?? []).map((p) => p.sizeBytes)]);
+
   const schemas: Item[] = [...doc.catalog.schemas].sort((a, b) => compareStrings(a.name, b.name)).map((s) => {
     const mine = real.filter((t) => t.schema === s.name);
     const views = mine.filter(isView).length;
     const count = mine.length - views;
-    return { text: `${s.name}: ${count} tables, ${plural(views, 'view')}`, data: { schema: s.name, tables: count, views } };
+    return { text: `${s.name}: ${plural(count, 'table')}, ${plural(views, 'view')}`, data: { schema: s.name, tables: count, views } };
   });
 
-  const clusters: Item[] = clusterRank(doc).map((c) => {
-    const members = c.tables.filter((t) => !parts.has(t)).map((t) => tables.get(t)).filter((t) => t !== undefined);
-    const rows = sumKnown(members.map((t) => t.rowEstimate));
-    const bytes = sumKnown(members.map((t) => t.sizeBytes));
-    const { table: lead, isHub } = hubOf(doc, c);
+  const clusters: Item[] = clusterRank(doc, parts).flatMap((c) => {
+    const members = clusterMembers(doc, c, parts).map((t) => tables.get(t)).filter((t) => t !== undefined);
+    const lead = hubOf(doc, c, parts);
+    // A cluster left empty by folding (a schema holding only partitions of another schema's table) is not on the map either.
+    if (!members.length || !lead) return [];
+    const views = members.filter(isView).length;
+    const count = members.length - views;
+    const rows = sumKnown(members.map(rowsOf));
+    const bytes = sumKnown(members.map(bytesOf));
     const edges = doc.analysis.clusterEdges
       .filter((e) => e.from === c.id || e.to === c.id)
-      .sort((a, b) => b.count - a.count || compareStrings(a.from + a.to, b.from + b.to))
+      .sort((a, b) => b.count - a.count || compareStrings(a.from, b.from) || compareStrings(a.to, b.to))
       .slice(0, EDGES_PER_CLUSTER)
       .map((e) => `→ ${e.from === c.id ? e.to : e.from}: ${plural(e.count, 'relationship')}`);
-    return {
-      text: `${c.name} (schema ${c.schema}) · ${isHub ? 'hub' : 'top'} ${lead} · ${members.length} tables · ${rows === null ? 'rows ?' : `~${fmtCount(rows)} rows`} · ${bytes === null ? 'size ?' : fmtBytes(bytes)}`,
+    // The id is what the edge lines and the findings query refer to, so it is always shown.
+    const label = c.name === c.id ? c.id : `${c.name} [${c.id}]`;
+    const size = `${plural(count, 'table')}${views ? `, ${plural(views, 'view')}` : ''}`;
+    return [{
+      text: `${label} · ${lead.isHub ? 'hub' : 'top'} ${lead.table} · ${size} · ${rows === null ? 'rows ?' : `~${fmtCount(rows)} rows`} · ${bytes === null ? 'size ?' : fmtBytes(bytes)}`,
       ...(edges.length ? { detail: edges } : {}),
-      data: { id: c.id, hub: isHub ? lead : null, top: lead, tables: members.length, rows, bytes },
-    };
+      data: { id: c.id, hub: lead.isHub ? lead.table : null, top: lead.table, tables: count, views, rows, bytes },
+    }];
   });
 
   const hubs: Item[] = [...doc.analysis.hubs]
@@ -71,16 +92,24 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
 
   const cleanup = doc.analysis.findings.filter((f) => f.category === 'cleanup');
   if (cleanup.length) {
-    const count = (rule: string, severity?: string) =>
-      cleanup.filter((f) => f.rule === rule && (severity === undefined || f.severity === severity)).length;
+    const byRule = new Map<string, { total: number; high: number; medium: number; low: number }>();
+    for (const f of cleanup) {
+      const n = byRule.get(f.rule) ?? { total: 0, high: 0, medium: 0, low: 0 };
+      n.total++;
+      n[f.severity]++;
+      byRule.set(f.rule, n);
+    }
+    const ordered: string[] = FINDING_RULE_ORDER.filter((r) => byRule.has(r));
+    // A rule the display order does not list is still counted in the title, so it is shown after the listed ones.
+    const unlisted = [...byRule.keys()].filter((r) => !ordered.includes(r)).sort(compareStrings);
     sections.push({
       id: 'findings',
       title: `Cleanup findings (${cleanup.length})`,
       noun: 'rules',
-      items: FINDING_RULE_ORDER.filter((r) => count(r) > 0).map((r) => ({
-        text: `${r}: ${count(r)} (high ${count(r, 'high')}, medium ${count(r, 'medium')}, low ${count(r, 'low')})`,
-        data: { rule: r },
-      })),
+      items: [...ordered, ...unlisted].map((rule) => {
+        const n = byRule.get(rule)!;
+        return { text: `${rule}: ${n.total} (high ${n.high}, medium ${n.medium}, low ${n.low})`, data: { rule, ...n } };
+      }),
     });
   }
 
@@ -89,7 +118,7 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     args: {},
     sections,
     explorerUrl: explorerLink({ view: 'map' }, o.siteUrl),
-    fullQuery: 'verdant context overview --budget 4000',
+    fullQuery: 'verdant context overview',
     truncation: [
       { section: 'clusters', drop: 'detail' },
       { section: 'junctions', drop: 'items' },

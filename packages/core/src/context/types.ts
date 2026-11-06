@@ -26,6 +26,8 @@ export interface Section {
   noun: string;
   /** Fewest items kept under truncation (default 0). */
   min?: number;
+  /** Items the budget removed from the end of this section; set only on an answer, and only when some were removed. */
+  dropped?: number;
 }
 
 export interface Omission {
@@ -44,7 +46,7 @@ export interface Draft {
   args: Record<string, unknown>;
   sections: Section[];
   explorerUrl: string;
-  /** The command that returns the full answer, printed in the omitted footer. */
+  /** The command for this query without a budget; the omitted footer appends the budget that returns the full answer. */
   fullQuery: string;
   truncation: TruncationStep[];
   /** Query-specific structured data, carried into the JSON answer untouched. */

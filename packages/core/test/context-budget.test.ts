@@ -14,7 +14,7 @@ const NOW = '2026-10-20T00:00:00Z';
 function draft(n: number): Draft {
   const items = Array.from({ length: n }, (_, i) => ({ text: `item ${i}`, detail: [`detail ${i}a`, `detail ${i}b`] }));
   return {
-    kind: 'overview', args: {}, explorerUrl: '?view=map', fullQuery: 'verdant context overview --budget 9999',
+    kind: 'overview', args: {}, explorerUrl: '?view=map', fullQuery: 'verdant context overview',
     sections: [{ id: 'a', title: 'Alpha', items: items.slice(0, 2), noun: 'alphas', min: 1 }, { id: 'b', title: 'Beta', items, noun: 'betas' }],
     truncation: [{ section: 'b', drop: 'detail' }, { section: 'b', drop: 'items' }, { section: 'a', drop: 'items' }],
   };
@@ -84,7 +84,35 @@ describe('finalize (budget engine)', () => {
     // A stripped detail block leaves "(+N lines omitted)" on the item text; under it the kept items are a prefix.
     expect(a.sections[1]!.items.map((i) => i.text.replace(/ \(\+\d+ lines? omitted\)$/, ''))).toEqual(Array.from({ length: k }, (_, i) => `item ${i}`));
     expect(a.sections[1]!.items[0]!.text).toBe('item 0 (+2 lines omitted)');
-    expect(a.omitted[0]).toEqual({ what: `${20 - k} more betas`, query: 'verdant context overview --budget 9999' });
+    expect(a.omitted[0]).toEqual({ what: `${20 - k} more betas`, query: `verdant context overview --budget ${Math.ceil(full.tokens / 100) * 100}` });
+    expect(a.sections[1]!.dropped).toBe(20 - k);
+  });
+  it('names a budget in the omitted footer that returns the whole answer', () => {
+    const full = finalize(draft(20), tiny, { now: NOW, budget: 10_000 });
+    const cut = finalize(draft(20), tiny, { now: NOW, budget: 60 });
+    const hinted = Number(/ --budget (\d+)$/.exec(cut.omitted[0]!.query)![1]);
+    expect(hinted % 100).toBe(0);
+    expect(hinted).toBeGreaterThanOrEqual(full.tokens);
+    expect(hinted - full.tokens).toBeLessThan(100);
+    const again = finalize(draft(20), tiny, { now: NOW, budget: hinted });
+    expect(again.omitted).toEqual([]);
+    expect(again.sections).toEqual(full.sections);
+  });
+  it('says how many items an emptied section lost, and "(none)" only for a section that had none', () => {
+    const d: Draft = { ...draft(4), sections: [...draft(4).sections, { id: 'c', title: 'Gamma', items: [], noun: 'gammas' }] };
+    const full = finalize(d, tiny, { now: NOW, budget: 10_000 });
+    expect(full.sections.every((x) => x.dropped === undefined)).toBe(true);
+    expect(renderText(full)).toContain('Gamma\n- (none)\n');
+
+    const a = finalize(d, tiny, { now: NOW, budget: 1 });
+    expect(a.sections.map((x) => [x.id, x.items.length, x.dropped])).toEqual([['a', 1, 1], ['b', 0, 4], ['c', 0, undefined]]);
+    expect(renderText(a)).toContain('Beta\n- (4 omitted)\n');
+    expect(renderText(a)).toContain('Gamma\n- (none)\n');
+    expect(renderMarkdown(a)).toContain('## Beta\n\n- (4 omitted)\n');
+    expect(renderMarkdown(a)).toContain('## Gamma\n\n- (none)\n');
+    // A section that keeps some items does not get the line; the footer already says what it lost.
+    expect(renderText(a)).toContain('Alpha\n- item 0\n    detail 0a\n    detail 0b\n\n');
+    expect(a.omitted.map((x) => x.what)).toEqual(['1 more alphas', '4 more betas']);
   });
   it('keeps a detail block whose omitted note would be longer than the block', () => {
     const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['y'] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };

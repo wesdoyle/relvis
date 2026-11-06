@@ -1,5 +1,8 @@
 import { provenanceLine, staleLine } from './provenance.ts';
-import type { ContextAnswer, OutputFormat } from './types.ts';
+import type { ContextAnswer, OutputFormat, Section } from './types.ts';
+
+/** What an empty section shows: "(none)" only when it had nothing to begin with, never when the budget emptied it. */
+const emptyLine = (s: Section): string => (s.dropped ? `- (${s.dropped} omitted)` : '- (none)');
 
 function header(a: ContextAnswer): string[] {
   const out = [provenanceLine(a.provenance)];
@@ -24,7 +27,7 @@ export function renderText(a: ContextAnswer): string {
       out.push(`- ${i.text}`);
       for (const d of i.detail ?? []) out.push(`    ${d}`);
     }
-    if (!s.items.length) out.push('- (none)');
+    if (!s.items.length) out.push(emptyLine(s));
     out.push('');
   }
   return [...out, ...footer(a, false), ''].join('\n');
@@ -38,7 +41,7 @@ export function renderMarkdown(a: ContextAnswer): string {
       out.push(`- ${i.text}`);
       for (const d of i.detail ?? []) out.push(`  - ${d}`);
     }
-    if (!s.items.length) out.push('- (none)');
+    if (!s.items.length) out.push(emptyLine(s));
     out.push('');
   }
   return [...out, ...footer(a, true), ''].join('\n');
