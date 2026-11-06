@@ -3,7 +3,7 @@ import { partitionRoots } from '../model/partitions.ts';
 import { compareStrings } from '../util/compare.ts';
 import { FINDING_RULE_ORDER } from '../findings/format.ts';
 import { clusterMembers, clusterRank, foldedSizes, hubOf, isView, sumKnown, tableById } from './common.ts';
-import { plural, rowsText, sizeText } from './format.ts';
+import { fragments, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section } from './types.ts';
 
@@ -49,7 +49,7 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     const label = c.name === c.id ? c.id : `${c.name} [${c.id}]`;
     const size = `${plural(count, 'table')}${views ? `, ${plural(views, 'view')}` : ''}`;
     return [{
-      text: `${label} · ${lead.isHub ? 'hub' : 'top'} ${lead.table} · ${size} · ${rowsText(rows)} · ${sizeText(bytes)}`,
+      text: fragments(label, `${lead.isHub ? 'hub' : 'top'} ${lead.table}`, size, rowsText(rows), sizeText(bytes)),
       ...(edges.length ? { detail: edges } : {}),
       data: { id: c.id, hub: lead.isHub ? lead.table : null, top: lead.table, tables: count, views, rows, bytes },
     }];

@@ -3,7 +3,7 @@ import { partitionRoots } from '../model/partitions.ts';
 import { neighborhood } from '../query/neighborhood.ts';
 import { compareStrings } from '../util/compare.ts';
 import { byImportance, findingsFor, foldedSizes, resolveTable, shortNames, tableById } from './common.ts';
-import { oneLine, plural, rowsText, sizeText } from './format.ts';
+import { fragments, oneLine, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section, TruncationStep } from './types.ts';
 
@@ -66,11 +66,11 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
   const partitions = partitionsOf(id).length;
   const headDetail = [
     ...(note ? [note] : []),
-    ...(t.comment ? [`— ${oneLine(t.comment)}`] : []),
+    ...(t.comment ? [`comment: ${oneLine(t.comment)}`] : []),
     ...(t.kind === 'partitioned' || partitions ? [plural(partitions, 'partition')] : []),
   ];
   const head: Item = {
-    text: `${id} · ${t.kind.replace('_', ' ')} in schema ${t.schema} · cluster ${cluster ?? '(none)'} · ${rowsText(rows)} · ${sizeText(bytes)}`,
+    text: fragments(id, `${t.kind.replace('_', ' ')} in schema ${t.schema}`, `cluster ${cluster ?? '(none)'}`, rowsText(rows), sizeText(bytes)),
     ...(headDetail.length ? { detail: headDetail } : {}),
     data: { id, kind: t.kind, schema: t.schema, cluster, comment: t.comment, partitions, rowEstimate: rows, sizeBytes: bytes },
   };
@@ -83,7 +83,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
         ...(c.default !== null ? [`default ${oneLine(c.default)}`] : []),
         ...(c.identity ? [`identity ${c.identity}`] : []),
         ...(c.generated ? [`generated ${oneLine(c.generated)}`] : []),
-        ...(c.comment ? [`— ${oneLine(c.comment)}`] : []),
+        ...(c.comment ? [`comment: ${oneLine(c.comment)}`] : []),
       ];
       return { text: `${c.name} ${c.type}${c.nullable ? '' : ' NOT NULL'}`, ...(detail.length ? { detail } : {}), data: { name: c.name, type: c.type, nullable: c.nullable } };
     });
@@ -147,8 +147,11 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
 
   // Only the root's own indexes: on PostgreSQL 11 and later they cascade to every partition, so a partition's index is
   // either one of these or a local extra. Findings about a partition's index are shown with the root nonetheless.
+  // An index that backs a primary key or unique constraint is the constraint's, already listed with the keys, so it
+  // is not spent again here; an exclusion constraint's index carries the method and keys, which its line does not.
+  const keyBacked = new Set(constraints.filter((c) => c.kind === 'primary' || c.kind === 'unique').map((c) => c.name));
   const indexes: Item[] = doc.catalog.indexes
-    .filter((i) => i.table === id && !i.primary)
+    .filter((i) => i.table === id && !i.primary && !keyBacked.has(i.name))
     .sort((a, b) => compareStrings(a.name, b.name) || compareStrings(a.id, b.id))
     .map((i) => ({ text: indexLine(i), data: { name: i.name, unique: i.unique, method: i.method } }));
 

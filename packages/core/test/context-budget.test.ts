@@ -170,7 +170,8 @@ describe('finalize (budget engine)', () => {
     const query = a.omitted[0]!.query;
     expect(a.omitted).toEqual([{ what: '1 more alphas', query }, { what: '20 more betas', query }]);
     expect(renderText(a)).toContain(`\nOmitted: 1 more alphas; 20 more betas → ${query}\nExplorer: ?view=map\n`);
-    expect(renderMarkdown(a)).toContain(`\n**Omitted:** 1 more alphas; 20 more betas → ${query}\nExplorer: [open this view](?view=map)\n`);
+    // Markdown keeps a blank line between the two footer lines, or a renderer joins them into one paragraph.
+    expect(renderMarkdown(a)).toContain(`\n**Omitted:** 1 more alphas; 20 more betas → ${query}\n\nExplorer: [open this view](?view=map)\n`);
     // An answer assembled elsewhere may carry more than one query; each is still printed once.
     const mixed = { ...a, omitted: [{ what: 'p', query: 'q1' }, { what: 'r', query: 'q2' }, { what: 's', query: 'q1' }] };
     expect(renderText(mixed)).toContain('\nOmitted: p; s → q1; r → q2\n');

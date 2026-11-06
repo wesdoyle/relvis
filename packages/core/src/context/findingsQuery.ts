@@ -59,7 +59,7 @@ export function findingsDraft(doc: SchemaDocument, subject: string, o: ContextOp
     explorerUrl = explorerLink({ view: 'focus', t: id, lens: 'cleanup' }, o.siteUrl);
   }
 
-  const section: Section = { id: 'findings', title: `Findings for ${id} (${items.length})`, items, noun: 'findings' };
+  const section: Section = { id: 'findings', title: `Findings for ${cluster ? 'cluster' : 'table'} ${id} (${items.length})`, items, noun: 'findings' };
   // The partition note rides on the first finding; with none it is the whole answer, kept under any budget so the
   // footer never counts it as a finding, and the title still counts zero.
   if (note) {

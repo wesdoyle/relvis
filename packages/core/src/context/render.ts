@@ -18,9 +18,10 @@ function omittedList(a: ContextAnswer): string {
   return [...byQuery].map(([query, whats]) => `${whats.join('; ')} → ${query}`).join('; ');
 }
 
+/** In Markdown the two footer lines are separated by a blank line, or a renderer joins them into one paragraph. */
 function footer(a: ContextAnswer, md: boolean): string[] {
   const out: string[] = [];
-  if (a.omitted.length) out.push(`${md ? '**Omitted:**' : 'Omitted:'} ${omittedList(a)}`);
+  if (a.omitted.length) out.push(`${md ? '**Omitted:**' : 'Omitted:'} ${omittedList(a)}`, ...(md ? [''] : []));
   out.push(md ? `Explorer: [open this view](${a.explorerUrl})` : `Explorer: ${a.explorerUrl}`);
   return out;
 }

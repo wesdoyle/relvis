@@ -32,7 +32,8 @@ describe('overview', () => {
     const d = overviewDraft(tiny, {});
     expect(d.sections.map((s) => s.id)).toEqual(['schemas', 'clusters', 'hubs', 'junctions']);
     expect(d.sections[0]!.items[0]!.text).toBe('app: 6 tables, 1 view');
-    expect(d.sections[1]!.items[0]!.text).toBe('app · top app.users · 6 tables, 1 view · rows ? · size ?');
+    // Unknown rows and size are left off the line, and are null in the data.
+    expect(d.sections[1]!.items[0]!.text).toBe('app · top app.users · 6 tables, 1 view');
     expect(d.sections[1]!.items[0]!.data).toEqual({ id: 'app', hub: null, top: 'app.users', tables: 6, views: 1, rows: null, bytes: null });
     expect(d.sections[3]!.items[0]!.text).toBe('app.memberships: app.users ↔ app.teams');
     expect(d.explorerUrl).toBe('?view=map');
@@ -61,8 +62,8 @@ describe('overview', () => {
     const c = section(d, 'clusters');
     expect(c.items.length).toBe(56);
     expect(c.title).toBe('Clusters (56, by importance)');
-    expect(c.items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows · size ?');
-    expect(c.items[0]!.data).toMatchObject({ id: 'core:tenants', hub: 'core.tenants', top: 'core.tenants', tables: 14, views: 0 });
+    expect(c.items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows');
+    expect(c.items[0]!.data).toMatchObject({ id: 'core:tenants', hub: 'core.tenants', top: 'core.tenants', tables: 14, views: 0, bytes: null });
     const prefixNamed = cluster(d, 'analytics:invoice');
     expect(prefixNamed.text).toMatch(/^invoice \[analytics:invoice\] · top analytics\.invoice_note_7 · /);
     expect(prefixNamed.data).toMatchObject({ hub: null, top: 'analytics.invoice_note_7' });
@@ -101,8 +102,8 @@ describe('overview', () => {
       const d = overviewDraft(pagila, {});
       expect(d.sections[0]!.items[0]!.text).toBe('public: 15 tables, 8 views');
       expect(section(d, 'clusters').items).toHaveLength(1);
-      expect(d.sections[1]!.items[0]!.text).toBe('public · top public.customer · 15 tables, 8 views · rows ? · size ?');
-      expect(d.sections[1]!.items[0]!.data).toMatchObject({ tables: 15, views: 8 });
+      expect(d.sections[1]!.items[0]!.text).toBe('public · top public.customer · 15 tables, 8 views');
+      expect(d.sections[1]!.items[0]!.data).toMatchObject({ tables: 15, views: 8, rows: null, bytes: null });
     });
 
     it('adds partition rows and bytes to the cluster of their root', () => {
@@ -192,32 +193,32 @@ describe('overview', () => {
       const a = at(big, 800);
       expect(section(a, 'junctions').items).toHaveLength(0);
       expect(a.omitted.map((o) => o.what)).toContain('43 more junction tables');
-      expect(renderText(a)).toMatch(/\nOmitted: \d+ more clusters; \d+ detail lines for clusters; 43 more junction tables → verdant context overview --budget 3500\n/);
+      expect(renderText(a)).toMatch(/\nOmitted: \d+ more clusters; \d+ detail lines for clusters; 43 more junction tables → verdant context overview --budget 3400\n/);
       expect(section(a, 'clusters').items.length).toBeGreaterThan(5);
       expect(section(a, 'clusters').items[0]!.data!['id']).toBe('core:tenants');
-      expect(section(a, 'clusters').items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows · size ? …');
+      expect(section(a, 'clusters').items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows …');
       expect(section(a, 'hubs').items).toHaveLength(10);
     });
 
     it('never goes below five clusters, and an emptied section says how many it lost', () => {
-      const a = at(big, 300);
+      const a = at(big, 280);
       expect(section(a, 'clusters').items.map((i) => i.data!['id'])).toEqual(section(overviewDraft(big, {}), 'clusters').items.slice(0, 5).map((i) => i.data!['id']));
       expect(a.omitted.map((o) => o.what)).toEqual(['51 more clusters', '14 detail lines for clusters', '10 more hubs', '43 more junction tables']);
       const text = renderText(a);
-      expect(text).toContain('\nOmitted: 51 more clusters; 14 detail lines for clusters; 10 more hubs; 43 more junction tables → verdant context overview --budget 3500\n');
+      expect(text).toContain('\nOmitted: 51 more clusters; 14 detail lines for clusters; 10 more hubs; 43 more junction tables → verdant context overview --budget 3400\n');
       expect(text).toContain('Junction tables (43)\n- (43 omitted)\n');
       expect(text).toContain('Hubs (10)\n- (10 omitted)\n');
       expect(text).not.toContain('(none)');
       expect(renderMarkdown(a)).toContain('## Junction tables (43)\n\n- (43 omitted)\n');
       // The floor is kept even though the minimal form is over this budget.
-      expect(a.tokens).toBeGreaterThan(300);
+      expect(a.tokens).toBeGreaterThan(280);
     });
 
     it('returns a small answer whole rather than spending more text on saying what it cut', () => {
       const full = at(tiny, 800);
-      expect(full.tokens).toBe(70);
-      expect(at(tiny, 69)).toEqual(full);
-      expect(at(tiny, 69).omitted).toEqual([]);
+      expect(full.tokens).toBe(66);
+      expect(at(tiny, 65)).toEqual(full);
+      expect(at(tiny, 65).omitted).toEqual([]);
     });
 
     it('never returns more than the untruncated answer, at any budget', () => {

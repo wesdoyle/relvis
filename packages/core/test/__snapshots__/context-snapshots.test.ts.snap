@@ -5,7 +5,7 @@ exports[`pinned renderings > pagila > findings public > md 1`] = `
 
 _pagila · extracted 2026-10-16 (dump) · usage stats read_
 
-## Findings for public (15)
+## Findings for cluster public (15)
 
 - unused-table public.staff · severity high · confidence medium — No reads on this replica in the statistics window.
   - No reads on this replica in 212 days (counters since 2026-03-18).
@@ -26,6 +26,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 - unused-index public.payment_p2022_04.payment_p2022_04_customer_id_idx · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. …
 
 **Omitted:** 28 detail lines for findings → verdant context findings public --budget 1200
+
 Explorer: [open this view](?c=public&lens=cleanup)
 "
 `;
@@ -33,7 +34,7 @@ Explorer: [open this view](?c=public&lens=cleanup)
 exports[`pinned renderings > pagila > findings public > text 1`] = `
 "pagila · extracted 2026-10-16 (dump) · usage stats read
 
-Findings for public (15)
+Findings for cluster public (15)
 - unused-table public.staff · severity high · confidence medium — No reads on this replica in the statistics window.
     No reads on this replica in 212 days (counters since 2026-03-18).
     Read on this replica only; writes are not counted on replicas.
@@ -64,7 +65,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 
 ## public.film
 
-- public.film · table in schema public · cluster public · rows ? · size ?
+- public.film · table in schema public · cluster public
 
 ## Columns (14)
 
@@ -122,6 +123,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 - unused-index · severity high · confidence medium — Index idx_fk_language_id is never used. (public.film.idx_fk_language_id) …
 
 **Omitted:** 4 more direct relations; 4 detail lines for findings → verdant context focus public.film --depth 1 --budget 700
+
 Explorer: [open this view](?view=focus&t=public.film)
 "
 `;
@@ -130,7 +132,7 @@ exports[`pinned renderings > pagila > focus public.film depth 1 > text 1`] = `
 "pagila · extracted 2026-10-16 (dump) · usage stats read
 
 public.film
-- public.film · table in schema public · cluster public · rows ? · size ?
+- public.film · table in schema public · cluster public
 
 Columns (14)
 - film_id integer NOT NULL
@@ -194,7 +196,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 
 ## public.payment
 
-- public.payment · partitioned in schema public · cluster public · rows ? · size ?
+- public.payment · partitioned in schema public · cluster public
   - public.payment_p2022_01 is a partition of public.payment; showing the root
   - 55 partitions
 
@@ -243,7 +245,8 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 - unused-index · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. (public.payment_p2022_03.payment_p2022_03_customer_id_idx) …
 - unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx) …
 
-**Omitted:** 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 700
+**Omitted:** 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 600
+
 Explorer: [open this view](?view=focus&t=public.payment)
 "
 `;
@@ -252,7 +255,7 @@ exports[`pinned renderings > pagila > focus public.payment_p2022_01 depth 1 > te
 "pagila · extracted 2026-10-16 (dump) · usage stats read
 
 public.payment
-- public.payment · partitioned in schema public · cluster public · rows ? · size ?
+- public.payment · partitioned in schema public · cluster public
     public.payment_p2022_01 is a partition of public.payment; showing the root
     55 partitions
 
@@ -296,7 +299,7 @@ Findings (3)
 - unused-index · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. (public.payment_p2022_03.payment_p2022_03_customer_id_idx) …
 - unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx) …
 
-Omitted: 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 700
+Omitted: 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 600
 Explorer: ?view=focus&t=public.payment
 "
 `;
@@ -312,7 +315,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 
 ## Clusters (1, by importance)
 
-- public · top public.customer · 15 tables, 8 views · rows ? · size ?
+- public · top public.customer · 15 tables, 8 views
 
 ## Hubs (0)
 
@@ -340,7 +343,7 @@ Schemas (1)
 - public: 15 tables, 8 views
 
 Clusters (1, by importance)
-- public · top public.customer · 15 tables, 8 views · rows ? · size ?
+- public · top public.customer · 15 tables, 8 views
 
 Hubs (0)
 - (none)
@@ -400,7 +403,7 @@ exports[`pinned renderings > tiny > findings app.users > md 1`] = `
 
 _tiny · extracted 2026-10-16 (dump) · no usage stats_
 
-## Findings for app.users (0)
+## Findings for table app.users (0)
 
 - (none)
 
@@ -411,7 +414,7 @@ Explorer: [open this view](?view=focus&t=app.users&lens=cleanup)
 exports[`pinned renderings > tiny > findings app.users > text 1`] = `
 "tiny · extracted 2026-10-16 (dump) · no usage stats
 
-Findings for app.users (0)
+Findings for table app.users (0)
 - (none)
 
 Explorer: ?view=focus&t=app.users&lens=cleanup
@@ -425,15 +428,15 @@ _tiny · extracted 2026-10-16 (dump) · no usage stats_
 
 ## app.users
 
-- app.users · table in schema app · cluster app · rows ? · size ?
-  - — People who can log in
+- app.users · table in schema app · cluster app
+  - comment: People who can log in
 
 ## Columns (4)
 
 - id integer NOT NULL
   - default nextval('app.users_id_seq'::regclass)
 - email text NOT NULL
-  - — Unique login email
+  - comment: Unique login email
 - status app.status NOT NULL
   - default 'active'::app.status
 - created_at timestamp with time zone NOT NULL
@@ -444,9 +447,9 @@ _tiny · extracted 2026-10-16 (dump) · no usage stats_
 - primary key (id)
 - unique users_email_key (email)
 
-## Indexes (1)
+## Indexes (0)
 
-- users_email_key: unique btree (email)
+- (none)
 
 ## Direct relations (4)
 
@@ -479,14 +482,14 @@ exports[`pinned renderings > tiny > focus app.users depth 2 > text 1`] = `
 "tiny · extracted 2026-10-16 (dump) · no usage stats
 
 app.users
-- app.users · table in schema app · cluster app · rows ? · size ?
-    — People who can log in
+- app.users · table in schema app · cluster app
+    comment: People who can log in
 
 Columns (4)
 - id integer NOT NULL
     default nextval('app.users_id_seq'::regclass)
 - email text NOT NULL
-    — Unique login email
+    comment: Unique login email
 - status app.status NOT NULL
     default 'active'::app.status
 - created_at timestamp with time zone NOT NULL
@@ -496,8 +499,8 @@ Keys and constraints
 - primary key (id)
 - unique users_email_key (email)
 
-Indexes (1)
-- users_email_key: unique btree (email)
+Indexes (0)
+- (none)
 
 Direct relations (4)
 - app.teams
@@ -535,7 +538,7 @@ _tiny · extracted 2026-10-16 (dump) · no usage stats_
 
 ## Clusters (1, by importance)
 
-- app · top app.users · 6 tables, 1 view · rows ? · size ?
+- app · top app.users · 6 tables, 1 view
 
 ## Hubs (0)
 
@@ -556,7 +559,7 @@ Schemas (1)
 - app: 6 tables, 1 view
 
 Clusters (1, by importance)
-- app · top app.users · 6 tables, 1 view · rows ? · size ?
+- app · top app.users · 6 tables, 1 view
 
 Hubs (0)
 - (none)

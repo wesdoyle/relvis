@@ -38,8 +38,8 @@ describe('focus', () => {
     expect(table.title).toBe('app.users');
     expect(table.min).toBe(1);
     expect(table.items).toEqual([{
-      text: 'app.users · table in schema app · cluster app · rows ? · size ?',
-      detail: ['— People who can log in'],
+      text: 'app.users · table in schema app · cluster app',
+      detail: ['comment: People who can log in'],
       data: { id: 'app.users', kind: 'table', schema: 'app', cluster: 'app', comment: 'People who can log in', partitions: 0, rowEstimate: null, sizeBytes: null },
     }]);
 
@@ -48,7 +48,7 @@ describe('focus', () => {
     expect(columns.min).toBe(4);
     expect(columns.items).toEqual([
       { text: 'id integer NOT NULL', detail: ['default nextval(\'app.users_id_seq\'::regclass)'], data: { name: 'id', type: 'integer', nullable: false } },
-      { text: 'email text NOT NULL', detail: ['— Unique login email'], data: { name: 'email', type: 'text', nullable: false } },
+      { text: 'email text NOT NULL', detail: ['comment: Unique login email'], data: { name: 'email', type: 'text', nullable: false } },
       { text: 'status app.status NOT NULL', detail: ['default \'active\'::app.status'], data: { name: 'status', type: 'app.status', nullable: false } },
       { text: 'created_at timestamp with time zone NOT NULL', detail: ['default now()'], data: { name: 'created_at', type: 'timestamp with time zone', nullable: false } },
     ]);
@@ -56,8 +56,10 @@ describe('focus', () => {
     expect(section(d, 'keys').title).toBe('Keys and constraints');
     expect(texts(d, 'keys')).toEqual(['primary key (id)', 'unique users_email_key (email)']);
     expect(section(d, 'keys').min).toBe(2);
-    expect(section(d, 'indexes').title).toBe('Indexes (1)');
-    expect(texts(d, 'indexes')).toEqual(['users_email_key: unique btree (email)']);
+    // The index behind users_email_key is the unique constraint's, listed with the keys and not again here.
+    expect(tiny.catalog.indexes.filter((i) => i.table === 'app.users').map((i) => i.name)).toEqual(['users_email_key', 'users_pkey']);
+    expect(section(d, 'indexes').title).toBe('Indexes (0)');
+    expect(texts(d, 'indexes')).toEqual([]);
 
     expect(d.explorerUrl).toBe('?view=focus&t=app.users');
     expect(d.fullQuery).toBe('verdant context focus app.users --depth 1');
@@ -140,7 +142,7 @@ describe('focus', () => {
 
   it('says which tables a focused view reads', () => {
     const d = focusDraft(tiny, 'app.open_tasks', 1, {}, nearest);
-    expect(section(d, 'table').items[0]!.text).toBe('app.open_tasks · view in schema app · cluster app · rows ? · size ?');
+    expect(section(d, 'table').items[0]!.text).toBe('app.open_tasks · view in schema app · cluster app');
     expect(section(d, 'table').items[0]!.detail).toBeUndefined();
     expect(texts(d, 'columns')).toEqual(['id unknown', 'title unknown', 'project unknown']);
     expect(texts(d, 'hop1')).toEqual(['app.projects', 'app.tasks']);
@@ -154,7 +156,8 @@ describe('focus', () => {
       expect(d.args).toEqual({ table: 'public.payment', depth: 1 });
       const head = section(d, 'table');
       expect(head.title).toBe('public.payment');
-      expect(head.items[0]!.text).toBe('public.payment · partitioned in schema public · cluster public · rows ? · size ?');
+      expect(head.items[0]!.text).toBe('public.payment · partitioned in schema public · cluster public');
+      expect(head.items[0]!.data).toMatchObject({ rowEstimate: null, sizeBytes: null });
       expect(head.items[0]!.detail).toEqual(['public.payment_p2022_01 is a partition of public.payment; showing the root', '55 partitions']);
       expect(texts(d, 'keys')).toEqual(['primary key (payment_date, payment_id)']);
       expect(hops(d).flatMap((s) => s.items.map((i) => i.data!['id'])).sort()).toEqual([
@@ -233,10 +236,10 @@ describe('focus', () => {
       const columns = section(d, 'columns').items;
       expect(columns.map((c) => c.text)).toEqual(['id integer NOT NULL', 'sku text NOT NULL', 'email text', 'price numeric(10,2) NOT NULL', 'qty integer NOT NULL', 'total numeric', 'during tsrange']);
       expect(columns[0]!.detail).toEqual(['identity by default']);
-      expect(columns[3]!.detail).toEqual(['default 0', '— Unit price, before tax']);
+      expect(columns[3]!.detail).toEqual(['default 0', 'comment: Unit price, before tax']);
       expect(columns[5]!.detail).toEqual(['generated price * qty']);
       expect(columns[6]!.detail).toBeUndefined();
-      expect(section(d, 'table').items[0]!.detail).toEqual(['— Things for sale. One row per SKU.']);
+      expect(section(d, 'table').items[0]!.detail).toEqual(['comment: Things for sale. One row per SKU.']);
     });
 
     it('lists the primary key, then unique constraints, then check and exclusion constraints, by name', () => {
@@ -252,16 +255,20 @@ describe('focus', () => {
 
     it('shows an expression index by its key expressions, and the method and predicate of each index', () => {
       const d = focusDraft(rich, 'shop.items', 1, {}, nearest);
-      // The primary key's index is left to the keys section; the exclusion constraint's index is listed.
-      expect(section(d, 'indexes').title).toBe('Indexes (6)');
+      // The indexes behind the primary key and the unique constraints are left to the keys section, which already
+      // names their columns; the exclusion constraint's index is listed, as its method and keys are not with the keys.
+      expect(rich.catalog.indexes.filter((i) => i.table === 'shop.items').map((i) => i.name).sort()).toEqual([
+        'items_b_email_key', 'items_lower_email_idx', 'items_no_overlap', 'items_note_idx', 'items_pkey', 'items_qty_idx', 'items_sku_key',
+      ]);
+      expect(section(d, 'indexes').title).toBe('Indexes (4)');
       expect(texts(d, 'indexes')).toEqual([
-        'items_b_email_key: unique btree (email, sku)',
         'items_lower_email_idx: btree (lower(email), (qty + 1)) where (email IS NOT NULL)',
         'items_no_overlap: gist (during)',
         'items_note_idx: btree (coalesce(email, \'(none)\'))',
         'items_qty_idx: hash (qty)',
-        'items_sku_key: unique btree (sku)',
       ]);
+      // A plain index, backing no constraint, is listed with its method.
+      expect(section(d, 'indexes').items[3]).toEqual({ text: 'items_qty_idx: hash (qty)', data: { name: 'items_qty_idx', unique: false, method: 'hash' } });
     });
 
     it('labels a materialized view among the relations', () => {
@@ -377,7 +384,7 @@ describe('focus', () => {
       expect(DEFAULT_BUDGETS.focus[1]).toBe(500);
       expect(a.tokens).toBeLessThanOrEqual(500);
       expect(texts(a, 'columns')).toEqual(['id integer NOT NULL', 'name text NOT NULL', 'created_at timestamp with time zone NOT NULL']);
-      expect(section(a, 'table').items[0]!.text).toBe('core.tenants · table in schema core · cluster core:tenants · ~15.6k rows · size ?');
+      expect(section(a, 'table').items[0]!.text).toBe('core.tenants · table in schema core · cluster core:tenants · ~15.6k rows');
       const kept = section(a, 'hop1').items;
       expect(kept.length).toBeGreaterThanOrEqual(5);
       expect(kept.length).toBeLessThan(316);
@@ -474,12 +481,12 @@ describe('focus', () => {
       expect(focusDraft(tiny, 'app.users', 1, {}, nearest).truncation.map((s) => `${s.section} ${s.drop}`)).toEqual(['hop1 items', 'hop1 detail', 'indexes items', 'columns detail']);
       expect(focusDraft(tiny, 'app.projects', 3, {}, nearest).truncation.map((s) => `${s.section} ${s.drop}`)).toEqual(['hop3 items', 'hop2 items', 'hop1 items', 'hop1 detail', 'indexes items', 'columns detail']);
       const least = finalize(d, doc, { now: NOW, budget: 1 });
-      // Four direct relations are under the floor of five, so all stay; their lines, the index and the finding go.
+      // Four direct relations are under the floor of five, so all stay; their lines and the finding go.
       expect(least.sections.map((s) => [s.id, s.items.length])).toEqual([['table', 1], ['columns', 4], ['keys', 2], ['indexes', 0], ['hop1', 4], ['hop2', 0], ['findings', 0]]);
       expect(stripped(least, 'hop1')).toBe(4);
-      expect(section(least, 'table').items[0]!.detail).toEqual(['— People who can log in']);
+      expect(section(least, 'table').items[0]!.detail).toEqual(['comment: People who can log in']);
       expect(section(least, 'columns').items.every((i) => i.detail === undefined)).toBe(true);
-      expect(least.omitted.map((o) => o.what)).toEqual(['4 detail lines for columns', '1 more indexes', '7 detail lines for direct relations', '2 more tables 2 hops away', '1 more findings']);
+      expect(least.omitted.map((o) => o.what)).toEqual(['4 detail lines for columns', '7 detail lines for direct relations', '2 more tables 2 hops away', '1 more findings']);
     });
   });
 
@@ -519,7 +526,7 @@ describe('focus', () => {
     expect(section(d, 'table').items[0]!.data).toEqual({ id: 'app.lonely', kind: 'table', schema: 'app', cluster: null, comment: null, partitions: 0, rowEstimate: null, sizeBytes: null });
     expect(renderText(finalize(d, doc, { now: doc.catalog.database.extractedAt, budget: 500 }))).toBe([
       'test · extracted 2026-01-01 (dump) · no usage stats', '',
-      'app.lonely', '- app.lonely · table in schema app · cluster (none) · rows ? · size ?', '',
+      'app.lonely', '- app.lonely · table in schema app · cluster (none)', '',
       'Columns (2)', '- id integer NOT NULL', '- note integer', '',
       'Keys and constraints', '- (none)', '',
       'Indexes (0)', '- (none)', '',
