@@ -8,16 +8,21 @@ const pagila = load('pagila');
 const big = load('synthetic-500');
 const NOW = '2026-10-20T00:00:00Z';
 
-/** The five synthetic-500 queries the determinism and budget checks run, each as a call on a context with options. */
+/**
+ * The synthetic-500 queries the determinism and budget checks run, each as a call on a context with options. The two
+ * paths differ in shape: billing.invoice → core.users is a single hop, core.users → core.tenants has alternatives.
+ */
 const QUERIES: Record<string, (ctx: SchemaContext, o?: ContextOptions) => ContextAnswer> = {
   overview: (ctx, o) => ctx.overview(o),
   'focus core.tenants 2': (ctx, o) => ctx.focus('core.tenants', 2, o),
   'path billing.invoice core.users': (ctx, o) => ctx.path('billing.invoice', 'core.users', o),
+  'path core.users core.tenants': (ctx, o) => ctx.path('core.users', 'core.tenants', o),
   'search note': (ctx, o) => ctx.search('note', o),
   'findings analytics:customer': (ctx, o) => ctx.findings('analytics:customer', o),
 };
 
 const UNLIMITED = 1_000_000;
+const firstLine = (s: string): string => s.split('\n')[0]!;
 const lastLine = (s: string): string => s.trimEnd().split('\n').at(-1)!;
 const hintedBudget = (a: ContextAnswer): number => {
   const m = /--budget (\d+)$/.exec(a.omitted[0]!.query);
@@ -26,8 +31,10 @@ const hintedBudget = (a: ContextAnswer): number => {
 };
 
 describe('pinned renderings', () => {
-  const pin = (name: string, a: ContextAnswer) => {
+  // The query runs inside the test, so a query that throws fails its own test rather than the whole file's collection.
+  const pin = (name: string, answer: () => ContextAnswer) => {
     it(name, () => {
+      const a = answer();
       expect(renderText(a)).toMatchSnapshot('text');
       expect(renderMarkdown(a)).toMatchSnapshot('md');
     });
@@ -35,20 +42,20 @@ describe('pinned renderings', () => {
 
   describe('tiny', () => {
     const ctx = createContext(tiny, { now: NOW });
-    pin('overview', ctx.overview());
-    pin('focus app.users depth 2', ctx.focus('app.users', 2));
-    pin('path app.tasks app.teams', ctx.path('app.tasks', 'app.teams'));
-    pin('search email', ctx.search('email'));
-    pin('findings app.users', ctx.findings('app.users'));
+    pin('overview', () => ctx.overview());
+    pin('focus app.users depth 2', () => ctx.focus('app.users', 2));
+    pin('path app.tasks app.teams', () => ctx.path('app.tasks', 'app.teams'));
+    pin('search email', () => ctx.search('email'));
+    pin('findings app.users', () => ctx.findings('app.users'));
   });
 
   describe('pagila', () => {
     const ctx = createContext(pagila, { now: NOW });
-    pin('overview', ctx.overview());
-    pin('focus public.film depth 1', ctx.focus('public.film', 1));
-    pin('focus public.payment_p2022_01 depth 1', ctx.focus('public.payment_p2022_01', 1));
-    pin('path public.customer public.film', ctx.path('public.customer', 'public.film'));
-    pin('findings public', ctx.findings('public'));
+    pin('overview', () => ctx.overview());
+    pin('focus public.film depth 1', () => ctx.focus('public.film', 1));
+    pin('focus public.payment_p2022_01 depth 1', () => ctx.focus('public.payment_p2022_01', 1));
+    pin('path public.customer public.film', () => ctx.path('public.customer', 'public.film'));
+    pin('findings public', () => ctx.findings('public'));
   });
 });
 
@@ -87,6 +94,7 @@ describe('budget honoured at every size', () => {
     it(name, () => {
       const full = q(ctx, { budget: UNLIMITED });
       expect(full.omitted).toEqual([]);
+      const fullText = renderText(full);
       const minimal = q(ctx, { budget: 1 });
       const steps = 12;
       const budgets = [...new Set(Array.from({ length: steps }, (_, i) => Math.round(1 + ((full.tokens - 1) * i) / (steps - 1))))].sort((a, b) => b - a);
@@ -104,6 +112,8 @@ describe('budget honoured at every size', () => {
         previous = a.tokens;
         const text = renderText(a);
         expect(a.tokens).toBe(tokensOf(text));
+        // The provenance line is never cut, whatever the budget.
+        expect(firstLine(text)).toBe(firstLine(fullText));
         expect(lastLine(text)).toMatch(/^Explorer: \?/);
         expect(lastLine(renderMarkdown(a))).toMatch(/^Explorer: \[open this view\]\(\?/);
         if (a.omitted.length) {
@@ -122,7 +132,7 @@ describe('truncation order', () => {
     const cut = ctx.focus('core.tenants', 1, { budget: Math.ceil(full.tokens / 3) });
     const section = (a: ContextAnswer, id: string) => a.sections.find((s) => s.id === id)!;
     expect(cut.omitted.length).toBeGreaterThan(0);
-    expect(section(cut, 'columns').items.map((i) => i.data)).toEqual(section(full, 'columns').items.map((i) => i.data));
+    expect(section(cut, 'columns').items).toEqual(section(full, 'columns').items);
     expect(section(cut, 'hop1').items.length).toBeLessThan(section(full, 'hop1').items.length);
   });
 });

@@ -13,7 +13,11 @@ const synthetic = load('synthetic-500.json');
 const pagila = load('pagila.json');
 
 const known = (doc: SchemaDocument) => ({ tables: new Set(doc.catalog.tables.map((t) => t.id)), clusters: new Set(doc.analysis.clusters.map((c) => c.id)) });
-const query = (url: string): Record<string, string> => Object.fromEntries(new URLSearchParams(url.slice(url.indexOf('?') + 1)));
+/** The link's query as the explorer receives it; a relative link resolves against a stand-in site root. */
+const query = (url: string): Record<string, string> => {
+  expect(url, 'a link always carries a query').toContain('?');
+  return Object.fromEntries(new URL(url, 'file:///').searchParams);
+};
 const lands = (doc: SchemaDocument, a: ContextAnswer): ViewState => {
   const { state, notices } = parseViewState(query(a.explorerUrl), known(doc));
   expect(notices).toEqual([]);
