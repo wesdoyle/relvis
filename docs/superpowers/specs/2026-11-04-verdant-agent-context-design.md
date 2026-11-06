@@ -82,7 +82,7 @@ Arguments: table id, depth 1 to 3 (default 1). Default budget 500 at depth 1, 1,
 5. Neighbourhood: each related table within the depth, with the join columns, cardinality, direction, and a label of `fk` for a declared foreign key or `implied` for an implied relationship. Related tables are grouped by hop distance, nearest first, and ordered by importance within a group. Each relationship is listed once.
 6. Findings on the table (when present), each with severity, confidence and evidence lines.
 
-Truncation order: findings evidence lines, then the farthest hop group (join lines, then tables), then nearer groups in turn, then indexes, then column comments and defaults. Explorer link: the focus view at the same depth.
+Truncation order: findings evidence lines, then related tables from the farthest hop group inward (direct relations never below five), then the join lines of the remaining direct relations, then indexes, then column comments and defaults, then findings. Explorer link: the focus view at the same depth.
 
 ### 4.3 path
 

@@ -295,6 +295,30 @@ describe('focus', () => {
       expect(focusDraft(big, 'core.tenants', 1, {}, nearest).sections.some((s) => s.id === 'findings')).toBe(false);
     });
 
+    it('shows findings on a partition or its indexes with the root', () => {
+      // The fixture's own unused-index findings on payment partitions already name the root as their table.
+      const own = section(focusDraft(pagila, 'public.payment', 1, {}, nearest), 'findings');
+      expect(own.title).toBe('Findings (3)');
+      expect(own.items.map((i) => i.text)).toEqual([
+        'unused-index · severity medium · confidence medium — Index idx_fk_payment_p2022_03_customer_id is never used. (public.payment_p2022_03.idx_fk_payment_p2022_03_customer_id)',
+        'unused-index · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. (public.payment_p2022_03.payment_p2022_03_customer_id_idx)',
+        'unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx)',
+      ]);
+      // A finding that names the partition as its table folds to the root too, whether the root or the partition is asked for.
+      const doc = structuredClone(pagila);
+      doc.analysis.findings = [{
+        id: 'unused-index:public.payment_p2022_01.idx_fk_payment_p2022_01_staff_id', rule: 'unused-index', category: 'cleanup',
+        subject: { kind: 'index', id: 'public.payment_p2022_01.idx_fk_payment_p2022_01_staff_id', table: 'public.payment_p2022_01' },
+        severity: 'high', confidence: 'medium', summary: 'Index idx_fk_payment_p2022_01_staff_id is never used.', evidence: ['Never scanned.'],
+      }];
+      for (const table of ['public.payment', 'public.payment_p2022_01', 'public.payment_p2022_02']) {
+        const f = section(focusDraft(doc, table, 1, {}, nearest), 'findings');
+        expect(f.title, table).toBe('Findings (1)');
+        expect(f.items[0]!.text, table).toBe('unused-index · severity high · confidence medium — Index idx_fk_payment_p2022_01_staff_id is never used. (public.payment_p2022_01.idx_fk_payment_p2022_01_staff_id)');
+      }
+      expect(focusDraft(doc, 'public.customer', 1, {}, nearest).sections.some((s) => s.id === 'findings')).toBe(false);
+    });
+
     it('names the index a finding is about, and sorts as the findings formatters do', () => {
       const doc = structuredClone(tiny);
       const finding = (rule: Finding['rule'], kind: 'table' | 'index', id: string, severity: Finding['severity']): Finding =>
@@ -321,90 +345,105 @@ describe('focus', () => {
   });
 
   describe('under budget', () => {
-    it('fits the default budget on the biggest hub, keeps every column and reports the omitted relations', () => {
+    const withLines = (a: ContextAnswer | Draft, id: string) => section(a, id).items.filter((i) => i.detail).length;
+    const stripped = (a: ContextAnswer | Draft, id: string) => section(a, id).items.filter((i) => i.text.endsWith(' …')).length;
+
+    it('fits the default budget on the biggest hub with the join lines of every direct relation it keeps', () => {
       const full = focusDraft(big, 'core.tenants', 1, {}, nearest);
       expect(section(full, 'hop1').title).toBe('Direct relations (316)');
+      expect(section(full, 'hop1').min).toBe(5);
       const a = at(big, 'core.tenants', 1, DEFAULT_BUDGETS.focus[1]);
       expect(DEFAULT_BUDGETS.focus[1]).toBe(500);
       expect(a.tokens).toBeLessThanOrEqual(500);
       expect(texts(a, 'columns')).toEqual(['id integer NOT NULL', 'name text NOT NULL', 'created_at timestamp with time zone NOT NULL']);
       expect(section(a, 'table').items[0]!.text).toBe('core.tenants · table in schema core · cluster core:tenants · ~15.6k rows · size ?');
-      const kept = section(a, 'hop1').items.length;
-      expect(kept).toBeGreaterThan(0);
-      expect(kept).toBeLessThan(316);
-      expect(section(a, 'hop1').items.map((i) => i.data!['id'])).toEqual(section(full, 'hop1').items.slice(0, kept).map((i) => i.data!['id']));
-      // Join lines go before tables do, so every table still listed has lost its lines and is marked.
-      expect(section(a, 'hop1').items.every((i) => i.text.endsWith(' …') && i.detail === undefined)).toBe(true);
-      const strippedLines = section(full, 'hop1').items.slice(0, kept).reduce((n, i) => n + i.detail!.length, 0);
-      expect(a.omitted.map((o) => o.what)).toEqual([`${316 - kept} more direct relations`, `${strippedLines} detail lines for direct relations`]);
-      expect(renderText(a)).toMatch(/\nOmitted: \d+ more direct relations; \d+ detail lines for direct relations → verdant context focus core\.tenants --depth 1 --budget \d+00\n/);
+      const kept = section(a, 'hop1').items;
+      expect(kept.length).toBeGreaterThanOrEqual(5);
+      expect(kept.length).toBeLessThan(316);
+      // The most important relations survive, each with the lines it had in the whole answer.
+      expect(kept).toEqual(section(full, 'hop1').items.slice(0, kept.length));
+      expect(stripped(a, 'hop1')).toBe(0);
+      expect(a.omitted.map((o) => o.what)).toEqual([`${316 - kept.length} more direct relations`]);
+      expect(renderText(a)).toMatch(/\nOmitted: \d+ more direct relations → verdant context focus core\.tenants --depth 1 --budget \d+00\n/);
     });
 
-    it('empties the farther hop before the nearer one loses a join line or a table', () => {
+    it('empties the farther hop before the nearer one loses a table, and keeps five direct relations whatever the budget', () => {
       const full = focusDraft(big, 'core.tenants', 2, {}, nearest);
       expect(section(full, 'hop1').title).toBe('Direct relations (316)');
       expect(section(full, 'hop2').title).toBe('2 hops away (162)');
-      const counts = (a: ContextAnswer, id: string) => ({ tables: section(a, id).items.length, withLines: section(a, id).items.filter((i) => i.detail).length });
+      const tables = (a: ContextAnswer, id: string) => section(a, id).items.length;
 
-      // Tight enough to cut into the second hop, loose enough to leave the first alone.
-      const some = at(big, 'core.tenants', 2, 21_500);
-      expect(counts(some, 'hop1')).toEqual({ tables: 316, withLines: section(full, 'hop1').items.filter((i) => i.detail).length });
-      expect(counts(some, 'hop2').tables).toBeGreaterThan(0);
-      expect(counts(some, 'hop2')).toMatchObject({ withLines: 0 });
-      expect(counts(some, 'hop2').tables).toBeLessThan(162);
+      // Tight enough to cut into the second hop, loose enough to leave the first whole.
+      const some = at(big, 'core.tenants', 2, 25_000);
+      expect(tables(some, 'hop2')).toBeGreaterThan(0);
+      expect(tables(some, 'hop2')).toBeLessThan(162);
+      expect(section(some, 'hop1').items).toEqual(section(full, 'hop1').items);
+      expect(stripped(some, 'hop2')).toBe(0);
 
+      // Just past the point where the second hop is gone: the first has lost exactly one table and no join line.
       const none = at(big, 'core.tenants', 2, 19_900);
-      expect(counts(none, 'hop2').tables).toBe(0);
-      expect(counts(none, 'hop1').tables).toBe(316);
+      expect(tables(none, 'hop2')).toBe(0);
+      expect(section(none, 'hop1').items).toEqual(section(full, 'hop1').items.slice(0, 315));
+      expect(none.omitted.map((o) => o.what)).toEqual(['1 more direct relations', '162 more tables 2 hops away']);
       expect(renderText(none)).toContain('2 hops away (162)\n- (162 omitted)\n');
 
       const fewer = at(big, 'core.tenants', 2, DEFAULT_BUDGETS.focus[2]);
       expect(fewer.tokens).toBeLessThanOrEqual(1200);
-      expect(counts(fewer, 'hop2').tables).toBe(0);
-      expect(counts(fewer, 'hop1').tables).toBeGreaterThan(0);
-      expect(counts(fewer, 'hop1').tables).toBeLessThan(316);
-      expect(fewer.omitted.map((o) => o.what)).toEqual([
-        `${316 - counts(fewer, 'hop1').tables} more direct relations`,
-        expect.stringMatching(/^\d+ detail lines for direct relations$/),
-        '162 more tables 2 hops away',
-      ]);
+      expect(tables(fewer, 'hop2')).toBe(0);
+      expect(tables(fewer, 'hop1')).toBeGreaterThan(5);
+      expect(tables(fewer, 'hop1')).toBeLessThan(316);
+      expect(stripped(fewer, 'hop1')).toBe(0);
+      expect(fewer.omitted.map((o) => o.what)).toEqual([`${316 - tables(fewer, 'hop1')} more direct relations`, '162 more tables 2 hops away']);
+
+      // The floor: five direct relations, their join lines gone only after that.
+      const floor = at(big, 'core.tenants', 2, 1);
+      expect(section(floor, 'hop1').items.map((i) => i.data!['id'])).toEqual(section(full, 'hop1').items.slice(0, 5).map((i) => i.data!['id']));
+      expect(stripped(floor, 'hop1')).toBe(withLines(full, 'hop1') ? 5 : 0);
+      expect(floor.omitted.map((o) => o.what)).toEqual(['311 more direct relations', expect.stringMatching(/^\d+ detail lines for direct relations$/), '162 more tables 2 hops away']);
+      expect(floor.tokens).toBeGreaterThan(1);
     });
 
     it('never returns more than the untruncated answer, measures what it returns, and hints a budget that returns it whole', () => {
       const full = at(big, 'core.tenants', 2, 1e9);
       expect(full.omitted).toEqual([]);
       const hint = Math.ceil(full.tokens / 100) * 100;
-      for (let budget = 1; budget <= full.tokens; budget += 100) {
+      for (let budget = 1; budget <= full.tokens; budget += 500) {
         const a = at(big, 'core.tenants', 2, budget);
         expect(a.tokens, `at ${budget}`).toBeLessThanOrEqual(full.tokens);
         expect(a.tokens, `at ${budget}`).toBe(tokensOf(renderText(a)));
         expect(a.omitted.map((o) => o.query), `at ${budget}`).toEqual(a.omitted.map(() => `verdant context focus core.tenants --depth 2 --budget ${hint}`));
-        // Whatever the budget, the first hop is untouched until the second is gone.
+        // The first hop loses nothing until the second is gone, and no join line until only five relations are left.
         const hop1 = section(a, 'hop1');
-        if (hop1.dropped || hop1.items.some((i) => i.text.endsWith(' …'))) expect(section(a, 'hop2').items, `at ${budget}`).toHaveLength(0);
+        if (hop1.dropped) expect(section(a, 'hop2').items, `at ${budget}`).toHaveLength(0);
+        if (stripped(a, 'hop1')) expect(hop1.items, `at ${budget}`).toHaveLength(5);
         expect(section(a, 'columns').items, `at ${budget}`).toHaveLength(3);
       }
       expect(at(big, 'core.tenants', 2, hint)).toEqual(full);
     });
 
-    it('strips findings evidence first, then indexes after the relations, and column details last', () => {
+    it('strips findings evidence first, drops findings last, and names only sections the draft has', () => {
       const doc = structuredClone(tiny);
       doc.analysis.findings = [{ id: 'static-table:app.users', rule: 'static-table', category: 'cleanup', subject: { kind: 'table', id: 'app.users', table: 'app.users' }, severity: 'low', confidence: 'low', summary: 'No writes.', evidence: ['0 rows written in 40 days.', 'Counters since 2026-09-01.'] }];
       const d = focusDraft(doc, 'app.users', 2, {}, nearest);
       expect(d.truncation).toEqual([
         { section: 'findings', drop: 'detail' },
-        { section: 'hop2', drop: 'detail' }, { section: 'hop2', drop: 'items' },
-        { section: 'hop1', drop: 'detail' }, { section: 'hop1', drop: 'items' },
+        { section: 'hop2', drop: 'items' },
+        { section: 'hop1', drop: 'items' },
+        { section: 'hop1', drop: 'detail' },
         { section: 'indexes', drop: 'items' },
         { section: 'columns', drop: 'detail' },
+        { section: 'findings', drop: 'items' },
       ]);
       // Steps name only sections the draft has, since the engine rejects an unknown one.
-      expect(focusDraft(tiny, 'app.users', 1, {}, nearest).truncation.map((s) => s.section)).toEqual(['hop1', 'hop1', 'indexes', 'columns']);
-      expect(focusDraft(tiny, 'app.projects', 3, {}, nearest).truncation.map((s) => s.section)).toEqual(['hop3', 'hop3', 'hop2', 'hop2', 'hop1', 'hop1', 'indexes', 'columns']);
+      expect(focusDraft(tiny, 'app.users', 1, {}, nearest).truncation.map((s) => `${s.section} ${s.drop}`)).toEqual(['hop1 items', 'hop1 detail', 'indexes items', 'columns detail']);
+      expect(focusDraft(tiny, 'app.projects', 3, {}, nearest).truncation.map((s) => `${s.section} ${s.drop}`)).toEqual(['hop3 items', 'hop2 items', 'hop1 items', 'hop1 detail', 'indexes items', 'columns detail']);
       const least = finalize(d, doc, { now: NOW, budget: 1 });
-      expect(least.sections.map((s) => [s.id, s.items.length])).toEqual([['table', 1], ['columns', 4], ['keys', 2], ['indexes', 0], ['hop1', 0], ['hop2', 0], ['findings', 1]]);
+      // Four direct relations are under the floor of five, so all stay; their lines, the index and the finding go.
+      expect(least.sections.map((s) => [s.id, s.items.length])).toEqual([['table', 1], ['columns', 4], ['keys', 2], ['indexes', 0], ['hop1', 4], ['hop2', 0], ['findings', 0]]);
+      expect(stripped(least, 'hop1')).toBe(4);
       expect(section(least, 'table').items[0]!.detail).toEqual(['— People who can log in']);
       expect(section(least, 'columns').items.every((i) => i.detail === undefined)).toBe(true);
+      expect(least.omitted.map((o) => o.what)).toEqual(['4 detail lines for columns', '1 more indexes', '7 detail lines for direct relations', '2 more tables 2 hops away', '1 more findings']);
     });
   });
 

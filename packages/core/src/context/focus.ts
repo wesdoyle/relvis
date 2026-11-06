@@ -14,6 +14,9 @@ const NO_CAP = 10_000;
 const HOP_TITLES: Record<number, string> = { 1: 'Direct relations', 2: '2 hops away', 3: '3 hops away' };
 const HOP_NOUNS: Record<number, string> = { 1: 'direct relations', 2: 'tables 2 hops away', 3: 'tables 3 hops away' };
 
+/** Direct relations kept whatever the budget: an answer about a table always names what it is joined to most. */
+const MIN_DIRECT = 5;
+
 /**
  * The key list of an index definition: the text inside its first parenthesis, up to the matching close. Quoted
  * identifiers and string literals are skipped, so a parenthesis inside one neither opens nor ends the list. Null when
@@ -175,11 +178,12 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
   for (let distance = 1; distance <= depth; distance++) {
     const items = related(distance);
     // The direct relations are always answered, even with "(none)"; a farther group appears only when it has members.
-    if (distance === 1 || items.length) sections.push({ id: `hop${distance}`, title: `${HOP_TITLES[distance]} (${items.length})`, items, noun: HOP_NOUNS[distance]! });
+    if (distance === 1 || items.length) sections.push({ id: `hop${distance}`, title: `${HOP_TITLES[distance]} (${items.length})`, items, noun: HOP_NOUNS[distance]!, ...(distance === 1 ? { min: MIN_DIRECT } : {}) });
   }
 
-  // Two findings on one subject can tie on severity and confidence, so the finding id settles the order.
-  const findings = doc.analysis.findings.filter((f) => f.subject.table === id).sort((a, b) => compareFindings(a, b) || compareStrings(a.id, b.id));
+  // A finding on a partition or one of its indexes belongs to the root the partition folds to. Two findings on one
+  // subject can tie on severity and confidence, so the finding id settles the order.
+  const findings = doc.analysis.findings.filter((f) => fold(f.subject.table) === id).sort((a, b) => compareFindings(a, b) || compareStrings(a.id, b.id));
   if (findings.length) {
     sections.push({
       id: 'findings',
@@ -193,13 +197,17 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     });
   }
 
-  // Farthest relations go first. The engine rejects a step for a section the draft does not have, so only present ones are named.
+  // Farthest tables go first, and a direct relation's join lines (the useful part of it) go only once the floor of
+  // direct relations is reached. The engine rejects a step for a section the draft does not have, so only present ones
+  // are named.
   const present = new Set(sections.map((s) => s.id));
   const truncation = ([
     { section: 'findings', drop: 'detail' },
-    ...[3, 2, 1].flatMap((d) => [{ section: `hop${d}`, drop: 'detail' }, { section: `hop${d}`, drop: 'items' }]),
+    ...[3, 2, 1].map((d) => ({ section: `hop${d}`, drop: 'items' })),
+    { section: 'hop1', drop: 'detail' },
     { section: 'indexes', drop: 'items' },
     { section: 'columns', drop: 'detail' },
+    { section: 'findings', drop: 'items' },
   ] as TruncationStep[]).filter((s) => present.has(s.section));
 
   return {
