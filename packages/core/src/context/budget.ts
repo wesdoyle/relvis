@@ -3,7 +3,14 @@ import { provenance } from './provenance.ts';
 import { renderText } from './render.ts';
 import type { ContextAnswer, ContextOptions, Draft, Item, Omission, Section } from './types.ts';
 
+/** An ASCII-calibrated estimate (UTF-16 length / 4) by design: cheap, deterministic and the same in every runtime. */
 export const tokensOf = (text: string): number => Math.ceil(text.length / 4);
+
+/** The note left on an item whose detail block was stripped. */
+const omittedSuffix = (lines: number): string => ` (+${lines} ${lines === 1 ? 'line' : 'lines'} omitted)`;
+
+/** Characters the detail lines occupy in the text rendering: four spaces of indent, the line, a newline. */
+const detailChars = (detail: string[]): number => detail.reduce((n, d) => n + 4 + d.length + 1, 0);
 
 /**
  * Applies the budget to a draft. Truncation follows `draft.truncation` in order: a `detail` step strips detail blocks
@@ -34,12 +41,15 @@ export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & 
   if (measure()) return answer;
   for (const step of draft.truncation) {
     const s = sections.find((x) => x.id === step.section);
-    if (!s) continue;
+    if (!s) throw new Error(`truncation step names unknown section "${step.section}"`);
     if (step.drop === 'detail') {
       for (let i = s.items.length - 1; i >= 0; i--) {
         const it: Item = s.items[i]!;
         if (!it.detail?.length) continue;
-        it.text = `${it.text} (+${it.detail.length} lines omitted)`;
+        // A short detail block can be shorter than the note that replaces it; stripping it would lengthen the answer.
+        const suffix = omittedSuffix(it.detail.length);
+        if (detailChars(it.detail) <= suffix.length) continue;
+        it.text = `${it.text}${suffix}`;
         delete it.detail;
         if (measure()) return answer;
       }

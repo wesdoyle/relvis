@@ -1,10 +1,15 @@
-/** 1234 → "1.2k", 1234567 → "1.2M"; null → "?". */
+/** 1234 → "1.2k", 1234567 → "1.2M"; null → "?". The unit is chosen after rounding, so 999950 is "1M", not "1000k". */
 export function fmtCount(n: number | null | undefined): string {
   if (n === null || n === undefined) return '?';
   if (n < 1000) return String(n);
-  if (n < 1e6) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
-  if (n < 1e9) return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
-  return `${(n / 1e9).toFixed(1).replace(/\.0$/, '')}G`;
+  const units = ['k', 'M', 'G'];
+  let v = n / 1e3;
+  let u = 0;
+  while (u < units.length - 1 && Number(v.toFixed(1)) >= 1000) {
+    v /= 1e3;
+    u++;
+  }
+  return `${v.toFixed(1).replace(/\.0$/, '')}${units[u]}`;
 }
 
 /** Bytes in the largest whole unit: 8192 → "8 KB", 1.5 GB → "1.5 GB"; null → "?". */

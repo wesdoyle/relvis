@@ -4,8 +4,9 @@ import { parseDocument } from '../src/index.ts';
 import { finalize } from '../src/context/budget.ts';
 import { provenance, provenanceLine } from '../src/context/provenance.ts';
 import { explorerLink } from '../src/context/links.ts';
-import { renderText, renderMarkdown } from '../src/context/render.ts';
-import type { Draft } from '../src/context/types.ts';
+import { renderText, renderMarkdown, renderJson, render } from '../src/context/render.ts';
+import { fmtCount, fmtBytes } from '../src/context/format.ts';
+import { ContextError, type Draft } from '../src/context/types.ts';
 
 const tiny = parseDocument(JSON.parse(readFileSync(new URL('../fixtures/tiny.json', import.meta.url), 'utf8')));
 const NOW = '2026-10-20T00:00:00Z';
@@ -26,6 +27,32 @@ describe('provenance', () => {
     expect(provenance(tiny, '2026-12-01T00:00:00Z').stale).toBe(true);
     expect(provenanceLine(p)).toBe('tiny · extracted 2026-10-16 (dump) · no usage stats');
   });
+  it('rejects a clock that is not an ISO instant', () => {
+    expect(() => provenance(tiny, 'yesterday')).toThrow(ContextError);
+    expect(() => provenance(tiny, 'yesterday')).toThrow('invalid now "yesterday": expected an ISO instant');
+  });
+});
+
+describe('format', () => {
+  it('fmtCount picks the unit after rounding', () => {
+    expect([null, undefined, 0, 999, 1000, 1234, 999950, 999999, 1e6, 1234567, 2.5e9].map(fmtCount)).toEqual(['?', '?', '0', '999', '1k', '1.2k', '1M', '1M', '1M', '1.2M', '2.5G']);
+  });
+  it('fmtBytes uses the largest whole unit', () => {
+    expect([null, 0, 512, 1023, 1024, 8192, 1.5 * 1024 ** 3, 2 ** 50].map(fmtBytes)).toEqual(['?', '0 B', '512 B', '1023 B', '1 KB', '8 KB', '1.5 GB', '1024 TB']);
+  });
+});
+
+describe('render', () => {
+  const a = finalize(draft(2), tiny, { now: NOW, budget: 10_000 });
+  it('renderJson round-trips the answer and ends with a newline', () => {
+    expect(JSON.parse(renderJson(a))).toEqual(a);
+    expect(renderJson(a).endsWith('\n')).toBe(true);
+  });
+  it('render dispatches on the format', () => {
+    expect(render(a, 'json')).toBe(renderJson(a));
+    expect(render(a, 'text')).toBe(renderText(a));
+    expect(render(a, 'md')).toBe(renderMarkdown(a));
+  });
 });
 
 describe('explorerLink', () => {
@@ -44,13 +71,35 @@ describe('finalize (budget engine)', () => {
   });
   it('drops details first, then items from the end, and records what was omitted', () => {
     const full = finalize(draft(20), tiny, { now: NOW, budget: 10_000 });
+    const trimmed = finalize(draft(20), tiny, { now: NOW, budget: full.tokens - 1 });
+    expect(trimmed.sections[1]!.items).toHaveLength(20);
+    expect(trimmed.sections[1]!.items.some((i) => !i.detail)).toBe(true);
+    expect(trimmed.omitted).toEqual([]);
+
     const a = finalize(draft(20), tiny, { now: NOW, budget: Math.floor(full.tokens / 2) });
     expect(a.tokens).toBeLessThanOrEqual(Math.floor(full.tokens / 2));
     expect(a.sections[1]!.items.every((i) => !i.detail)).toBe(true);
-    expect(a.sections[1]!.items.length).toBeLessThan(20);
-    // A stripped detail block leaves "(+N lines omitted)" on the item text, so only the prefix is fixed.
-    expect(a.sections[1]!.items[0]!.text).toMatch(/^item 0/);
-    expect(a.omitted[0]).toEqual({ what: `${20 - a.sections[1]!.items.length} more betas`, query: 'verdant context overview --budget 9999' });
+    const k = a.sections[1]!.items.length;
+    expect(k).toBeLessThan(20);
+    // A stripped detail block leaves "(+N lines omitted)" on the item text; under it the kept items are a prefix.
+    expect(a.sections[1]!.items.map((i) => i.text.replace(/ \(\+\d+ lines? omitted\)$/, ''))).toEqual(Array.from({ length: k }, (_, i) => `item ${i}`));
+    expect(a.sections[1]!.items[0]!.text).toBe('item 0 (+2 lines omitted)');
+    expect(a.omitted[0]).toEqual({ what: `${20 - k} more betas`, query: 'verdant context overview --budget 9999' });
+  });
+  it('keeps a detail block whose omitted note would be longer than the block', () => {
+    const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['y'] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
+    const full = finalize(one, tiny, { now: NOW, budget: 10_000 });
+    const a = finalize(one, tiny, { now: NOW, budget: full.tokens - 1 });
+    expect(a.tokens).toBeLessThanOrEqual(full.tokens);
+    expect(a.sections[0]!.items[0]).toEqual({ text: 'item', detail: ['y'] });
+  });
+  it('pluralises the omitted note', () => {
+    const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['a detail line long enough to be worth dropping'] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
+    expect(finalize(one, tiny, { now: NOW, budget: 1 }).sections[0]!.items[0]!.text).toBe('item (+1 line omitted)');
+  });
+  it('throws when a truncation step names an unknown section', () => {
+    const bad: Draft = { ...draft(3), truncation: [{ section: 'nope', drop: 'items' }] };
+    expect(() => finalize(bad, tiny, { now: NOW, budget: 1 })).toThrow('truncation step names unknown section "nope"');
   });
   it('never drops below a section minimum, never cuts an item, and keeps header and footer at budget 1', () => {
     const a = finalize(draft(20), tiny, { now: NOW, budget: 1 });
