@@ -87,6 +87,23 @@ export function foldedSizes(doc: SchemaDocument, parts = partitionRoots(doc.cata
 }
 
 /**
+ * How an answer names each of a set of tables in its join lines: the bare table name, unless two tables of the set
+ * share it across schemas, which keep their full id. A table outside the extracted schemas (an FK target the schema
+ * filter left out) is not in the catalog and keeps its full id, and does not make a name of the catalog's ambiguous.
+ */
+export function shortNames(tables: Map<string, Table>, ids: Iterable<string>): (id: string) => string {
+  const nameCount = new Map<string, number>();
+  for (const x of new Set(ids)) {
+    const name = tables.get(x)?.name;
+    if (name !== undefined) nameCount.set(name, (nameCount.get(name) ?? 0) + 1);
+  }
+  return (x) => {
+    const name = tables.get(x)?.name;
+    return name !== undefined && nameCount.get(name) === 1 ? name : x;
+  };
+}
+
+/**
  * A table id as the agent typed it, resolved to the id the answer is about. Partitions fold to their root. An unknown
  * id raises ContextError with the nearest matches, which the caller fills from search.
  */

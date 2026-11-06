@@ -3,7 +3,7 @@ import { partitionRoots } from '../model/partitions.ts';
 import { neighborhood } from '../query/neighborhood.ts';
 import { compareStrings } from '../util/compare.ts';
 import { compareFindings } from '../findings/format.ts';
-import { byImportance, foldedSizes, resolveTable, tableById } from './common.ts';
+import { byImportance, foldedSizes, resolveTable, shortNames, tableById } from './common.ts';
 import { oneLine, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section, TruncationStep } from './types.ts';
@@ -124,18 +124,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     frontier = next;
   }
 
-  // A bare table name is ambiguous when two tables of the neighbourhood share it across schemas; those keep their schema.
-  // A table outside the extracted schemas (an FK target the schema filter left out) is not in the catalog and keeps
-  // its full id, and does not make a name of the catalog's ambiguous.
-  const nameCount = new Map<string, number>();
-  for (const x of n.tables) {
-    const name = tables.get(x)?.name;
-    if (name !== undefined) nameCount.set(name, (nameCount.get(name) ?? 0) + 1);
-  }
-  const short = (x: string): string => {
-    const name = tables.get(x)?.name;
-    return name !== undefined && nameCount.get(name) === 1 ? name : x;
-  };
+  const short = shortNames(tables, n.tables);
   const joinLine = (r: Relationship): string =>
     `${short(r.from)}.${r.fromColumns.join('+')} → ${short(r.to)}.${r.toColumns.join('+')} · ${r.fromCardinality === 'many' ? 'many→one' : 'one→one'}${r.fromOptional ? ', optional' : ''} · fk${r.audit ? ' · audit' : ''}`;
 
