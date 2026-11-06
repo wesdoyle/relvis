@@ -72,7 +72,7 @@ describe('focus', () => {
     expect(hop1.items.map((i) => i.text)).toEqual(['app.teams', 'app.memberships (junction app.users ↔ app.teams)', 'app.tasks', 'app.profiles']);
     expect(hop1.items.map((i) => i.data)).toEqual([
       { id: 'app.teams', kind: 'table', cluster: 'app', hop: 1 },
-      { id: 'app.memberships', kind: 'junction', junction: { left: 'app.users', right: 'app.teams' }, cluster: 'app', hop: 1 },
+      { id: 'app.memberships', kind: 'table', junction: { left: 'app.users', right: 'app.teams' }, cluster: 'app', hop: 1 },
       { id: 'app.tasks', kind: 'table', cluster: 'app', hop: 1 },
       { id: 'app.profiles', kind: 'table', cluster: 'app', hop: 1 },
     ]);
@@ -403,7 +403,7 @@ describe('focus', () => {
       expect(stripped(some, 'hop2')).toBe(0);
 
       // The answer with the second hop gone and nothing else, written out. Its own size as a budget leaves the first hop
-      // whole; at most one last hop-2 table can remain, since a bare id is no longer than the "(omitted)" line that
+      // whole; at most one hop-2 table can remain, since a bare id is no longer than the "(omitted)" line that
       // replaces it.
       const emptied: ContextAnswer = {
         ...whole,
@@ -415,9 +415,9 @@ describe('focus', () => {
       expect(almost.tokens).toBeLessThanOrEqual(emptied.tokens);
       expect(tables(almost, 'hop2')).toBeLessThanOrEqual(1);
       expect(section(almost, 'hop1').items).toEqual(section(full, 'hop1').items);
-      // Below both that size and the one-table form (a bare id can be a token shorter than the "(omitted)" line), the
-      // second hop is gone and the first has lost exactly one table and no join line.
-      const none = at(big, 'core.tenants', 2, emptied.tokens - 2);
+      // One token under the engine's own smallest form with the first hop whole, the second hop is gone and the first
+      // has lost exactly one table and no join line.
+      const none = at(big, 'core.tenants', 2, almost.tokens - 1);
       expect(tables(none, 'hop2')).toBe(0);
       expect(section(none, 'hop1').items).toEqual(section(full, 'hop1').items.slice(0, 315));
       expect(none.omitted.map((o) => o.what)).toEqual(['1 more direct relations', '162 more tables 2 hops away']);

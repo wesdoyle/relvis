@@ -167,7 +167,8 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
   const junctions = new Map(doc.analysis.junctions.map((j) => [j.table, j]));
   const related = (distance: number): Item[] => [...hop].filter(([, d]) => d === distance).map(([x]) => x).sort(byImportance(doc)).map((x) => {
     const j = junctions.get(x);
-    const kind = j ? 'junction' : tables.get(x)?.kind ?? 'external';
+    // The kind stays the catalog's so a consumer filtering on tables keeps junctions; the junction role is its own field.
+    const kind = tables.get(x)?.kind ?? 'external';
     const label = j ? ` (junction ${j.left} ↔ ${j.right})`
       : kind === 'view' || kind === 'materialized_view' ? ` (${kind.replace('_', ' ')})`
       : kind === 'external' ? ' (outside the extracted schemas)' : '';
