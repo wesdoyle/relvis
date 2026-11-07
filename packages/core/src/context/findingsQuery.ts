@@ -17,7 +17,7 @@ function resolveCluster(doc: SchemaDocument, subject: string): Cluster | null {
   const byName = doc.analysis.clusters.filter((c) => c.name === subject);
   if (byName.length > 1) {
     const ids = byName.map((c) => c.id).sort(compareStrings);
-    throw new ContextError(`cluster name "${subject}" matches several clusters: ${ids.join(', ')}; use the id`, 'unknown-subject', ids);
+    throw new ContextError(`cluster name "${subject}" matches several clusters: ${ids.join(', ')}; use the id`, 'unknown-subject', ids, true);
   }
   return byName[0] ?? null;
 }

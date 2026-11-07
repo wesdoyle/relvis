@@ -70,6 +70,7 @@ describe('verdant context answers', () => {
   });
   it('warns when the document is stale, unless --stale-days allows its age', () => {
     const fresh = run('context', 'overview', '--schema', tiny);
+    expect(fresh.status, fresh.stderr).toBe(0);
     expect(fresh.stdout).toMatch(/^warning: this document is \d+ days old; re-extract for current structure$/m);
     const allowed = run('context', 'overview', '--schema', tiny, '--stale-days', '100000');
     expect(allowed.status, allowed.stderr).toBe(0);
@@ -82,6 +83,18 @@ describe('verdant context usage errors', () => {
     const r = run('context', 'focus', 'app.user', '--schema', tiny);
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/unknown table "app\.user"; did you mean: app\.users/);
+  });
+  it('offers the nearest table even when the mistyped id contains it', () => {
+    // A pasted id with trailing whitespace: the message quotes it, so a check on the message text would hide the hint.
+    const r = run('context', 'focus', 'app.users ', '--schema', tiny);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/unknown table "app\.users "; did you mean: app\.users/);
+  });
+  it('does not repeat the candidates of an ambiguous cluster name', () => {
+    const r = run('context', 'findings', 'customer', '--schema', synthetic);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/matches several clusters: analytics:customer, .*; use the id$/m);
+    expect(r.stderr).not.toContain('did you mean');
   });
   it.each([
     [['focus', 'app.users', '--depth', '4'], /invalid --depth "4": use 1, 2 or 3/],
@@ -141,6 +154,25 @@ describe('verdant context document discovery', () => {
     const dir = tempDir();
     copyFileSync(tiny, join(dir, 'here.json'));
     const r = runIn(dir, cleanEnv(), 'context', 'overview', '--schema', 'here.json');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.startsWith('tiny · ')).toBe(true);
+  });
+  it('takes the last of a repeated --schema', () => {
+    const r = run('context', 'overview', '--schema', tiny, '--schema', synthetic);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.startsWith('synthetic · ')).toBe(true);
+  });
+  it('rejects an empty --schema instead of falling through to discovery', () => {
+    const dir = tempDir();
+    copyFileSync(tiny, join(dir, 'schema.json'));
+    const r = runIn(dir, cleanEnv(), 'context', 'overview', '--schema', '');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`cannot read ${dir} (--schema)`);
+  });
+  it('treats an empty VERDANT_SCHEMA as unset', () => {
+    const dir = tempDir();
+    copyFileSync(tiny, join(dir, 'schema.json'));
+    const r = runIn(dir, cleanEnv({ VERDANT_SCHEMA: '' }), 'context', 'overview');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.startsWith('tiny · ')).toBe(true);
   });

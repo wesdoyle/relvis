@@ -77,6 +77,8 @@ export class ContextError extends Error {
     message: string,
     public code: 'unknown-table' | 'unknown-subject' | 'bad-argument',
     public nearest: string[] = [],
+    /** True when the message itself already names every id in `nearest`, so a caller need not repeat them. */
+    public listed = false,
   ) {
     super(message);
     this.name = 'ContextError';

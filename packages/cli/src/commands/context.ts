@@ -1,39 +1,27 @@
 import { defineCommand } from 'citty';
 import { ContextError, createContext, render, type ContextAnswer, type ContextOptions, type OutputFormat, type SchemaContext } from '@verdant/core';
-import { connectionArgs, rejectPasswordFlag } from '../connection.ts';
-import { loadContextDocument } from '../contextSource.ts';
+import { rejectPasswordFlag } from '../connection.ts';
+import { contextErrorMessage, depthOf, flagText, positiveInteger } from '../contextArgs.ts';
+import { documentArgs, loadContextDocument } from '../contextSource.ts';
 import { siteUrlFor } from '../discover.ts';
 import { CliError, guarded, readDocument } from '../io.ts';
 
 const FORMATS: OutputFormat[] = ['text', 'md', 'json'];
-type Depth = 1 | 2 | 3;
 
+/** The document flags plus the two that shape the printed answer, which the MCP server does not take. */
 const sharedArgs = {
-  schema: { type: 'string', description: 'Path to schema.json (default: $VERDANT_SCHEMA, ./verdant/schema.json, ./schema.json)' },
+  ...documentArgs,
   format: { type: 'string', default: 'text', description: 'text | md | json' },
   budget: { type: 'string', description: 'Approximate token budget for the answer (default depends on the query)' },
-  'stale-days': { type: 'string', description: 'Age in days after which the answer warns that the document is stale (default 7)' },
-  live: { type: 'boolean', description: 'Extract from the database first (DATABASE_URL or PG* variables; connection flags imply this)' },
-  ...connectionArgs('port'),
 } as const;
 
 type Args = Record<string, unknown> & { _: string[]; format: string };
 
 interface Options { format: OutputFormat; budget?: number; staleDays?: number }
 
-/** A flag given more than once arrives as an array; it is shown as typed so the message explains the rejection. */
-const flagText = (v: unknown): string => (Array.isArray(v) ? v.join(' ') : String(v));
-
-function positiveInteger(args: Args, flag: string): number | undefined {
-  const v = args[flag];
-  if (v === undefined) return undefined;
-  const s = flagText(v);
-  if (!/^\d+$/.test(s) || Number(s) < 1) throw new CliError(`invalid --${flag} "${s}": must be an integer >= 1`);
-  return Number(s);
-}
-
 /** The output options, validated before anything reads a document or calls core (core does not validate a budget). */
 function resolveOptions(args: Args): Options {
+  // The default is a string, but a repeated --format arrives as an array.
   const format = flagText(args.format);
   if (!FORMATS.includes(format as OutputFormat)) throw new CliError(`invalid --format "${format}": use text, md or json`);
   const options: Options = { format: format as OutputFormat };
@@ -42,12 +30,6 @@ function resolveOptions(args: Args): Options {
   const staleDays = positiveInteger(args, 'stale-days');
   if (staleDays !== undefined) options.staleDays = staleDays;
   return options;
-}
-
-function depthOf(args: Args): Depth {
-  const s = args['depth'] === undefined ? '1' : flagText(args['depth']);
-  if (!/^[123]$/.test(s)) throw new CliError(`invalid --depth "${s}": use 1, 2 or 3`);
-  return Number(s) as Depth;
 }
 
 /** citty binds the named positionals and keeps any extra ones silently; an extra one is almost always a typo. */
@@ -68,12 +50,7 @@ async function answer(args: Args, positionals: number, query: (ctx: SchemaContex
   const ctx = createContext(doc, { ...base, now: new Date().toISOString(), siteUrl: siteUrlFor(path) });
   let result: ContextAnswer;
   try { result = query(ctx, budget === undefined ? {} : { budget }); }
-  catch (e) {
-    if (!(e instanceof ContextError)) throw e;
-    // An ambiguous cluster name already lists its candidates in the message; the suffix is for ids the message lacks.
-    const unnamed = e.nearest.filter((id) => !e.message.includes(id));
-    throw new CliError(unnamed.length ? `${e.message}; did you mean: ${e.nearest.join(', ')}` : e.message);
-  }
+  catch (e) { throw e instanceof ContextError ? new CliError(contextErrorMessage(e)) : e; }
   process.stdout.write(render(result, format));
 }
 

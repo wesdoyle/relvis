@@ -17,12 +17,13 @@ const isFile = (p: string): boolean => {
 /**
  * --schema, then VERDANT_SCHEMA, then ./verdant/schema.json, then ./schema.json. An explicit flag or variable naming
  * a missing file is an error naming it; nothing found lists what was tried and the command that would create one.
- * Exit code 1: a missing document is not a usage error.
+ * Exit code 1: a missing document is not a usage error. An empty --schema is a path that cannot be read; an empty
+ * VERDANT_SCHEMA is the same as an unset one, the usual meaning of an empty variable.
  */
 export function discoverDocument(explicit: string | undefined, env: NodeJS.ProcessEnv, cwd: string): string {
-  const named: [string | undefined, string][] = [[explicit, '--schema'], [env['VERDANT_SCHEMA'], 'VERDANT_SCHEMA']];
+  const named: [string | undefined, string][] = [[explicit, '--schema'], [env['VERDANT_SCHEMA'] || undefined, 'VERDANT_SCHEMA']];
   for (const [value, origin] of named) {
-    if (!value) continue;
+    if (value === undefined) continue;
     const path = resolve(cwd, value);
     if (!isFile(path)) throw new CliError(`cannot read ${path} (${origin})`, 1);
     return path;

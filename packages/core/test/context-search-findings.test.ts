@@ -258,7 +258,7 @@ describe('findings', () => {
     // A name shared by several clusters is ambiguous: the ids are offered as the nearest matches.
     const e = unwrap(() => findingsDraft(big, 'customer', {}, nearest));
     expect(e).toBeInstanceOf(ContextError);
-    expect(e).toMatchObject({ code: 'unknown-subject', nearest: ['analytics:customer', 'billing:customer', 'catalog:customer', 'core:customer', 'crm:customer', 'ops:customer'] });
+    expect(e).toMatchObject({ code: 'unknown-subject', nearest: ['analytics:customer', 'billing:customer', 'catalog:customer', 'core:customer', 'crm:customer', 'ops:customer'], listed: true });
     expect(e.message).toBe('cluster name "customer" matches several clusters: analytics:customer, billing:customer, catalog:customer, core:customer, crm:customer, ops:customer; use the id');
   });
 
@@ -312,7 +312,7 @@ describe('findings', () => {
   it('rejects an unknown subject with the nearest tables', () => {
     const e = unwrap(() => findingsDraft(tiny, 'app.usr', {}, (q) => [`${q.slice(0, -1)}ers`]));
     expect(e).toBeInstanceOf(ContextError);
-    expect(e).toMatchObject({ code: 'unknown-subject', nearest: ['app.users'], message: 'unknown table or cluster "app.usr"' });
+    expect(e).toMatchObject({ code: 'unknown-subject', nearest: ['app.users'], message: 'unknown table or cluster "app.usr"', listed: false });
     const viaContext = unwrap(() => createContext(tiny, { now: NOW }).findings('app.usr'));
     expect(viaContext).toMatchObject({ code: 'unknown-subject' });
     expect(viaContext.nearest).toContain('app.users');
