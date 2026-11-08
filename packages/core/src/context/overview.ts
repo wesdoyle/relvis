@@ -1,7 +1,7 @@
 import type { SchemaDocument } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
 import { compareStrings } from '../util/compare.ts';
-import { FINDING_RULE_ORDER } from '../findings/format.ts';
+import { FINDING_RULE_ORDER, coverageLine } from '../findings/format.ts';
 import { clusterMembers, clusterRank, foldedSizes, hubOf, isView, sumKnown, tableById } from './common.ts';
 import { fragments, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
@@ -72,24 +72,32 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
 
   const cleanup = doc.analysis.findings.filter((f) => f.category === 'cleanup');
   if (cleanup.length) {
-    const byRule = new Map<string, { total: number; high: number; medium: number; low: number }>();
+    type Levels = { high: number; medium: number; low: number };
+    const byRule = new Map<string, Levels & { total: number; confidence: Levels }>();
     for (const f of cleanup) {
-      const n = byRule.get(f.rule) ?? { total: 0, high: 0, medium: 0, low: 0 };
+      const n = byRule.get(f.rule) ?? { total: 0, high: 0, medium: 0, low: 0, confidence: { high: 0, medium: 0, low: 0 } };
       n.total++;
       n[f.severity]++;
+      n.confidence[f.confidence]++;
       byRule.set(f.rule, n);
     }
     const ordered: string[] = FINDING_RULE_ORDER.filter((r) => byRule.has(r));
     // A rule the display order does not list is still counted in the title, so it is shown after the listed ones.
     const unlisted = [...byRule.keys()].filter((r) => !ordered.includes(r)).sort(compareStrings);
+    const perRule: Item[] = [...ordered, ...unlisted].map((rule) => {
+      const n = byRule.get(rule)!;
+      // Confidence is only worth a word when it is less than full: a short counter window or a replica lowers every usage finding at once.
+      const below = [n.confidence.medium ? `medium ${n.confidence.medium}` : '', n.confidence.low ? `low ${n.confidence.low}` : ''].filter(Boolean);
+      const confidence = below.length ? `; confidence ${below.join(', ')}` : '';
+      return { text: `${rule}: ${n.total} (high ${n.high}, medium ${n.medium}, low ${n.low}${confidence})`, data: { rule, ...n } };
+    });
+    // The coverage line comes first and is never cut: a reader who sees counts without the window they were measured over misreads them.
     sections.push({
       id: 'findings',
       title: `Cleanup findings (${cleanup.length})`,
       noun: 'rules',
-      items: [...ordered, ...unlisted].map((rule) => {
-        const n = byRule.get(rule)!;
-        return { text: `${rule}: ${n.total} (high ${n.high}, medium ${n.medium}, low ${n.low})`, data: { rule, ...n } };
-      }),
+      min: 1,
+      items: [{ text: coverageLine(doc), data: { coverage: true } }, ...perRule],
     });
   }
 

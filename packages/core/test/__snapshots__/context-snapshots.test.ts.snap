@@ -328,9 +328,10 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 
 ## Cleanup findings (15)
 
-- unused-table: 7 (high 7, medium 0, low 0)
-- dead-view: 3 (high 0, medium 3, low 0)
-- unused-index: 5 (high 1, medium 4, low 0)
+- Usage counters cover 212 days (since 2026-03-18) · read from a replica — writes are not counted · PostgreSQL 16
+- unused-table: 7 (high 7, medium 0, low 0; confidence medium 7)
+- dead-view: 3 (high 0, medium 3, low 0; confidence medium 3)
+- unused-index: 5 (high 1, medium 4, low 0; confidence medium 5)
 
 Explorer: [open this view](?view=map)
 "
@@ -353,9 +354,10 @@ Junction tables (2)
 - public.film_category: public.film ↔ public.category
 
 Cleanup findings (15)
-- unused-table: 7 (high 7, medium 0, low 0)
-- dead-view: 3 (high 0, medium 3, low 0)
-- unused-index: 5 (high 1, medium 4, low 0)
+- Usage counters cover 212 days (since 2026-03-18) · read from a replica — writes are not counted · PostgreSQL 16
+- unused-table: 7 (high 7, medium 0, low 0; confidence medium 7)
+- dead-view: 3 (high 0, medium 3, low 0; confidence medium 3)
+- unused-index: 5 (high 1, medium 4, low 0; confidence medium 5)
 
 Explorer: ?view=map
 "
