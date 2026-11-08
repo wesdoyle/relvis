@@ -3,7 +3,7 @@
 // one gets the same document from the other.
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { buildDocumentFromCatalog, extractLiveWithStats, type Stats } from '@verdant/core';
+import { DEFAULT_STALE_DAYS, buildDocumentFromCatalog, extractLiveWithStats, type Stats } from '@verdant/core';
 import { connectionArgs, connectionFailure, connectionFromArgs, connectionRequested, hasConnectionFlags, printNotice } from './connection.ts';
 import { defaultDocumentPath, discoverDocument } from './discover.ts';
 import { CliError, writeDocument } from './io.ts';
@@ -11,7 +11,7 @@ import { CliError, writeDocument } from './io.ts';
 /** citty definitions of the flags that choose the document; the context command and the MCP server both take them. */
 export const documentArgs = {
   schema: { type: 'string', description: 'Path to schema.json (default: $VERDANT_SCHEMA, ./verdant/schema.json, ./schema.json); with a live read, where it is written' },
-  'stale-days': { type: 'string', description: 'Age in days after which the answer warns that the document is stale (default 7)' },
+  'stale-days': { type: 'string', description: `Age in days after which the answer warns that the document is stale (default ${DEFAULT_STALE_DAYS})` },
   live: { type: 'boolean', description: 'Extract from the database first and write the document (DATABASE_URL or PG* variables; connection flags imply this)' },
   ...connectionArgs('port'),
 } as const;

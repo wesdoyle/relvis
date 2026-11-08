@@ -2,7 +2,7 @@ import type { Relationship, SchemaDocument } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
 import { shortestPaths } from '../query/paths.ts';
 import { compareStrings } from '../util/compare.ts';
-import { resolveTable, shortNames, tableById } from './common.ts';
+import { EXTERNAL, resolveTable, shortNames, tableById } from './common.ts';
 import { plural } from './format.ts';
 import { impliedBetween } from './implied.ts';
 import { explorerLink } from './links.ts';
@@ -10,8 +10,6 @@ import { ContextError, type ContextOptions, type Draft, type Item, type Section,
 
 /** The shortest path and up to two alternatives of the same length. */
 const MAX_PATHS = 3;
-
-const EXTERNAL = ' (outside the extracted schemas)';
 
 /**
  * The relationships in terms of partition roots, as the explorer's find-path view walks them: a partition's key counts
@@ -44,7 +42,9 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
   const a = from.id;
   const b = to.id;
   if (a === b) throw new ContextError(`path needs two different tables (both resolve to ${a})`, 'bad-argument');
+  // A partition note is part of the title, not a join line: "Join paths from X to Y (X_p1 is a partition of X; showing the root)".
   const notes = [from.note, to.note].filter((n): n is string => n !== null);
+  const noted = (title: string): string => (notes.length ? `${title} (${notes.join('; ')})` : title);
 
   const parts = partitionRoots(doc.catalog);
   const relationships = foldedRelationships(doc, parts);
@@ -74,10 +74,10 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
       detail: path.map((r, i) => hopLine(nodes[i]!, nodes[i + 1]!, r)),
       data: { tables: nodes, relationships: path.map((r) => r.id), hops: path.length },
     }));
-    sections.push({ id: 'paths', title: `Join paths from ${a} to ${b} (shortest first)`, items, noun: 'alternative paths', min: 1 });
+    sections.push({ id: 'paths', title: noted(`Join paths from ${a} to ${b} (shortest first)`), items, noun: 'alternative paths', min: 1 });
   } else {
     sections.push(
-      { id: 'paths', title: `Join paths from ${a} to ${b}`, items: [{ text: `No path through declared foreign keys between ${a} and ${b}.` }], noun: 'alternative paths', min: 1 },
+      { id: 'paths', title: noted(`Join paths from ${a} to ${b}`), items: [{ text: `No path through declared foreign keys between ${a} and ${b}.` }], noun: 'alternative paths', min: 1 },
       {
         id: 'implied',
         title: 'Implied relationships (by column name, not declared; verify before joining)',
@@ -89,11 +89,6 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
       },
     );
   }
-  if (notes.length) {
-    const first = sections[0]!.items[0]!;
-    first.detail = [...notes, ...(first.detail ?? [])];
-  }
-
   const truncation: TruncationStep[] = [
     { section: 'paths', drop: 'items' },
     ...(sections.length > 1 ? [{ section: 'implied', drop: 'items' } as const] : []),

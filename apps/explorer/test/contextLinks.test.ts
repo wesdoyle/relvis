@@ -40,6 +40,21 @@ describe('context answers link to parseable explorer views', () => {
     expect(lands(synthetic, shallow)).toMatchObject({ view: 'focus', t: 'core.tenants', d: 1 });
   });
 
+  it('focus shows views only when the answer lists one', () => {
+    // The explorer hides views by default; a link whose answer lists a view asks for them, and one that lists none leaves the default.
+    const isView = (doc: SchemaDocument, id: string) => ['view', 'materialized_view'].includes(doc.catalog.tables.find((t) => t.id === id)!.kind);
+    const listsView = (doc: SchemaDocument, a: ContextAnswer) => a.sections.filter((s) => s.id.startsWith('hop')).some((s) => s.items.some((i) => isView(doc, i.data!['id'] as string)));
+
+    const film = createContext(pagila).focus('public.film', 1);
+    expect(listsView(pagila, film)).toBe(true);
+    expect(lands(pagila, film)).toMatchObject({ view: 'focus', t: 'public.film', d: 1, views: true });
+
+    const tenants = ctx.focus('core.tenants', 2);
+    expect(listsView(synthetic, tenants)).toBe(false);
+    expect(query(tenants.explorerUrl)).not.toHaveProperty('views');
+    expect(lands(synthetic, tenants)).toMatchObject({ view: 'focus', t: 'core.tenants', d: 2, views: false });
+  });
+
   it('path opens the path between the two tables', () => {
     expect(lands(synthetic, ctx.path('billing.invoice', 'core.tenants')).path).toEqual(['billing.invoice', 'core.tenants']);
   });

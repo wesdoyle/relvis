@@ -55,6 +55,7 @@ describe('pinned renderings', () => {
     pin('focus public.film depth 1', () => ctx.focus('public.film', 1));
     pin('focus public.payment_p2022_01 depth 1', () => ctx.focus('public.payment_p2022_01', 1));
     pin('path public.customer public.film', () => ctx.path('public.customer', 'public.film'));
+    pin('search payment', () => ctx.search('payment'));
     pin('findings public', () => ctx.findings('public'));
   });
 });

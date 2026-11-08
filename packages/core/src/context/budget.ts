@@ -97,6 +97,20 @@ export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & 
   return answer;
 }
 
+/** Nouns whose singular is not the plural less its final s. */
+const IRREGULAR: Record<string, string> = { indexes: 'index', matches: 'match' };
+
+/**
+ * The singular of a section noun, for an omission of one: the first word ending in s is the counted one ("junction
+ * tables" → "junction table", "tables 2 hops away" → "table 2 hops away").
+ */
+export function singular(noun: string): string {
+  const words = noun.split(' ');
+  const i = words.findIndex((w) => w.endsWith('s'));
+  if (i >= 0) words[i] = IRREGULAR[words[i]!] ?? words[i]!.slice(0, -1);
+  return words.join(' ');
+}
+
 /**
  * What the footer reports, in section order so it is as stable as the sections: for each section the items it lost,
  * then the detail lines stripped from the items it kept (a dropped item's detail is covered by the item count).
@@ -105,7 +119,7 @@ function omissions(sections: Section[], stripped: Map<Item, number>, query: stri
   return sections.flatMap((s) => {
     const lines = s.items.reduce((n, i) => n + (stripped.get(i) ?? 0), 0);
     return [
-      ...(s.dropped ? [{ what: `${s.dropped} more ${s.noun}`, query }] : []),
+      ...(s.dropped ? [{ what: `${s.dropped} more ${s.dropped === 1 ? singular(s.noun) : s.noun}`, query }] : []),
       ...(lines ? [{ what: `${lines} detail ${lines === 1 ? 'line' : 'lines'} for ${s.noun}`, query }] : []),
     ];
   });

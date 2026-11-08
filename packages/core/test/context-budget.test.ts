@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseDocument } from '../src/index.ts';
-import { finalize } from '../src/context/budget.ts';
+import { finalize, singular } from '../src/context/budget.ts';
 import { provenance, provenanceLine } from '../src/context/provenance.ts';
 import { explorerLink } from '../src/context/links.ts';
 import { renderText, renderMarkdown, renderJson, render } from '../src/context/render.ts';
@@ -34,6 +34,10 @@ describe('provenance', () => {
 });
 
 describe('format', () => {
+  it('singular turns a section noun into the noun for one omission', () => {
+    expect(['matches', 'indexes', 'junction tables', 'alternative paths', 'implied relationships', 'direct relations', 'tables 2 hops away', 'findings', 'clusters'].map(singular))
+      .toEqual(['match', 'index', 'junction table', 'alternative path', 'implied relationship', 'direct relation', 'table 2 hops away', 'finding', 'cluster']);
+  });
   it('fmtCount picks the unit after rounding', () => {
     expect([null, undefined, 0, 999, 1000, 1234, 999950, 999999, 1e6, 1234567, 2.5e9].map(fmtCount)).toEqual(['?', '?', '0', '999', '1k', '1.2k', '1M', '1M', '1M', '1.2M', '2.5G']);
   });
@@ -115,7 +119,7 @@ describe('finalize (budget engine)', () => {
     expect(renderMarkdown(a)).toContain('## Gamma\n\n- (none)\n');
     // A section that keeps some items does not get the line; the footer already says what it lost.
     expect(renderText(a)).toContain('Alpha\n- item 0\n    detail 0a\n    detail 0b\n\n');
-    expect(a.omitted.map((x) => x.what)).toEqual(['1 more alphas', '4 more betas']);
+    expect(a.omitted.map((x) => x.what)).toEqual(['1 more alpha', '4 more betas']);
   });
   it('marks an item whose detail was stripped and counts the lines in the footer', () => {
     const one: Draft = { ...draft(0), sections: [{ id: 'a', title: 'Alpha', items: [{ text: 'item', detail: ['x'.repeat(200)] }], noun: 'alphas' }], truncation: [{ section: 'a', drop: 'detail' }] };
@@ -168,10 +172,10 @@ describe('finalize (budget engine)', () => {
   it('prints the footer query once, after everything it covers', () => {
     const a = finalize(draft(20), tiny, { now: NOW, budget: 1 });
     const query = a.omitted[0]!.query;
-    expect(a.omitted).toEqual([{ what: '1 more alphas', query }, { what: '20 more betas', query }]);
-    expect(renderText(a)).toContain(`\nOmitted: 1 more alphas; 20 more betas → ${query}\nExplorer: ?view=map\n`);
+    expect(a.omitted).toEqual([{ what: '1 more alpha', query }, { what: '20 more betas', query }]);
+    expect(renderText(a)).toContain(`\nOmitted: 1 more alpha; 20 more betas → ${query}\nExplorer: ?view=map\n`);
     // Markdown keeps a blank line between the two footer lines, or a renderer joins them into one paragraph.
-    expect(renderMarkdown(a)).toContain(`\n**Omitted:** 1 more alphas; 20 more betas → ${query}\n\nExplorer: [open this view](?view=map)\n`);
+    expect(renderMarkdown(a)).toContain(`\n**Omitted:** 1 more alpha; 20 more betas → ${query}\n\nExplorer: [open this view](?view=map)\n`);
     // An answer assembled elsewhere may carry more than one query; each is still printed once.
     const mixed = { ...a, omitted: [{ what: 'p', query: 'q1' }, { what: 'r', query: 'q2' }, { what: 's', query: 'q1' }] };
     expect(renderText(mixed)).toContain('\nOmitted: p; s → q1; r → q2\n');
@@ -197,6 +201,10 @@ describe('finalize (budget engine)', () => {
     expect(a).toBe(b);
   });
   it('adds a stale warning line under the provenance line', () => {
-    expect(renderText(finalize(draft(1), tiny, { now: '2026-12-01T00:00:00Z', budget: 1000 }))).toMatch(/^tiny · .*\nwarning: this document is 46 days old/);
+    const stale = finalize(draft(1), tiny, { now: '2026-12-01T00:00:00Z', budget: 1000 });
+    expect(renderText(stale)).toMatch(/^tiny · .*\nwarning: this document is 46 days old/);
+    // In Markdown the two italic lines are separate paragraphs, or a renderer joins them into one.
+    expect(renderMarkdown(stale)).toMatch(/^# overview — tiny\n\n_tiny · [^\n]*_\n\n_warning: this document is 46 days old; re-extract for current structure_\n\n## Alpha\n/);
+    expect(renderMarkdown(finalize(draft(1), tiny, { now: NOW, budget: 1000 }))).toMatch(/^# overview — tiny\n\n_tiny · [^\n]*_\n\n## Alpha\n/);
   });
 });

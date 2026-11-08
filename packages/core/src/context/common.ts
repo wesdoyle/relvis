@@ -14,6 +14,9 @@ export const DEFAULT_BUDGETS = {
 
 export const isView = (t: Table): boolean => t.kind === 'view' || t.kind === 'materialized_view';
 
+/** How an answer marks a table the schema filter left out of the catalog: an FK target it only knows by id. */
+export const EXTERNAL = ' (outside the extracted schemas)';
+
 export const tableById = (doc: SchemaDocument): Map<string, Table> => new Map(doc.catalog.tables.map((t) => [t.id, t]));
 
 /** Importance order, highest first; ties break on id so the order is the same in every run. */

@@ -42,7 +42,8 @@ export function renderText(a: ContextAnswer): string {
 }
 
 export function renderMarkdown(a: ContextAnswer): string {
-  const out = [`# ${a.query.kind} — ${a.provenance.database}`, '', ...header(a).map((l) => `_${l}_`), ''];
+  // The italic header lines are separated by a blank line, or a renderer joins them into one paragraph.
+  const out = [`# ${a.query.kind} — ${a.provenance.database}`, '', ...header(a).flatMap((l) => [`_${l}_`, ''])];
   for (const s of a.sections) {
     out.push(`## ${s.title}`, '');
     for (const i of s.items) {

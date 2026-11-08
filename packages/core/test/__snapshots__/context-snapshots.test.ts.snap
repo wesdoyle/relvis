@@ -124,7 +124,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 
 **Omitted:** 4 more direct relations; 4 detail lines for findings → verdant context focus public.film --depth 1 --budget 700
 
-Explorer: [open this view](?view=focus&t=public.film)
+Explorer: [open this view](?view=focus&t=public.film&views=1)
 "
 `;
 
@@ -185,7 +185,7 @@ Findings (2)
 - unused-index · severity high · confidence medium — Index idx_fk_language_id is never used. (public.film.idx_fk_language_id) …
 
 Omitted: 4 more direct relations; 4 detail lines for findings → verdant context focus public.film --depth 1 --budget 700
-Explorer: ?view=focus&t=public.film
+Explorer: ?view=focus&t=public.film&views=1
 "
 `;
 
@@ -247,7 +247,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 
 **Omitted:** 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 600
 
-Explorer: [open this view](?view=focus&t=public.payment)
+Explorer: [open this view](?view=focus&t=public.payment&views=1)
 "
 `;
 
@@ -300,7 +300,7 @@ Findings (3)
 - unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx) …
 
 Omitted: 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 600
-Explorer: ?view=focus&t=public.payment
+Explorer: ?view=focus&t=public.payment&views=1
 "
 `;
 
@@ -398,6 +398,33 @@ Explorer: ?path=public.customer%2Cpublic.film
 "
 `;
 
+exports[`pinned renderings > pagila > search payment > md 1`] = `
+"# search — pagila
+
+_pagila · extracted 2026-10-16 (dump) · usage stats read_
+
+## Matches for "payment" (3)
+
+- public.payment · partitioned · cluster public
+- public.payment.payment_id · column integer in public.payment · cluster public
+- public.payment.payment_date · column timestamp with time zone in public.payment · cluster public
+
+Explorer: [open this view](?q=payment)
+"
+`;
+
+exports[`pinned renderings > pagila > search payment > text 1`] = `
+"pagila · extracted 2026-10-16 (dump) · usage stats read
+
+Matches for "payment" (3)
+- public.payment · partitioned · cluster public
+- public.payment.payment_id · column integer in public.payment · cluster public
+- public.payment.payment_date · column timestamp with time zone in public.payment · cluster public
+
+Explorer: ?q=payment
+"
+`;
+
 exports[`pinned renderings > tiny > findings app.users > md 1`] = `
 "# findings — tiny
 
@@ -474,7 +501,7 @@ _tiny · extracted 2026-10-16 (dump) · no usage stats_
   - view reads from projects
   - view reads from tasks
 
-Explorer: [open this view](?view=focus&t=app.users&d=2)
+Explorer: [open this view](?view=focus&t=app.users&d=2&views=1)
 "
 `;
 
@@ -523,7 +550,7 @@ Direct relations (4)
     view reads from projects
     view reads from tasks
 
-Explorer: ?view=focus&t=app.users&d=2
+Explorer: ?view=focus&t=app.users&d=2&views=1
 "
 `;
 

@@ -59,17 +59,8 @@ export function findingsDraft(doc: SchemaDocument, subject: string, o: ContextOp
     explorerUrl = explorerLink({ view: 'focus', t: id, lens: 'cleanup' }, o.siteUrl);
   }
 
-  const section: Section = { id: 'findings', title: `Findings for ${cluster ? 'cluster' : 'table'} ${id} (${items.length})`, items, noun: 'findings' };
-  // The partition note rides on the first finding; with none it is the whole answer, kept under any budget so the
-  // footer never counts it as a finding, and the title still counts zero.
-  if (note) {
-    const first = items[0];
-    if (first) first.detail = [note, ...(first.detail ?? [])];
-    else {
-      section.items = [{ text: note }];
-      section.min = 1;
-    }
-  }
+  // The partition note is part of the title, where it cannot be read as evidence and the budget cannot drop it.
+  const section: Section = { id: 'findings', title: `Findings for ${cluster ? 'cluster' : 'table'} ${id} (${items.length})${note ? ` (${note})` : ''}`, items, noun: 'findings' };
 
   return {
     kind: 'findings',

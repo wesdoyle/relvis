@@ -268,7 +268,8 @@ describe('findings', () => {
     expect(d.explorerUrl).toBe('?view=focus&t=public.payment&lens=cleanup');
     expect(d.fullQuery).toBe('verdant context findings public.payment');
     const items = section(d, 'findings').items;
-    expect(section(d, 'findings').title).toBe('Findings for table public.payment (3)');
+    // The note is in the title, never among the evidence lines.
+    expect(section(d, 'findings').title).toBe('Findings for table public.payment (3) (public.payment_p2022_01 is a partition of public.payment; showing the root)');
     expect(items.map((i) => i.data)).toEqual([
       { id: 'unused-index:public.payment_p2022_03.idx_fk_payment_p2022_03_customer_id', rule: 'unused-index', table: 'public.payment', severity: 'medium', confidence: 'medium' },
       { id: 'unused-index:public.payment_p2022_03.payment_p2022_03_customer_id_idx', rule: 'unused-index', table: 'public.payment', severity: 'medium', confidence: 'medium' },
@@ -276,13 +277,12 @@ describe('findings', () => {
     ]);
     expect(items[0]!.text).toBe('unused-index public.payment_p2022_03.idx_fk_payment_p2022_03_customer_id · severity medium · confidence medium — Index idx_fk_payment_p2022_03_customer_id is never used.');
     expect(items[0]!.detail).toEqual([
-      'public.payment_p2022_01 is a partition of public.payment; showing the root',
       'Index idx_fk_payment_p2022_03_customer_id never scanned in 212 days (counters since 2026-03-18); 5.7 MB.',
       'Reads counted on this replica only; reads on the primary are not included.',
     ]);
     expect(items[1]!.detail).toHaveLength(2);
     // The root itself answers the same without the note.
-    expect(findingsDraft(pagila, 'public.payment', {}, nearest).sections).toEqual([{ ...section(d, 'findings'), items: [{ ...items[0]!, detail: items[0]!.detail!.slice(1) }, ...items.slice(1)] }]);
+    expect(findingsDraft(pagila, 'public.payment', {}, nearest).sections).toEqual([{ ...section(d, 'findings'), title: 'Findings for table public.payment (3)' }]);
     expect(createContext(pagila, { now: NOW }).findings('public.payment_p2022_01').query.args['subject']).toBe('public.payment');
   });
 
@@ -301,12 +301,12 @@ describe('findings', () => {
     const c = findingsDraft(big, 'analytics:order', {}, nearest);
     expect(section(c, 'findings')).toEqual({ id: 'findings', title: 'Findings for cluster analytics:order (0)', items: [], noun: 'findings' });
     expect(c.explorerUrl).toBe('?c=analytics%3Aorder&lens=cleanup');
-    // A partition of a root without findings still gets the note, as the only item.
+    // A partition of a root without findings still gets the note, in the title, which no budget removes.
     const doc = structuredClone(pagila);
     doc.analysis.findings = doc.analysis.findings.filter((f) => !f.subject.table.startsWith('public.payment'));
     const p = findingsDraft(doc, 'public.payment_p2022_02', {}, nearest);
-    expect(section(p, 'findings')).toEqual({ id: 'findings', title: 'Findings for table public.payment (0)', items: [{ text: 'public.payment_p2022_02 is a partition of public.payment; showing the root' }], noun: 'findings', min: 1 });
-    expect(section(finalize(p, doc, { now: NOW, budget: 1 }), 'findings').items).toHaveLength(1);
+    expect(section(p, 'findings')).toEqual({ id: 'findings', title: 'Findings for table public.payment (0) (public.payment_p2022_02 is a partition of public.payment; showing the root)', items: [], noun: 'findings' });
+    expect(renderText(finalize(p, doc, { now: NOW, budget: 1 }))).toContain('\nFindings for table public.payment (0) (public.payment_p2022_02 is a partition of public.payment; showing the root)\n- (none)\n');
   });
 
   it('rejects an unknown subject with the nearest tables', () => {

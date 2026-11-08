@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,17 +29,24 @@ describe('verdant mcp', () => {
   // Resolved, because a spawned process reports paths with symlinks (macOS /var) resolved.
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'verdant-mcp-')));
   const schema = join(dir, 'schema.json');
+  // A copy of everything the server writes to stdout: the SDK drops a line that is not JSON and reports it through
+  // onerror, so the copy is what shows a stray byte, and the error list what the client made of it.
+  const stdoutCopy = join(dir, 'stdout.log');
   let client: Client;
   let transport: StdioClientTransport;
   let stderr = '';
+  const errors: Error[] = [];
   const call = async (name: string, args: Record<string, unknown>): Promise<ToolResult> => (await client.callTool({ name, arguments: args })) as ToolResult;
   const text = (r: ToolResult) => r.content[0]?.text ?? '';
 
   beforeAll(async () => {
     copyFileSync(fixture('tiny'), schema);
-    transport = new StdioClientTransport({ command: 'node', args: [bin, 'mcp', '--schema', schema], env: cleanEnv(), stderr: 'pipe' });
+    // The server runs under a shell that tees its stdout; its stdin is the pipeline's, so closing the client still
+    // closes the server's stdin, and the shell exits once the server and tee have.
+    transport = new StdioClientTransport({ command: 'sh', args: ['-c', 'node "$0" mcp --schema "$1" | tee "$2"', bin, schema, stdoutCopy], env: cleanEnv(), stderr: 'pipe' });
     transport.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
     client = new Client({ name: 'verdant-test', version: '0.0.0' });
+    client.onerror = (e) => { errors.push(e); };
     await client.connect(transport);
   });
 
@@ -53,6 +60,11 @@ describe('verdant mcp', () => {
       try { process.kill(pid!, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; }
     }
     expect(alive, 'server process still running after the client closed').toBe(false);
+    expect(errors, 'the client reported protocol errors').toEqual([]);
+    // Every stdout line is a protocol message.
+    const lines = readFileSync(stdoutCopy, 'utf8').split('\n').filter(Boolean);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(() => JSON.parse(line), `stdout line is not JSON: ${line.slice(0, 80)}`).not.toThrow();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -61,6 +73,7 @@ describe('verdant mcp', () => {
     expect(tools.map((t) => t.name).sort()).toEqual([...TOOLS].sort());
     const overview = tools.find((t) => t.name === 'overview')!;
     expect(overview.description).toContain('Call overview first');
+    expect(overview.description).toContain("The --budget N in that footer is this tool's budget argument.");
     const focus = tools.find((t) => t.name === 'focus')!;
     const schemaProps = focus.inputSchema.properties as Record<string, unknown>;
     expect(Object.keys(schemaProps)).toEqual(expect.arrayContaining(['table', 'depth', 'budget']));
@@ -73,7 +86,7 @@ describe('verdant mcp', () => {
     expect(r.isError, text(r)).toBeFalsy();
     expect(text(r).startsWith('# focus — tiny')).toBe(true);
     expect(r.structuredContent?.['query']).toEqual({ kind: 'focus', args: { table: 'app.users', depth: 2 } });
-    expect(r.structuredContent?.['explorerUrl']).toBe('?view=focus&t=app.users&d=2');
+    expect(r.structuredContent?.['explorerUrl']).toBe('?view=focus&t=app.users&d=2&views=1');
   });
 
   it('answers the other four queries', async () => {
@@ -153,7 +166,8 @@ describe('verdant mcp', () => {
   });
 
   it('writes its own messages to stderr only', () => {
-    // Stray stdout bytes would have broken the transport before any of the calls above succeeded.
+    // A stray stdout line would not have broken the calls above: the SDK drops a line that is not JSON and calls
+    // onerror. The error list and the stdout copy, both checked in afterAll, are what catch it.
     expect(stderr).toContain(`serving tiny from ${schema}`);
     expect(stderr).not.toContain('"catalog"');
   });

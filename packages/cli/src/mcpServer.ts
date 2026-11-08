@@ -96,7 +96,7 @@ export class DocumentHolder {
 }
 
 const USAGE = 'Call overview first to learn the clusters and hubs, then focus or path for the tables you need, and search when you do not know an id.';
-const BUDGETED = 'Answers are budgeted views of the extracted schema; each ends with what was omitted and the query that fetches it, and links to the explorer view it describes. An answer may be complete yet exceed a small budget; an empty omitted list means nothing was left out.';
+const BUDGETED = 'Answers are budgeted views of the extracted schema; each ends with what was omitted and the query that fetches it, and links to the explorer view it describes. An answer may be complete yet exceed a small budget; an empty omitted list means nothing was left out. The --budget N in that footer is this tool\'s budget argument.';
 const toolDescription = (answers: string, ...more: string[]) => [answers, ...more, USAGE, BUDGETED].join(' ');
 
 const budget = z.number().int().min(1).optional().describe('Approximate token budget for the answer (default depends on the query)');

@@ -2,7 +2,7 @@ import type { Index, Relationship, SchemaDocument } from '../model/types.ts';
 import { partitionRoots } from '../model/partitions.ts';
 import { neighborhood } from '../query/neighborhood.ts';
 import { compareStrings } from '../util/compare.ts';
-import { byImportance, findingsFor, foldedSizes, resolveTable, shortNames, tableById } from './common.ts';
+import { EXTERNAL, byImportance, findingsFor, foldedSizes, isView, resolveTable, shortNames, tableById } from './common.ts';
 import { fragments, oneLine, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section, TruncationStep } from './types.ts';
@@ -162,7 +162,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     const kind = tables.get(x)?.kind ?? 'external';
     const label = j ? ` (junction ${j.left} ↔ ${j.right})`
       : kind === 'view' || kind === 'materialized_view' ? ` (${kind.replace('_', ' ')})`
-      : kind === 'external' ? ' (outside the extracted schemas)' : '';
+      : kind === 'external' ? EXTERNAL : '';
     const detail = lines.get(x);
     return {
       text: `${x}${label}`,
@@ -210,11 +210,17 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     { section: 'findings', drop: 'items' },
   ] as TruncationStep[]).filter((s) => present.has(s.section));
 
+  // The explorer hides views unless the link asks for them, so a link whose answer lists a view asks for them. A table
+  // outside the extracted schemas is not in the catalog and is not a view.
+  const showsViews = n.tables.some((x) => {
+    const t = tables.get(x);
+    return x !== id && t !== undefined && isView(t);
+  });
   return {
     kind: 'focus',
     args: { table: id, depth },
     sections,
-    explorerUrl: explorerLink({ view: 'focus', t: id, ...(depth !== 1 ? { d: String(depth) } : {}) }, o.siteUrl),
+    explorerUrl: explorerLink({ view: 'focus', t: id, ...(depth !== 1 ? { d: String(depth) } : {}), ...(showsViews ? { views: '1' } : {}) }, o.siteUrl),
     fullQuery: `verdant context focus ${id} --depth ${depth}`,
     truncation,
   };

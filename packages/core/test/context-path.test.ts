@@ -248,25 +248,31 @@ describe('path', () => {
     });
   });
 
-  it('resolves a partition to its root, says so first, and walks the partitions\' keys as the root\'s', () => {
+  it('resolves a partition to its root, says so in the title, and walks the partitions\' keys as the root\'s', () => {
     // Only the partitions declare the key to customer; the path is written in terms of the root.
     expect(pagila.analysis.relationships.filter((r) => r.from === 'public.payment')).toEqual([]);
     const d = pathDraft(pagila, 'public.payment_p2022_01', 'public.customer', {}, nearest);
     expect(d.args).toEqual({ from: 'public.payment', to: 'public.customer' });
-    expect(section(d, 'paths').title).toBe('Join paths from public.payment to public.customer (shortest first)');
+    // The note is in the title, never among the join lines, where it would read as a hop.
+    expect(section(d, 'paths').title).toBe('Join paths from public.payment to public.customer (shortest first) (public.payment_p2022_01 is a partition of public.payment; showing the root)');
     expect(section(d, 'paths').items).toEqual([{
       text: 'public.payment → public.customer (1 hop)',
-      detail: ['public.payment_p2022_01 is a partition of public.payment; showing the root', 'payment.customer_id = customer.customer_id · many→one · fk'],
+      detail: ['payment.customer_id = customer.customer_id · many→one · fk'],
       data: { tables: ['public.payment', 'public.customer'], relationships: ['public.payment_p2022_01.payment_p2022_01_customer_id_fkey'], hops: 1 },
     }]);
     expect(d.explorerUrl).toBe('?path=public.payment%2Cpublic.customer');
     expect(d.fullQuery).toBe('verdant context path public.payment public.customer');
     const root = pathDraft(pagila, 'public.payment', 'public.customer', {}, nearest);
-    expect(root.sections[0]!.items[0]!.detail).toEqual(['payment.customer_id = customer.customer_id · many→one · fk']);
-    // Both ends can be partitions; each note goes first.
-    expect(section(pathDraft(pagila, 'public.customer', 'public.payment_p2022_03', {}, nearest), 'paths').items[0]!.detail).toEqual([
-      'public.payment_p2022_03 is a partition of public.payment; showing the root', 'customer.customer_id = payment.customer_id · one→many · fk',
-    ]);
+    expect(section(root, 'paths').title).toBe('Join paths from public.payment to public.customer (shortest first)');
+    expect(root.sections[0]!.items).toEqual(d.sections[0]!.items);
+    // The other end can be the partition too; the title carries the note either way.
+    const reverse = pathDraft(pagila, 'public.customer', 'public.payment_p2022_03', {}, nearest);
+    expect(section(reverse, 'paths').title).toBe('Join paths from public.customer to public.payment (shortest first) (public.payment_p2022_03 is a partition of public.payment; showing the root)');
+    expect(section(reverse, 'paths').items[0]!.detail).toEqual(['customer.customer_id = payment.customer_id · one→many · fk']);
+    // With no path at all, the note still sits in the title of the "no path" section.
+    const none = structuredClone(pagila);
+    none.analysis.relationships = [];
+    expect(section(pathDraft(none, 'public.payment_p2022_01', 'public.customer', {}, nearest), 'paths').title).toBe('Join paths from public.payment to public.customer (public.payment_p2022_01 is a partition of public.payment; showing the root)');
   });
 
   it('labels a table outside the extracted schemas on a path and prints its full id in the join lines', async () => {

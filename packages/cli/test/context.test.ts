@@ -47,7 +47,7 @@ describe('verdant context answers', () => {
   it('focus with --depth 2 links the focus view at that depth', () => {
     const r = run('context', 'focus', 'app.users', '--depth', '2', '--schema', tiny);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain('Explorer: ?view=focus&t=app.users&d=2');
+    expect(r.stdout).toContain('Explorer: ?view=focus&t=app.users&d=2&views=1\n');
   });
   it('path reports the hops', () => {
     const r = run('context', 'path', 'app.tasks', 'app.teams', '--schema', tiny);

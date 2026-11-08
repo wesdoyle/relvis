@@ -61,8 +61,11 @@ describe('focus', () => {
     expect(section(d, 'indexes').title).toBe('Indexes (0)');
     expect(texts(d, 'indexes')).toEqual([]);
 
+    // No view within one hop of app.users, so the link leaves the explorer's default (views hidden) alone.
     expect(d.explorerUrl).toBe('?view=focus&t=app.users');
     expect(d.fullQuery).toBe('verdant context focus app.users --depth 1');
+    // A view as the focus shows itself in the explorer without being asked; only a view among the neighbours asks.
+    expect(focusDraft(tiny, 'app.open_tasks', 1, {}, nearest).explorerUrl).toBe('?view=focus&t=app.open_tasks');
   });
 
   it('orders direct relations by importance, ties by id, and lists each join under one table', () => {
@@ -120,7 +123,8 @@ describe('focus', () => {
     expect([...lines].sort()).toEqual([...expected].sort());
     expect(new Set(lines).size).toBe(lines.length);
 
-    expect(d.explorerUrl).toBe('?view=focus&t=app.projects&d=2');
+    // The neighbourhood holds the view app.open_tasks, so the link asks the explorer to show views.
+    expect(d.explorerUrl).toBe('?view=focus&t=app.projects&d=2&views=1');
     expect(d.fullQuery).toBe('verdant context focus app.projects --depth 2');
   });
 
@@ -129,7 +133,7 @@ describe('focus', () => {
     expect(d.sections.map((s) => s.id)).toEqual(['table', 'columns', 'keys', 'indexes', 'hop1', 'hop2', 'hop3']);
     expect(section(d, 'hop3').title).toBe('3 hops away (1)');
     expect(section(d, 'hop3').items).toEqual([{ text: 'app.profiles', detail: ['profiles.user_id → users.id · one→one · fk'], data: { id: 'app.profiles', kind: 'table', cluster: 'app', hop: 3 } }]);
-    expect(d.explorerUrl).toBe('?view=focus&t=app.projects&d=3');
+    expect(d.explorerUrl).toBe('?view=focus&t=app.projects&d=3&views=1');
     // Everything is within two hops of app.users, so depth 3 adds nothing.
     expect(focusDraft(tiny, 'app.users', 3, {}, nearest).sections.map((s) => s.id)).toEqual(['table', 'columns', 'keys', 'indexes', 'hop1', 'hop2']);
   });
@@ -163,7 +167,7 @@ describe('focus', () => {
       expect(hops(d).flatMap((s) => s.items.map((i) => i.data!['id'])).sort()).toEqual([
         'public.customer', 'public.rental', 'public.rental_by_category', 'public.sales_by_film_category', 'public.sales_by_store', 'public.staff',
       ]);
-      expect(d.explorerUrl).toBe('?view=focus&t=public.payment');
+      expect(d.explorerUrl).toBe('?view=focus&t=public.payment&views=1');
       expect(d.fullQuery).toBe('verdant context focus public.payment --depth 1');
       expect(focusDraft(pagila, 'public.payment', 1, {}, nearest).sections.slice(1)).toEqual(d.sections.slice(1));
       expect(section(focusDraft(pagila, 'public.payment', 1, {}, nearest), 'table').items[0]!.detail).toEqual(['55 partitions']);
@@ -427,7 +431,7 @@ describe('focus', () => {
       const none = at(big, 'core.tenants', 2, almost.tokens - 1);
       expect(tables(none, 'hop2')).toBe(0);
       expect(section(none, 'hop1').items).toEqual(section(full, 'hop1').items.slice(0, 315));
-      expect(none.omitted.map((o) => o.what)).toEqual(['1 more direct relations', '162 more tables 2 hops away']);
+      expect(none.omitted.map((o) => o.what)).toEqual(['1 more direct relation', '162 more tables 2 hops away']);
       expect(renderText(none)).toContain('2 hops away (162)\n- (162 omitted)\n');
 
       const fewer = at(big, 'core.tenants', 2, DEFAULT_BUDGETS.focus[2]);
@@ -486,7 +490,7 @@ describe('focus', () => {
       expect(stripped(least, 'hop1')).toBe(4);
       expect(section(least, 'table').items[0]!.detail).toEqual(['comment: People who can log in']);
       expect(section(least, 'columns').items.every((i) => i.detail === undefined)).toBe(true);
-      expect(least.omitted.map((o) => o.what)).toEqual(['4 detail lines for columns', '7 detail lines for direct relations', '2 more tables 2 hops away', '1 more findings']);
+      expect(least.omitted.map((o) => o.what)).toEqual(['4 detail lines for columns', '7 detail lines for direct relations', '2 more tables 2 hops away', '1 more finding']);
     });
   });
 
@@ -536,6 +540,6 @@ describe('focus', () => {
   });
 
   it('makes the explorer link absolute to a site url', () => {
-    expect(focusDraft(tiny, 'app.users', 2, { siteUrl: 'https://example.test/docs/' }, nearest).explorerUrl).toBe('https://example.test/docs/index.html?view=focus&t=app.users&d=2');
+    expect(focusDraft(tiny, 'app.users', 2, { siteUrl: 'https://example.test/docs/' }, nearest).explorerUrl).toBe('https://example.test/docs/index.html?view=focus&t=app.users&d=2&views=1');
   });
 });
