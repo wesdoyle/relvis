@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-10-17. The v0 branch is merged; `main` holds all of the work below.
+Last updated: 2026-11-07. The v0 branch is merged; `main` holds the work below up to the cleanup lens. The agent context stage is on `feat/agent-context`.
 
 The project was renamed from its working name to `verdant` on 2026-10-17: package names (`verdant`, `@verdant/core`, `@verdant/explorer`), the CLI binary, environment variables (`VERDANT_*`), the `.verdant-build` marker, the `verdant:` browser-storage prefix and the spec and plan file names all changed together. Personal state saved under the old storage prefix is not migrated. The GitHub repository was renamed at the same time.
 
@@ -13,8 +13,9 @@ The project was renamed from its working name to `verdant` on 2026-10-17: packag
 | Explorer interaction and delivery (palette, paths, notes, static build, keyboard, budgets) | plan `2026-10-15-verdant-explorer-interaction.md` | Done, final review and fix wave clean |
 | Hosted read-only connections (TLS, read-only roles, `verdant check`, credential masking) | in the base spec §6.1/§13 | Done, two fix rounds, re-review clean |
 | Cleanup lens (usage stats, findings engine, `verdant findings`, lens UI, findings panel) | `2026-10-16-verdant-cleanup-lens-design.md`, plan `2026-10-16-verdant-cleanup-lens.md` | All 11 tasks done and reviewed; the four must-fix items from the final review are fixed (below) |
+| Agent context (`verdant context`, `verdant mcp`, core `context/` module, search index moved to core) | `2026-11-04-verdant-agent-context-design.md`, plan `2026-11-04-verdant-agent-context.md` | All 11 tasks done, each with spec and code-quality review; fix rounds recorded in the plan's execution notes |
 
-Unit test counts at the last full run: core 304, explorer 414 (+3 gated ELK tests), cli 69. The e2e suite has 27 tests (journeys and budgets).
+Unit test counts at the last full run (2026-11-07): core 463, explorer 408 (+3 gated ELK tests), cli 131. The e2e suite has 27 tests (journeys and budgets). The explorer count fell from 414 because the 13 search index tests moved to core with the index while 7 explorer-link tests were added.
 
 Cleanup lens final-review fixes:
 
@@ -36,6 +37,22 @@ A fifth item, private-schema identifiers in a test, was fixed by rewriting histo
 - The lens switcher handles Left and Right but not Up and Down (ARIA radiogroup).
 - `synthetic-500` no longer shows an `empty-table` finding: its generator sets `liveRows` to 0 for some idle tables while the catalog estimate stays positive, which the rule now rejects. Make the generator coherent if the fixture should demonstrate that rule.
 - Smaller test gaps: replica fixture containers can leak if a run is killed (add labels and a reaper); bare CR escaping untested; a weak hub assertion in the synthetic stats test.
+
+Follow-ups from the agent context reviews:
+
+- A partitioned root has importance 0 in analysis while its partitions carry the weight (`analyze/importance.ts`); context ranking folds partitions and so under-ranks heavily referenced partitioned tables.
+- Relationship fold-and-dedupe exists three times (`query/neighborhood.ts`, `apps/explorer/app/composables/usePathQuery.ts`, `context/path.ts`) and they disagree on which relationship id survives; consolidate into one helper in `query/` and give `shortestPaths` a relationship-array input.
+- `nearest` matches come from fuzzysort, which needs every query character in the target, so a trailing-character typo such as `app.users_` gets no suggestion; consider a fallback that trims non-alphanumerics or shortens the query.
+- Two path items with the same table sequence have identical text and differ only in their join lines; consider naming the distinguishing relationship in the item text.
+- `Indexes (0)` on a table whose only indexes back its keys could read as "no indexes"; a title such as "Indexes beyond the keys" would say it.
+- Default budgets on synthetic-500 are within about 2% for overview (784/800) and search (290/300 for the test's query `note`); any wording growth trips the budget tests, which is intended.
+- `io.test.ts` relies on a read-only directory denying writes, which does not hold as root; guard with `skipIf(process.getuid?.() === 0)` if CI runs as root.
+- The budget engine's no-lengthening rule judges each truncation step alone; several steps that each fail to pay for the first footer line could in principle save a little together.
+- `FindingRuleSchema` is still a closed enum (already listed); the context queries will show a new rule by its raw name once it is accepted.
+- At depth 1, `focus` lists every relationship among the neighbourhood once, so lines that do not touch the focus table appear under their source table (about 45% of the lines on a hub). Consider listing only focus-touching lines at depth 1, or ordering them first; either is a spec amendment.
+- When a cluster has no hub, its `top` lead table (the most important member) can differ from the table the cluster is named after. Consider showing the naming table.
+- Exact synthetic-500 strings pinned in `context-path.test.ts` and `context-search-findings.test.ts` will churn whenever the generator changes.
+- The MCP tool descriptions repeat the usage and budget text on all five tools (about 350 tokens per `tools/list`). Consider moving it to the server instructions, or keeping it on `overview` only.
 
 ## Performance budgets
 

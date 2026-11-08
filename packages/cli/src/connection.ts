@@ -52,11 +52,16 @@ export function absoluteCaPath(p: string): string {
   return p === 'system' ? p : resolve(expandHome(p));
 }
 
-/** Connection options from the flags (and DATABASE_URL when --url is absent), reading the password if asked to. */
-export async function connectionFromArgs(args: Record<string, unknown>, env: NodeJS.ProcessEnv, portFlag: 'port' | 'db-port'): Promise<ConnectionOptions> {
+/** citty keeps flags no command declares, so a --password given anyway is caught here rather than passed along. */
+export function rejectPasswordFlag(args: Record<string, unknown>): void {
   if (args['password'] !== undefined) {
     throw new CliError('there is no --password flag (command lines are visible to other users): use PGPASSWORD, ~/.pgpass, the connection string, --password-prompt or --password-stdin');
   }
+}
+
+/** Connection options from the flags (and DATABASE_URL when --url is absent), reading the password if asked to. */
+export async function connectionFromArgs(args: Record<string, unknown>, env: NodeJS.ProcessEnv, portFlag: 'port' | 'db-port'): Promise<ConnectionOptions> {
+  rejectPasswordFlag(args);
   if (args['password-prompt'] && args['password-stdin']) throw new CliError('use only one of --password-prompt and --password-stdin');
   const o: ConnectionOptions = {};
   // A repeated flag arrives as an array; the last one wins, as in most CLIs.

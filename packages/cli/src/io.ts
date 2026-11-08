@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { parseDocument, type SchemaDocument } from '@verdant/core';
 
 export class CliError extends Error {
@@ -20,8 +20,20 @@ export function readDocument(path: string): SchemaDocument {
   }
 }
 
+/**
+ * Writes the document through a temporary file in the same directory and renames it over the target, so a reader
+ * (an explorer site, the MCP server's file watcher) never sees a half-written document. The temporary file is
+ * removed when the write fails.
+ */
 export function writeDocument(path: string, doc: SchemaDocument): void {
-  writeFileSync(path, JSON.stringify(doc) + '\n');
+  const tmp = `${path}.tmp-${process.pid}`;
+  try {
+    writeFileSync(tmp, JSON.stringify(doc) + '\n');
+    renameSync(tmp, path);
+  } catch (e) {
+    try { unlinkSync(tmp); } catch { /* nothing was written */ }
+    throw e;
+  }
 }
 
 export { maskCredentials } from '@verdant/core';

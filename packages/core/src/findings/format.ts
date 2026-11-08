@@ -36,14 +36,15 @@ function visible(doc: SchemaDocument, o: FindingsFormatOptions): Finding[] {
 // Backslash first, so the backslashes added for pipes are not doubled; line breaks would end the table row.
 const cell = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n|\r/g, ' ');
 const SEV_RANK = { high: 0, medium: 1, low: 2 } as const;
-const byRank = (a: Finding, b: Finding) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || SEV_RANK[a.confidence] - SEV_RANK[b.confidence] || (a.subject.id < b.subject.id ? -1 : a.subject.id > b.subject.id ? 1 : 0);
+/** Findings order within a group: severity, then confidence, then subject id. */
+export const compareFindings = (a: Finding, b: Finding): number => SEV_RANK[a.severity] - SEV_RANK[b.severity] || SEV_RANK[a.confidence] - SEV_RANK[b.confidence] || (a.subject.id < b.subject.id ? -1 : a.subject.id > b.subject.id ? 1 : 0);
 
 export function formatFindingsMarkdown(doc: SchemaDocument, o: FindingsFormatOptions = {}): string {
   const fs = visible(doc, o);
   const out = [`# Cleanup findings — ${cell(doc.catalog.database.name)}`, '', `_${coverageLine(doc)}_`, ''];
   if (!fs.length) return [...out, 'No findings.', ''].join('\n');
   for (const rule of FINDING_RULE_ORDER) {
-    const group = fs.filter((f) => f.rule === rule).sort(byRank);
+    const group = fs.filter((f) => f.rule === rule).sort(compareFindings);
     if (!group.length) continue;
     out.push(`## ${FINDING_RULE_TITLES[rule]} (${group.length})`, '', `| ${rule === 'unused-index' ? 'Index' : rule === 'dead-view' ? 'View' : 'Table'} | Severity | Confidence | Evidence |`, '|---|---|---|---|');
     for (const f of group) out.push(`| ${cell(f.subject.id)} | ${f.severity} | ${f.confidence} | ${cell(f.evidence.join(' '))} |`);
@@ -56,7 +57,7 @@ export function formatFindingsText(doc: SchemaDocument, o: FindingsFormatOptions
   const fs = visible(doc, o);
   const out = [`${doc.catalog.database.name}: ${fs.length} cleanup findings`, coverageLine(doc), ''];
   for (const rule of FINDING_RULE_ORDER) {
-    const group = fs.filter((f) => f.rule === rule).sort(byRank);
+    const group = fs.filter((f) => f.rule === rule).sort(compareFindings);
     if (!group.length) continue;
     out.push(`${FINDING_RULE_TITLES[rule]} (${group.length})`);
     for (const f of group) {
