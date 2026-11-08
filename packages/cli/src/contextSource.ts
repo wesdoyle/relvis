@@ -4,9 +4,9 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildDocumentFromCatalog, extractLiveWithStats, type Stats } from '@verdant/core';
-import { connectionArgs, connectionFailure, connectionFromArgs, hasConnectionFlags, printNotice } from './connection.ts';
+import { connectionArgs, connectionFailure, connectionFromArgs, connectionRequested, hasConnectionFlags, printNotice } from './connection.ts';
 import { defaultDocumentPath, discoverDocument } from './discover.ts';
-import { writeDocument } from './io.ts';
+import { CliError, writeDocument } from './io.ts';
 
 /** citty definitions of the flags that choose the document; the context command and the MCP server both take them. */
 export const documentArgs = {
@@ -31,15 +31,17 @@ function schemaFlag(args: Record<string, unknown>): string | undefined {
 export async function loadContextDocument(args: Record<string, unknown>, env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
   const schema = schemaFlag(args);
   if (!args['live'] && !hasConnectionFlags(args)) return discoverDocument(schema, env, cwd);
-  // Validated (and any password read) before anything connects.
+  // The target and the connection are validated (and any password read) before anything connects.
+  if (schema === '') throw new CliError('--schema must name a file');
+  // An empty VERDANT_SCHEMA is the same as an unset one, as in discovery.
+  const named = schema ?? (env['VERDANT_SCHEMA'] || undefined);
+  const target = named === undefined ? defaultDocumentPath(cwd) : resolve(cwd, named);
+  if (!connectionRequested(args, env)) throw new CliError('provide --url (or DATABASE_URL), connection flags such as --host (or PG* variables)');
   const conn = await connectionFromArgs(args, env, 'port');
   let catalog; let stats: Stats | null;
   try { ({ catalog, stats } = await extractLiveWithStats(conn, { stats: true, onNotice: printNotice })); }
   catch (e) { throw connectionFailure(e); }
   const doc = buildDocumentFromCatalog(catalog, {}, stats);
-  // An empty VERDANT_SCHEMA is the same as an unset one, as in discovery.
-  const named = schema ?? (env['VERDANT_SCHEMA'] || undefined);
-  const target = named === undefined ? defaultDocumentPath(cwd) : resolve(cwd, named);
   mkdirSync(dirname(target), { recursive: true });
   writeDocument(target, doc);
   console.error(`wrote ${target}: ${doc.catalog.tables.length} tables, ${doc.analysis.findings.length} findings`);

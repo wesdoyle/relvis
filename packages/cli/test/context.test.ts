@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { defaultDocumentPath } from '../src/discover.ts';
 
 const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
 const fixture = (name: string) => fileURLToPath(new URL(`../../core/fixtures/${name}.json`, import.meta.url));
@@ -104,10 +105,18 @@ describe('verdant context usage errors', () => {
     [['overview', '--stale-days', '0'], /invalid --stale-days "0": must be an integer >= 1/],
     [['path', 'app.tasks', 'app.teams', 'app.users'], /unexpected argument "app\.users"/],
     [['overview', '--password', 'secret'], /there is no --password flag/],
+    [['overview', '--live'], /provide --url \(or DATABASE_URL\), connection flags such as --host \(or PG\* variables\)/],
   ])('rejects %j', (args, message) => {
     const r = run('context', ...args, '--schema', tiny);
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(message);
+  });
+  it('rejects an empty --schema as a live target before anything connects', () => {
+    const dir = tempDir();
+    const r = runIn(dir, cleanEnv({ DATABASE_URL: 'postgres://u@127.0.0.1:1/db' }), 'context', 'overview', '--live', '--schema', '');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/--schema must name a file/);
+    expect(r.stderr).not.toMatch(/127\.0\.0\.1|ECONNREFUSED|connect/);
   });
 });
 
@@ -200,6 +209,25 @@ describe('verdant context document discovery', () => {
     const r = runIn(dir, cleanEnv(), 'context', 'overview');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain(`Explorer: ${pathToFileURL(dir + sep).href}index.html?view=map`);
+  });
+});
+
+describe('defaultDocumentPath', () => {
+  it('is an existing ./verdant/schema.json first', () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, 'verdant'));
+    copyFileSync(tiny, join(dir, 'verdant', 'schema.json'));
+    copyFileSync(tiny, join(dir, 'schema.json'));
+    expect(defaultDocumentPath(dir)).toBe(join(dir, 'verdant', 'schema.json'));
+  });
+  it('then an existing ./schema.json', () => {
+    const dir = tempDir();
+    copyFileSync(tiny, join(dir, 'schema.json'));
+    expect(defaultDocumentPath(dir)).toBe(join(dir, 'schema.json'));
+  });
+  it('else ./verdant/schema.json, which need not exist yet', () => {
+    const dir = tempDir();
+    expect(defaultDocumentPath(dir)).toBe(join(dir, 'verdant', 'schema.json'));
   });
 });
 

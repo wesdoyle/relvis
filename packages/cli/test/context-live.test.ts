@@ -47,7 +47,9 @@ describe.skipIf(!dockerAvailable())('verdant context with a live first read', ()
     const written = join(dir, 'verdant', 'schema.json');
     expect(r.stderr).toContain(`wrote ${written}`);
     expect(existsSync(written)).toBe(true);
-    expect(JSON.parse(readFileSync(written, 'utf8')).catalog.database.source).toBe('live');
+    const text = readFileSync(written, 'utf8');
+    expect(text).not.toContain(password);
+    expect(JSON.parse(text).catalog.database.source).toBe('live');
     const second = verdant(dir, baseEnv(), 'context', 'overview');
     expect(second.status, second.stderr).toBe(0);
     expect(second.stdout).toMatch(PROVENANCE);
@@ -98,9 +100,8 @@ describe.skipIf(!dockerAvailable())('verdant context with a live first read', ()
   });
 
   it('--password with connection flags is rejected before anything connects, and the value is not echoed', () => {
-    const { href } = split(pg.database([tinySql]));
     const dir = tempDir();
-    const r = verdant(dir, baseEnv(), 'context', 'overview', '--url', href, '--password', 'Typed-On-Argv-99');
+    const r = verdant(dir, baseEnv(), 'context', 'overview', '--url', 'postgres://u@127.0.0.1:1/db', '--password', 'Typed-On-Argv-99');
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/there is no --password flag/);
     expect(r.all).not.toContain('Typed-On-Argv-99');
