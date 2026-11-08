@@ -60,6 +60,7 @@ export class DocumentHolder {
   private poll(onChange: () => void): void {
     this.polling = true;
     watchFile(this.path, { interval: POLL_INTERVAL_MS }, onChange);
+    log(`polling ${this.path} for changes`);
   }
 
   private schedule(): void {
@@ -122,7 +123,7 @@ function respond(run: () => ContextAnswer): ToolResult {
     const answer = run();
     return { content: [{ type: 'text', text: renderMarkdown(answer) }], structuredContent: answer as unknown as Record<string, unknown> };
   } catch (e) {
-    const text = e instanceof ContextError ? contextErrorMessage(e) : (e as Error).message;
+    const text = e instanceof ContextError ? contextErrorMessage(e) : e instanceof Error ? e.message : String(e);
     return { content: [{ type: 'text', text }], isError: true };
   }
 }
@@ -140,7 +141,7 @@ export function buildServer(holder: DocumentHolder): McpServer {
     title: 'Focus on a table',
     description: toolDescription(
       'Answers what one table is: its columns, keys, indexes, the related tables within 1 to 3 relationship hops, and its findings.',
-      'Related tables are grouped by hop; each relationship is listed once, under the table that holds the foreign key.',
+      'Related tables are grouped by hop; each relationship is listed once: under the table that holds the foreign key, or under the target when the focus table holds it.',
     ),
     inputSchema: {
       table: z.string().describe('Table id as schema.table'),
@@ -183,13 +184,17 @@ export async function serveStdio(holder: DocumentHolder): Promise<void> {
         process.off('SIGTERM', stop);
         process.stdin.off('end', stop);
         process.stdin.off('close', stop);
+        process.stdout.off('error', stop);
         resolve();
       };
       // The transport reads stdin but does not watch for its end, so a client that only closes the pipe would leave
-      // the server running; the protocol's own close (a transport error, an explicit close) is also a stop.
+      // the server running; the protocol's own close (a transport error, an explicit close) is also a stop, and so is
+      // a parent that closed its read end of stdout (EPIPE on the next write).
       server.server.onclose = stop;
+      server.server.onerror = (e) => { log(`protocol error: ${e.message}`); };
       process.stdin.on('end', stop);
       process.stdin.on('close', stop);
+      process.stdout.on('error', stop);
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
       // Announced only once every way of stopping is wired, so a parent that reacts to this line gets a clean exit.

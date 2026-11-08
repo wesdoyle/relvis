@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +53,7 @@ describe('verdant mcp', () => {
       try { process.kill(pid!, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; }
     }
     expect(alive, 'server process still running after the client closed').toBe(false);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('lists exactly the five tools with the usage rule and typed inputs', async () => {
@@ -64,7 +65,7 @@ describe('verdant mcp', () => {
     const schemaProps = focus.inputSchema.properties as Record<string, unknown>;
     expect(Object.keys(schemaProps)).toEqual(expect.arrayContaining(['table', 'depth', 'budget']));
     expect(focus.inputSchema.required).toEqual(['table']);
-    expect(focus.description).toContain('listed once, under the table that holds the foreign key');
+    expect(focus.description).toContain('listed once: under the table that holds the foreign key, or under the target when the focus table holds it');
   });
 
   it('focus returns Markdown text and the answer as structured content', async () => {
@@ -96,17 +97,11 @@ describe('verdant mcp', () => {
   });
 
   it('rejects bad arguments and keeps serving', async () => {
+    // The SDK validates inputs before the handler runs and returns the failure as an error result, not a protocol error.
     for (const [name, args] of [['focus', { table: 'app.users', depth: 4 }], ['overview', { budget: 0 }]] as const) {
-      let rejected = false;
-      try {
-        const r = await call(name, args as Record<string, unknown>);
-        rejected = r.isError === true;
-      } catch (e) {
-        // The SDK validates inputs before the handler runs and answers with a protocol error.
-        rejected = true;
-        expect((e as Error).message).toMatch(/Invalid arguments|validation/i);
-      }
-      expect(rejected, `${name} accepted ${JSON.stringify(args)}`).toBe(true);
+      const r = await call(name, args as Record<string, unknown>);
+      expect(r.isError, `${name} accepted ${JSON.stringify(args)}`).toBe(true);
+      expect(text(r)).toMatch(/Invalid arguments for tool/);
     }
     const r = await call('overview', {});
     expect(r.isError, text(r)).toBeFalsy();
@@ -133,6 +128,28 @@ describe('verdant mcp', () => {
     while (Date.now() < failed && !stderr.includes('kept the previous document')) await new Promise((r) => setTimeout(r, 100));
     expect(stderr).toContain('kept the previous document; reload failed:');
     expect(text(await call('overview', {})).startsWith('# overview — pagila')).toBe(true);
+  });
+
+  it('falls back to polling when the file disappears and picks up its replacement', async () => {
+    // fs.watch cannot be re-armed on a missing path, so the reload after the delete switches the holder to watchFile.
+    unlinkSync(schema);
+    const polling = `polling ${schema} for changes`;
+    const gone = Date.now() + 3000;
+    while (Date.now() < gone && !stderr.includes(polling)) await new Promise((r) => setTimeout(r, 100));
+    expect(stderr).toContain('reload failed: cannot read');
+    expect(stderr).toContain(polling);
+    // The previous document (pagila) is still served; tiny makes the pickup observable.
+    const tmp = `${schema}.tmp-test`;
+    copyFileSync(fixture('tiny'), tmp);
+    renameSync(tmp, schema);
+    const deadline = Date.now() + 3000;
+    let current = '';
+    while (Date.now() < deadline) {
+      current = text(await call('overview', {}));
+      if (current.startsWith('# overview — tiny')) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(current.startsWith('# overview — tiny'), current.slice(0, 80)).toBe(true);
   });
 
   it('writes its own messages to stderr only', () => {
@@ -175,6 +192,7 @@ describe('verdant mcp process lifetime', () => {
     const bad = join(dir, 'bad.json');
     writeFileSync(bad, '{ not json');
     const r = spawnSync('node', [bin, 'mcp', '--schema', bad], { encoding: 'utf8', env, input: '' });
+    rmSync(dir, { recursive: true, force: true });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(`cannot read ${bad}`);
     expect(r.stdout).toBe('');
