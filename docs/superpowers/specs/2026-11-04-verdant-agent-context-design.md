@@ -82,7 +82,7 @@ Arguments: table id, depth 1 to 3 (default 1). Default budget 500 at depth 1, 1,
 5. Neighbourhood: each related table within the depth, with the join columns, cardinality, direction, and a label of `fk` for a declared foreign key or `implied` for an implied relationship. Related tables are grouped by hop distance, nearest first, and ordered by importance within a group. Each relationship is listed once: under the table that holds the foreign key, or under the target when the focus table holds it.
 6. Findings on the table (when present), each with severity, confidence and evidence lines.
 
-Truncation order: findings evidence lines, then related tables from the farthest hop group inward (direct relations never below five), then the join lines of the remaining direct relations, then indexes, then column comments and defaults, then findings. Explorer link: the focus view at the same depth.
+Truncation order: findings evidence lines, then related tables from the farthest hop group inward (direct relations never below five), then the join lines of the remaining direct relations, then indexes, then column comments and defaults, then findings. Explorer link: the focus view at the same depth, with `views=1` when the answer lists a view among the related tables, since the explorer hides views by default.
 
 ### 4.3 path
 
@@ -112,9 +112,9 @@ verdant context search   <query>
 verdant context findings <table | cluster>
 ```
 
-Exit codes: 0 with an answer; 2 for an unknown table or cluster, with the error naming the nearest search matches so an agent can correct itself in one step, and for an invalid argument; 1 for a missing or unparseable document; connection failures exit 2 through the same masked errors as `extract`.
+Exit codes: 0 with an answer; 2 for an unknown table or cluster, with the error naming the nearest search matches so an agent can correct itself in one step, and for an invalid argument; 1 for a missing or unparseable document; connection failures exit 2 through the same masked errors as `extract`. A missing required positional (`focus` without a table, `path` with one) exits 1 through citty's own usage error, before the command runs.
 
-`--format text` is the default on a terminal; `md` is the recommended form for prompts; `json` is the answer object.
+`--format text` is the default; `md` is the recommended form for prompts; `json` is the answer object.
 
 ## 7. MCP server
 

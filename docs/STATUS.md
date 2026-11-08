@@ -49,6 +49,10 @@ Follow-ups from the agent context reviews:
 - `io.test.ts` relies on a read-only directory denying writes, which does not hold as root; guard with `skipIf(process.getuid?.() === 0)` if CI runs as root.
 - The budget engine's no-lengthening rule judges each truncation step alone; several steps that each fail to pay for the first footer line could in principle save a little together.
 - `FindingRuleSchema` is still a closed enum (already listed); the context queries will show a new rule by its raw name once it is accepted.
+- At depth 1, `focus` lists every relationship among the neighbourhood once, so lines that do not touch the focus table appear under their source table (about 45% of the lines on a hub). Consider listing only focus-touching lines at depth 1, or ordering them first; either is a spec amendment.
+- When a cluster has no hub, its `top` lead table (the most important member) can differ from the table the cluster is named after. Consider showing the naming table.
+- Exact synthetic-500 strings pinned in `context-path.test.ts` and `context-search-findings.test.ts` will churn whenever the generator changes.
+- The MCP tool descriptions repeat the usage and budget text on all five tools (about 350 tokens per `tools/list`). Consider moving it to the server instructions, or keeping it on `overview` only.
 
 ## Performance budgets
 
