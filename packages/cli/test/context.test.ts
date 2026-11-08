@@ -103,8 +103,6 @@ describe('verdant context usage errors', () => {
     [['overview', '--budget', 'abc'], /invalid --budget "abc": must be an integer >= 1/],
     [['overview', '--stale-days', '0'], /invalid --stale-days "0": must be an integer >= 1/],
     [['path', 'app.tasks', 'app.teams', 'app.users'], /unexpected argument "app\.users"/],
-    [['overview', '--live'], /--live and connection flags are not supported yet/],
-    [['overview', '--host', 'x'], /--live and connection flags are not supported yet/],
     [['overview', '--password', 'secret'], /there is no --password flag/],
   ])('rejects %j', (args, message) => {
     const r = run('context', ...args, '--schema', tiny);
