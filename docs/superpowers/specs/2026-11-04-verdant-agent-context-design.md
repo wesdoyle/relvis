@@ -112,7 +112,7 @@ verdant context search   <query>
 verdant context findings <table | cluster>
 ```
 
-Exit codes: 0 with an answer; 2 for an unknown table or cluster, with the error naming the nearest search matches so an agent can correct itself in one step; 1 for a missing or unparseable document and for connection failures (which reuse the existing masked errors).
+Exit codes: 0 with an answer; 2 for an unknown table or cluster, with the error naming the nearest search matches so an agent can correct itself in one step; 1 for a missing or unparseable document; connection failures exit 2 through the same masked errors as `extract`.
 
 `--format text` is the default on a terminal; `md` is the recommended form for prompts; `json` is the answer object.
 
