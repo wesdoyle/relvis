@@ -31,6 +31,9 @@ verdant build   --schema schema.json [-o dist]
 verdant serve   <connection> [--port 3000] [--prod]
 verdant analyze --schema schema.json
 verdant findings --schema schema.json [--format text|md|json] [--category cleanup] [--min-severity low|medium|high]
+verdant context overview | focus <table> [--depth 1-3] | path <from> <to> | search <query> | findings <table|cluster>
+                [--schema schema.json] [--format text|md|json] [--budget N] [--stale-days 7] [--live | <connection>]
+verdant mcp     [--schema schema.json] [--stale-days 7] [--live | <connection>]
 
 <connection>:   [--url postgres://... | jdbc:postgresql://... | "host=... dbname=..."]
                 [--host h] [--port 5432] [--dbname db] [--user u]
@@ -41,7 +44,7 @@ verdant findings --schema schema.json [--format text|md|json] [--category cleanu
 
 `serve` uses `--port` for the HTTP port, so its database port flag is `--db-port`. There is no `--password` flag: see [Connecting to a hosted database](#connecting-to-a-hosted-database).
 
-From a checkout, run `verdant` as `node packages/cli/bin/verdant.mjs` from the repository root. `verdant <command> --help` lists each command's options. Exit codes: 0 on success; 2 for invalid input (arguments, schema document, refused output directory) and extraction errors; 1 when the explorer build fails; 130 when interrupted with Ctrl-C.
+From a checkout, run `verdant` as `node packages/cli/bin/verdant.mjs` from the repository root. `verdant <command> --help` lists each command's options. Exit codes: 0 on success; 2 for invalid input (arguments, schema document, refused output directory) and extraction errors; 1 when the explorer build fails, and for `context` and `mcp` when no schema document is found or it does not parse; 130 when interrupted with Ctrl-C.
 
 ## Extract
 
@@ -92,6 +95,80 @@ node packages/cli/bin/verdant.mjs findings --schema schema.json --format md > fi
 4. Click a finding to focus its table. The table box shows a one-line reason under its name, and the Inspector's Health section lists the evidence and the raw counters.
 5. Dismiss a finding once you have checked it. Dismissals are saved in the browser for that schema; Show dismissed lists them again and Restore brings one back.
 6. Copy as Markdown puts the findings currently listed on the clipboard (dismissed ones are left out), in the same format as `verdant findings --format md`.
+
+## Schema context for agents
+
+`verdant context` answers questions about a schema from the extracted document, in a form an AI agent (or a prompt) can read: short, deterministic, with provenance on the first line and a link to the explorer view that shows the same thing on the last. No database connection is needed to answer. The document is the one `verdant extract` or `verdant build` wrote, so a reviewer can open the explorer at the exact view the agent reasoned from.
+
+The five queries:
+
+- `overview`: the schema in words. Schemas with table and view counts; clusters by importance, each with its lead table (`hub` when analysis marks it as a hub, `top` for the most important member otherwise), table count, summed rows and size and its strongest edges to other clusters; hubs with inbound counts; junction tables; and a summary of the cleanup findings by rule and severity.
+- `focus <table> [--depth 1-3]`: one table. Columns, keys and constraints, indexes, the related tables within 1 to 3 relationship hops with their join lines, and the findings on the table.
+- `path <from> <to>`: how two tables join. The shortest path through declared foreign keys as one `a.col = b.col` line per hop with its cardinality, then up to two alternatives of the same length, routes with fewer audit relationships first. When nothing is declared it says so and lists the relationships that column names imply in a separate, labelled section.
+- `search <query>`: the tables, columns and types whose names match, ranked as the explorer's palette ranks them, each with its cluster; a table hit shows its comment, or its catalog kind when it has none, and a column hit its type and table.
+- `findings <table | cluster>`: the cleanup findings for a table or a cluster, with severity, confidence and evidence, in the order the explorer's findings panel lists them; a cluster's findings are grouped by table in importance order.
+
+```
+verdant context overview
+verdant context focus public.film --depth 2 --format md
+verdant context path public.customer public.film
+verdant context search "payment" --format json
+verdant context findings public --budget 300
+verdant context overview --host localhost --dbname app --user me
+verdant mcp --schema verdant/schema.json
+```
+
+The `path` example prints, for the Pagila fixture (`--schema packages/core/fixtures/pagila.json`; the committed fixture is older than seven days, so the real output also has the staleness warning described below as its second line):
+
+```
+pagila · extracted 2026-10-16 (dump) · usage stats read
+
+Join paths from public.customer to public.film (shortest first)
+- public.customer → public.store → public.inventory → public.film (3 hops)
+    customer.store_id = store.store_id · many→one · fk
+    store.store_id = inventory.store_id · one→many · fk
+    inventory.film_id = film.film_id · many→one · fk
+- public.customer → public.rental → public.inventory → public.film (3 hops)
+    customer.customer_id = rental.customer_id · one→many · fk
+    rental.inventory_id = inventory.inventory_id · many→one · fk
+    inventory.film_id = film.film_id · many→one · fk
+
+Explorer: ?path=public.customer%2Cpublic.film
+```
+
+**Finding the document.** `context` and `mcp` look for the document in this order: `--schema <path>`, the `VERDANT_SCHEMA` variable, `./verdant/schema.json`, `./schema.json`. When none is found the command exits 1 and prints the paths tried and the `verdant extract` command that would create one. With `--live`, or with any connection flag of `extract` (`--url`, `--host`, `--dbname`, `--user`, `--sslmode`, `--sslrootcert`, `--password-prompt`, `--password-stdin`, …), the command extracts a fresh document first, with usage statistics, writes it where discovery would find it (`--schema`, else `VERDANT_SCHEMA`, else the existing file, else `./verdant/schema.json`) and answers from that file; later calls without `--live` answer from the file without connecting. `DATABASE_URL` and the `PG*` variables fill in connection settings as they do for `extract`, but they never start a live read on their own, so an agent's environment cannot make a query connect to a database unexpectedly. The credential rules of [Connecting to a hosted database](#connecting-to-a-hosted-database) apply: no `--password` flag, masked errors, only the database name in the document. A connection failure exits 2.
+
+**Budgets.** Every answer has a budget in approximate tokens (the length of the text rendering divided by four, whatever `--format` is given). The defaults are 800 for `overview`; 500, 1,200 or 2,500 for `focus` at depth 1, 2 or 3; 400 for `path`; 300 for `search`; 600 for `findings`. `--budget N` overrides the default. When the answer does not fit, whole items are removed in a fixed order, least important first: the overview drops cluster edges, then junction tables, then clusters from the bottom of the list but never below five, then hubs; focus drops findings evidence, then related tables from the farthest hop group inward keeping at least five direct relations, then the join lines of the direct relations, then indexes, then column defaults and comments, and the findings last. Nothing is cut inside an item. An item whose detail lines were stripped ends in ` …`, a section the budget emptied prints `- (N omitted)`, and an `Omitted:` footer lists what was left out and gives the command that returns the whole answer, with the budget it needs rounded up to the next hundred:
+
+```
+Omitted: 8 more findings; 14 detail lines for findings → verdant context findings public --budget 1300
+```
+
+A truncation step is only kept when it makes the answer shorter, so an answer that is already in its smallest form can come back over a small budget whole, with nothing omitted and no footer; `tokens` in the JSON form says how large it is. Two runs over the same document give byte-identical answers: every list is sorted, and ties in importance break on id.
+
+**Provenance and staleness.** The first line names the database, the extraction date, the source (`live` or `dump`) and whether usage statistics were read (`usage stats read`, `usage stats partly read` when a statistics query was denied, `no usage stats`). A document older than `--stale-days` (default 7) adds a second line, `warning: this document is N days old; re-extract for current structure`; the answer is still given. A partition id resolves to its root, and the answer says so.
+
+**Explorer link.** The last line is the explorer view that shows the same thing: the map for `overview`, the focus view at the same depth for `focus`, the find-path view for `path`, the map with the palette query for `search`, and for `findings` the focus view of the table under the cleanup lens, or the map with the cleanup lens on and the cluster selected. The link is relative (`?view=focus&t=public.film&d=2`), to be appended to any explorer URL. When the document sits next to a `.verdant-build` marker, that is, inside a `verdant build` output directory, the link is absolute to that site's `index.html`.
+
+**Join lines in focus.** Related tables are grouped by hop distance, nearest first, and ordered by importance within a group. Each relationship is written once in the whole answer: under the table that holds the foreign key, or under the target when the focus table holds it. In `focus public.film`, `inventory.film_id → film.film_id` is listed under `public.inventory`, and `film.language_id → language.language_id` under `public.language`. A line gives the join columns, the cardinality (`many→one` or `one→one`), `optional` when the key columns are nullable, `fk` for a declared foreign key and `audit` when analysis classed the relationship as an audit one. A view in the neighbourhood lists the tables it reads. Indexes that back a primary key or unique constraint are shown with the keys and not again under Indexes. Implied relationships (matched by column name, with no foreign key behind them) appear only in `path`, in their own labelled section, never inside a declared path.
+
+**Formats.** `--format text` (the default) is the plain form above; `md` is the recommended form for prompts, with a heading per section, the provenance in italics and the explorer link as a Markdown link; `json` is the answer object: `provenance`, `query`, `sections` (items with their `text`, `detail` lines and structured `data`), `omitted`, `explorerUrl` and `tokens`.
+
+**Exit codes.** 0 with an answer; 2 for an unknown table or cluster (the error names the nearest matches, `unknown table "public.fil"; did you mean: public.film, public.film_list, …`), for an invalid argument and for a connection failure; 1 for a missing or unparseable document.
+
+### MCP server
+
+`verdant mcp` runs a Model Context Protocol server over stdio that exposes the five queries as the tools `overview`, `focus`, `path`, `search` and `findings`, with the same arguments (`table` and `depth`, `from` and `to`, `query`, `subject`, each with an optional `budget`) and the same document flags as `context`. A tool result carries the Markdown rendering as text content and the JSON answer as structured content, so a model and a harness both get their form from one call. Errors are returned as tool errors with the CLI's messages. The tool descriptions tell the model to call `overview` first, then `focus` or `path`, and `search` when it does not know an id, and that each answer is a budgeted view ending in what was omitted.
+
+The document is loaded once at startup and then watched. When the file is rewritten (by `verdant extract`, or by a `context --live` call that writes to the same path) the server reloads it without a restart; a rewrite that does not parse keeps the previous document and says so. Where the file cannot be watched the server polls it. Nothing but protocol frames is written to stdout: the serving line, reload messages and notices go to stderr. The server exits when the client closes its stdin, and on SIGINT or SIGTERM.
+
+To add it to Claude Code:
+
+```
+claude mcp add verdant -- node /path/to/verdant/packages/cli/bin/verdant.mjs mcp --schema verdant/schema.json
+```
+
+A relative `--schema` is resolved against the directory the client starts the server in; give an absolute path when that is not the project directory.
 
 ## Static site
 

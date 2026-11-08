@@ -334,7 +334,7 @@ function omissions(sections: Section[], dropped: Map<string, number>, query: str
 - [ ] **Step 4: Run the test and make it pass**
 
 Run: `pnpm --filter @verdant/core exec vitest run test/context-budget.test.ts`
-Expected: PASS (6 tests). If the "ageDays 4" assertion fails, check `daysBetween` floors whole days from `2026-10-16` to `2026-10-20`.
+Expected: PASS (7 tests). If the "ageDays 4" assertion fails, check `daysBetween` floors whole days from `2026-10-16` to `2026-10-20`.
 
 - [ ] **Step 5: Commit**
 
@@ -830,7 +830,7 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
 - [ ] **Step 4: Run the test and make it pass**
 
 Run: `pnpm --filter @verdant/core exec vitest run test/context-path.test.ts`
-Expected: PASS (6 tests). `shortestPaths` enumerates paths in relationship-id order, so `profiles → users → teams` via `teams_created_by_fk` comes before `teams_owner_fk`; both are 2 hops.
+Expected: PASS (5 tests). `shortestPaths` enumerates paths in relationship-id order, so `profiles → users → teams` via `teams_created_by_fk` comes before `teams_owner_fk`; both are 2 hops.
 
 - [ ] **Step 5: Commit**
 
@@ -1729,7 +1729,7 @@ pnpm test
 VERDANT_ELK_TESTS=1 pnpm --filter @verdant/explorer test
 pnpm --filter @verdant/explorer e2e:build && pnpm --filter @verdant/explorer e2e
 pnpm --filter @verdant/core fixtures && git status --short packages/core/fixtures
-git grep -n 'flowerd'
+git grep -n -i 'flow[e]rd'   # the old working name; the bracket keeps this line from matching itself
 ```
 Expected: all green, fixtures unchanged, the last grep empty.
 
@@ -1752,3 +1752,26 @@ git commit -m "docs: schema context for agents (context command and MCP server)"
 - Spec §8: links are checked against the explorer's own parser (Task 6).
 - Spec §9 "unknown finding rules accepted" is **not** in this plan: it needs a change to `FindingRuleSchema` and the explorer's rule tables, which belongs in its own small task before the next findings stage. Noted in STATUS under open items.
 - Spec §10 Docker live read: Task 9 uses the plain container; the read-only-role variant is already covered by `hosted.test.ts` for `extract`, which shares the code path.
+
+## Execution notes
+
+What changed from the plan as written while the tasks were executed and reviewed. The task bodies above are left as planned; the code and the spec carry the final form.
+
+- `Draft.fullQuery` is the command for the query without a budget; the budget engine appends the exact `--budget N` hint (the untruncated size rounded up to the next 100) when it truncates, so no query builds a footer of its own.
+- Stripped detail is marked with ` …` at the end of the item, and the stripped lines are counted in the footer (`14 detail lines for findings`), instead of the planned `(+N lines omitted)` form.
+- A truncation step that would leave the answer no shorter (the footer or an "(N omitted)" line costs more than it saved) is undone, so no answer is longer than the untruncated one.
+- `Section.dropped` records how many items the budget removed; a section emptied by the budget renders `- (N omitted)` rather than `- (none)`.
+- Overview truncation drops junctions before clusters and keeps at least five clusters; a cluster's lead table is printed as `hub <id>` when analysis lists it as a hub and `top <id>` otherwise, and the cluster id is always shown.
+- Unknown row estimates and sizes are left out of the text rather than printed as `?` or 0, so a schema-only document is not read as empty.
+- Focus groups related tables by hop distance (`Direct relations`, `2 hops away`, `3 hops away`), farthest groups truncated first; join lines of the direct relations are kept over table count (at least five direct relations stay, then their join lines go).
+- A relation whose other end is outside the extracted schemas is labelled `(outside the extracted schemas)` and keeps its full id.
+- Indexes that back a primary key or unique constraint are not listed under Indexes; the keys section already names them.
+- `shortestPaths` gained `preferNonAudit`, which enumerates shortest paths round by audit cost so routes with fewer audit hops come first; `path` uses it with `includeAudit: true`.
+- Search reports the catalog kind of a table hit in its `data` (`table`, `view`, `materialized_view`, `partitioned`, `partition`; the text shows the comment, or the kind when there is none) and also lists matching types; its `fullQuery` quotes the query for a POSIX shell.
+- `findings` resolves its subject as a cluster id, then a unique cluster name, then a table; an ambiguous cluster name lists the candidate ids; the section title says `cluster` or `table`.
+- `ContextError.listed` tells the CLI and the MCP server that the message already names the nearest matches, so they are not repeated.
+- The live read needs `--live` or a connection flag; `DATABASE_URL` and the `PG*` variables alone never trigger it, so an agent's environment cannot start a connection unexpectedly.
+- Connection failures exit 2 through the same masked errors as `extract`; a missing or unparseable document exits 1.
+- `writeDocument` writes through a temporary file and renames it over the target, so a watcher or an explorer site never reads a half-written document.
+- The MCP server re-arms `fs.watch` after a rename-over (an editor or an atomic write replaces the inode), falls back to `fs.watchFile` polling when `fs.watch` fails, keeps the previous document when a reload does not parse, and exits when the client closes stdin.
+- Spec §9 "unknown finding rules accepted" was not built, as the self-review notes anticipated; it stays an open item in `docs/STATUS.md`.

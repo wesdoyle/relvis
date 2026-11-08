@@ -1,7 +1,7 @@
 # verdant agent context design
 
 Date: 2026-11-04
-Status: approved, not built
+Status: implemented on `feat/agent-context`; amended during execution (the plan's execution notes list the changes)
 Builds on: `2026-10-15-verdant-design.md` (the base spec) and `2026-10-16-verdant-cleanup-lens-design.md` (the findings engine).
 
 ## 1. Purpose
@@ -78,41 +78,41 @@ Arguments: table id, depth 1 to 3 (default 1). Default budget 500 at depth 1, 1,
 1. The table: schema, kind, comment, row estimate, size, cluster.
 2. Columns: name, type, nullability, default, identity or generated marker, comment.
 3. Keys and constraints: primary key, unique, check and exclusion constraints, with definitions.
-4. Indexes: columns or expressions, uniqueness, method, predicate.
-5. Neighbourhood: each related table within the depth, with the join columns, cardinality, direction, and a label of `fk` for a declared foreign key or `implied` for an implied relationship. Related tables are grouped by hop distance, nearest first, and ordered by importance within a group. Each relationship is listed once.
+4. Indexes: columns or expressions, uniqueness, method, predicate. An index that backs a primary key or unique constraint is already named with the keys and is not listed again.
+5. Neighbourhood: each related table within the depth, with the join columns, cardinality, direction, and a label of `fk` for a declared foreign key or `implied` for an implied relationship. Related tables are grouped by hop distance, nearest first, and ordered by importance within a group. Each relationship is listed once: under the table that holds the foreign key, or under the target when the focus table holds it.
 6. Findings on the table (when present), each with severity, confidence and evidence lines.
 
 Truncation order: findings evidence lines, then related tables from the farthest hop group inward (direct relations never below five), then the join lines of the remaining direct relations, then indexes, then column comments and defaults, then findings. Explorer link: the focus view at the same depth.
 
 ### 4.3 path
 
-Arguments: two table ids. Default budget 400. Returns the shortest path through declared foreign keys as an ordered join list (`a.col = b.col` per hop, with cardinality), then up to two alternative paths of the same length; paths through audit relationships are listed after the others. If no declared path exists the answer says so and lists implied relationships that would connect the tables in a separate, labelled section. Implied edges never appear inside a declared path. Explorer link: the find-path view.
+Arguments: two table ids. Default budget 400. Returns the shortest path through declared foreign keys as an ordered join list (`a.col = b.col` per hop, with cardinality), then up to two alternative paths of the same length; paths with fewer audit relationships are listed first. If no declared path exists the answer says so and lists implied relationships that would connect the tables in a separate, labelled section. Implied edges never appear inside a declared path. Explorer link: the find-path view.
 
 ### 4.4 search
 
-Argument: a query string. Default budget 300. Matches table and column names with the explorer's search index (`fuzzysort`, same scoring) and returns up to 20 results: id, kind (`table`, `view`, `column`), cluster, and for columns the table and type. Explorer link: the map with the palette query set.
+Argument: a query string. Default budget 300. Matches table and column names with the explorer's search index (`fuzzysort`, same scoring) and returns up to 20 results: id, kind (the catalog kind of a table hit: `table`, `view`, `materialized_view`, `partitioned`, `partition`; `column`; or `type` for a matching user-defined type), cluster, and for columns the table and type. Explorer link: the map with the palette query set.
 
 ### 4.5 findings
 
-Argument: a table id or cluster name. Default budget 600. Returns the findings for that subject with severity, confidence and evidence lines, sorted as the findings panel sorts them. For a cluster, findings are grouped by table in importance order. Explorer link: the focus view (table) or the map with the cleanup lens on (cluster).
+Argument: a table id, or a cluster id or a cluster name that exactly one cluster carries (an ambiguous name is an error listing the candidate ids). Default budget 600. Returns the findings for that subject with severity, confidence and evidence lines, sorted as the findings panel sorts them. For a cluster, findings are grouped by table in importance order. Explorer link: the focus view (table) or the map with the cleanup lens on (cluster).
 
 ## 5. Document discovery and sources
 
 Both surfaces find the document in this order: `--schema <path>`, `VERDANT_SCHEMA`, `./verdant/schema.json`, `./schema.json`. A missing document is an error that lists the paths tried and the `verdant extract` command that would create one.
 
-With the same connection flags as `extract` (`--url`, `--host`, `--dbname`, `--user`, `--sslmode`, `--sslrootcert`, `--password-prompt`, `--password-stdin`, and the `PG*` variables), the command extracts a fresh document first, writes it to the discovered path (or `./verdant/schema.json` when none exists), then answers. The same credential rules apply: no `--password` flag, errors masked, nothing but the database name in the document.
+With `--live`, or with any of the connection flags of `extract` (`--url`, `--host`, `--dbname`, `--user`, `--sslmode`, `--sslrootcert`, `--password-prompt`, `--password-stdin`), the command extracts a fresh document first, writes it to `--schema`, else `VERDANT_SCHEMA`, else the discovered path (or `./verdant/schema.json` when none exists), then answers. `DATABASE_URL` and the `PG*` variables fill in connection settings as for `extract` but never trigger a live read on their own, so an agent's environment cannot start a connection unexpectedly. The same credential rules apply: no `--password` flag, errors masked, nothing but the database name in the document.
 
 ## 6. CLI
 
 ```
-verdant context overview                      [--schema] [--format text|md|json] [--budget N]
+verdant context overview                      [--schema] [--format text|md|json] [--budget N] [--stale-days N] [--live | connection flags]
 verdant context focus    <table> [--depth 1-3]
 verdant context path     <from> <to>
 verdant context search   <query>
 verdant context findings <table | cluster>
 ```
 
-Exit codes: 0 with an answer; 2 for an unknown table or cluster, with the error naming the nearest search matches so an agent can correct itself in one step; 1 for a missing or unparseable document; connection failures exit 2 through the same masked errors as `extract`.
+Exit codes: 0 with an answer; 2 for an unknown table or cluster, with the error naming the nearest search matches so an agent can correct itself in one step, and for an invalid argument; 1 for a missing or unparseable document; connection failures exit 2 through the same masked errors as `extract`.
 
 `--format text` is the default on a terminal; `md` is the recommended form for prompts; `json` is the answer object.
 
@@ -120,7 +120,8 @@ Exit codes: 0 with an answer; 2 for an unknown table or cluster, with the error 
 
 `verdant mcp` runs a stdio server with the official MCP SDK, exposing five tools named `overview`, `focus`, `path`, `search` and `findings` with the arguments of §4. The dependency lives in the CLI package only; core and the browser entry stay free of it.
 
-- The document is loaded once at startup and watched; a re-extraction is picked up without a restart. The load uses the discovery order of §5 and the same connection flags for a live first read.
+- The document is loaded once at startup and watched; a re-extraction is picked up without a restart, and a rewrite that does not parse keeps the previous document with a notice on stderr. The load uses the discovery order of §5 and the same `--live` or connection flags for a live first read.
+- Only protocol frames go to stdout; notices go to stderr. The server exits when the client closes stdin, and on SIGINT or SIGTERM.
 - Each tool result carries the Markdown rendering as text content and the JSON answer as structured content, so a model and a harness both get their form in one call.
 - Tool descriptions state the usage rule: call `overview` first, then `focus` or `path`, and `search` when an id is unknown. Each description also says the answer is a budgeted view and names the `omitted` footer.
 - Errors are returned as tool errors with the same messages as the CLI. Credentials never appear in results.
@@ -135,7 +136,7 @@ Each answer includes `explorerUrl`, the view state as the explorer's URL encodin
 - Partition id: resolved to the root with a note in the answer.
 - Missing document: paths tried and the command to create one.
 - Stale document: a warning line, never a refusal.
-- Document from a newer version with unknown finding rules: accepted, with the rule shown by its raw name (this closes the open item in `docs/STATUS.md`).
+- Document from a newer version with unknown finding rules: accepted, with the rule shown by its raw name. Not built in this stage: `FindingRuleSchema` is still a closed enum and the item stays open in `docs/STATUS.md`; the context queries already print an unlisted rule by its raw name once the schema accepts it.
 - Live extraction failure: the existing masked error; an error that contains the password is withheld entirely.
 
 ## 10. Testing

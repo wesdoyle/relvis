@@ -13,7 +13,8 @@ The project, the GitHub repository, the packages, the CLI binary and the docs ar
 | Path | What it holds |
 |---|---|
 | `packages/core` | Extraction (live via postgres.js, dump via a SQL walker), the document model (zod), analysis (clusters, hubs, partition roots), the cleanup findings engine, Markdown/text formatters. Two entries: `@verdant/core` (Node) and `@verdant/core/browser` (browser-safe subset). |
-| `packages/cli` | The `verdant` CLI (citty): `extract`, `analyze`, `findings`, `check`, `build`, `serve`. Entry `packages/cli/bin/verdant.mjs` runs TypeScript from source through tsx. |
+| `packages/core/src/context` | Budgeted, deterministic answers for agents (overview, focus, path, search, findings); pure; shared by the CLI and the MCP server. |
+| `packages/cli` | The `verdant` CLI (citty): `extract`, `analyze`, `findings`, `check`, `build`, `serve`, `context`, `mcp`. Entry `packages/cli/bin/verdant.mjs` runs TypeScript from source through tsx. The MCP SDK dependency lives here only. |
 | `apps/explorer` | Nuxt 4 app. Custom SVG rendering; ELK layout in a web worker; map-then-focus navigation; URL-held view state; per-browser personal state (notes, hidden tables, dismissed findings). |
 | `packages/core/fixtures` | Committed public fixtures only: `tiny`, `pagila`, `synthetic-500` (deterministic, seeded). |
 | `docs/superpowers/specs` | Design specs. They are the binding requirements. |
@@ -34,6 +35,8 @@ pnpm --filter @verdant/explorer e2e:build   # builds static fixture sites for Pl
 pnpm --filter @verdant/explorer e2e         # journeys and performance budgets
 pnpm --filter @verdant/core fixtures        # regenerate committed fixtures (byte-identical on rerun)
 node packages/cli/bin/verdant.mjs --help
+node packages/cli/bin/verdant.mjs context overview --schema packages/core/fixtures/pagila.json
+node packages/cli/bin/verdant.mjs mcp --schema packages/core/fixtures/pagila.json
 ```
 
 Core and CLI suites that test live extraction start throwaway PostgreSQL containers, so Docker must be running. They include a TLS server, a read-only role and a primary with a streaming standby.
@@ -51,6 +54,8 @@ Breaking one of these is a bug even when tests pass.
 - **`stats` is excluded from the document fingerprint**, so personal state (keyed by fingerprint and database name) survives re-extraction.
 - **`verdant build` writes the schema only into the `-o` directory**, guarded by a `.verdant-build` marker; it never writes into the installed explorer package.
 - **Committed fixtures are deterministic.** Regenerating twice must produce identical bytes.
+- **Context answers are deterministic and never exceed their untruncated size.** Every list in `packages/core/src/context` is sorted; the budget engine truncates whole items only and undoes a step that would not shorten the answer; snapshot and sweep tests in `context-snapshots.test.ts` pin this.
+- **The MCP server writes nothing to stdout except protocol frames.** Notices go to stderr.
 
 ## Key design decisions
 
