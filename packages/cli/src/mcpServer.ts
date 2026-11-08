@@ -177,17 +177,23 @@ export async function serveStdio(holder: DocumentHolder): Promise<void> {
   const transport = new StdioServerTransport();
   try {
     await server.connect(transport);
-    log(`serving ${holder.database} from ${holder.path}`);
     await new Promise<void>((resolve) => {
       const stop = () => {
         process.off('SIGINT', stop);
         process.off('SIGTERM', stop);
+        process.stdin.off('end', stop);
+        process.stdin.off('close', stop);
         resolve();
       };
-      // The protocol owns transport.onclose; its own callback fires when stdin ends.
+      // The transport reads stdin but does not watch for its end, so a client that only closes the pipe would leave
+      // the server running; the protocol's own close (a transport error, an explicit close) is also a stop.
       server.server.onclose = stop;
+      process.stdin.on('end', stop);
+      process.stdin.on('close', stop);
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
+      // Announced only once every way of stopping is wired, so a parent that reacts to this line gets a clean exit.
+      log(`serving ${holder.database} from ${holder.path}`);
     });
     await server.close();
   } finally {

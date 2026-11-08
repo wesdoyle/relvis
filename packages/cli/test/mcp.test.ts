@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -142,8 +142,43 @@ describe('verdant mcp', () => {
   });
 });
 
-describe('verdant mcp argument validation', () => {
+describe('verdant mcp process lifetime', () => {
   const env = cleanEnv();
+  const jsonrpc = (o: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n';
+
+  it('exits 0 on its own when stdin closes, after the handlers are in place by the serving line', async () => {
+    const child = spawn('node', [bin, 'mcp', '--schema', fixture('tiny')], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    child.stdout.on('data', (d: Buffer) => { out += d.toString(); });
+    child.stderr.on('data', (d: Buffer) => { err += d.toString(); });
+    const exited = new Promise<{ code: number | null; signal: string | null }>((r) => child.on('exit', (code, signal) => r({ code, signal })));
+    child.stdin.write(jsonrpc({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'raw', version: '0' } } }));
+    child.stdin.write(jsonrpc({ method: 'notifications/initialized' }));
+    child.stdin.write(jsonrpc({ id: 2, method: 'tools/list', params: {} }));
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !out.includes('"id":2')) await new Promise((r) => setTimeout(r, 25));
+    expect(out).toContain('"id":2');
+    expect(err).toContain('serving tiny from');
+    const ended = Date.now();
+    child.stdin.end();
+    const result = await Promise.race([exited, new Promise<null>((r) => setTimeout(() => r(null), 1000))]);
+    if (result === null) child.kill('SIGKILL');
+    expect(result, 'server did not exit within 1 s of stdin closing').not.toBeNull();
+    expect(result).toEqual({ code: 0, signal: null });
+    expect(Date.now() - ended).toBeLessThan(1000);
+    // Every stdout line is a protocol message.
+    for (const line of out.split('\n').filter(Boolean)) expect(() => JSON.parse(line)).not.toThrow();
+  });
+
+  it('exits 1 for a document that does not parse, as context does', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'verdant-mcp-bad-')));
+    const bad = join(dir, 'bad.json');
+    writeFileSync(bad, '{ not json');
+    const r = spawnSync('node', [bin, 'mcp', '--schema', bad], { encoding: 'utf8', env, input: '' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`cannot read ${bad}`);
+    expect(r.stdout).toBe('');
+  });
   it('rejects --stale-days 0 before serving', () => {
     const r = spawnSync('node', [bin, 'mcp', '--schema', fixture('tiny'), '--stale-days', '0'], { encoding: 'utf8', env, input: '' });
     expect(r.status).toBe(2);

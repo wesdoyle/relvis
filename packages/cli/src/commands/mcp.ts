@@ -2,7 +2,7 @@ import { defineCommand } from 'citty';
 import { rejectPasswordFlag } from '../connection.ts';
 import { positiveInteger } from '../contextArgs.ts';
 import { documentArgs, loadContextDocument } from '../contextSource.ts';
-import { guarded } from '../io.ts';
+import { CliError, guarded } from '../io.ts';
 import { DocumentHolder, serveStdio } from '../mcpServer.ts';
 
 type Args = Record<string, unknown> & { _: string[] };
@@ -15,7 +15,10 @@ export default defineCommand({
     const staleDays = positiveInteger(args, 'stale-days');
     rejectPasswordFlag(args);
     const path = await loadContextDocument(args, process.env, process.cwd());
-    const holder = new DocumentHolder(path, () => ({ now: new Date().toISOString(), ...(staleDays ? { staleDays } : {}) }));
+    let holder: DocumentHolder;
+    // A document that does not parse is a broken file, not a usage error, so it exits like a missing one.
+    try { holder = new DocumentHolder(path, () => ({ now: new Date().toISOString(), ...(staleDays ? { staleDays } : {}) })); }
+    catch (e) { throw e instanceof CliError ? new CliError(e.message, 1) : e; }
     await serveStdio(holder);
   }),
 });
