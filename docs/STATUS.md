@@ -45,7 +45,8 @@ Follow-ups from the agent context reviews:
 - `nearest` matches come from fuzzysort, which needs every query character in the target, so a trailing-character typo such as `app.users_` gets no suggestion; consider a fallback that trims non-alphanumerics or shortens the query.
 - Two path items with the same table sequence have identical text and differ only in their join lines; consider naming the distinguishing relationship in the item text.
 - `Indexes (0)` on a table whose only indexes back its keys could read as "no indexes"; a title such as "Indexes beyond the keys" would say it.
-- Default budgets on synthetic-500 are within about 2% for overview (784/800) and search (290/300 for the test's query `note`); any wording growth trips the budget tests, which is intended.
+- Default budgets on synthetic-500 are within about 2% for overview (791/800) and search (290/300 for the test's query `note`); any wording growth trips the budget tests, which is intended.
+- Found on a live database: the overview findings summary now shows the coverage window and per-rule confidence. Before, a database whose counters covered 22 days showed 204 findings by severity alone, all of them low confidence, which only `verdant findings` said.
 - `io.test.ts` relies on a read-only directory denying writes, which does not hold as root; guard with `skipIf(process.getuid?.() === 0)` if CI runs as root.
 - The budget engine's no-lengthening rule judges each truncation step alone; several steps that each fail to pay for the first footer line could in principle save a little together.
 - `FindingRuleSchema` is still a closed enum (already listed); the context queries will show a new rule by its raw name once it is accepted.

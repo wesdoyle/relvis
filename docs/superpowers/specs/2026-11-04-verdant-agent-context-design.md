@@ -67,7 +67,7 @@ Default budget 800. Sections, in order:
 2. Clusters in importance order: name, hub table (or the top member by importance when the cluster has no hub), table count, summed row estimate and size, and the two or three strongest cluster edges with their relationship counts.
 3. Top hubs with inbound counts.
 4. Junction tables.
-5. Findings summary by rule and severity (only when the document has findings).
+5. Findings summary by rule and severity, with the usage-statistics coverage line first and a confidence breakdown per rule when any finding is below high confidence (only when the document has findings).
 
 Truncation order: cluster edges, then junctions, then clusters from the bottom of the list (never below five), then hubs. Explorer link: the map.
 

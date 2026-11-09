@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { buildDocumentFromCatalog, emptyAnalysis, parseDocument, partitionRoots, type SchemaDocument } from '../src/index.ts';
 import { overviewDraft } from '../src/context/overview.ts';
+import { coverageLine } from '../src/findings/format.ts';
 import { finalize } from '../src/context/budget.ts';
 import { renderMarkdown, renderText } from '../src/context/render.ts';
 import type { ContextAnswer, Draft, Item, Section } from '../src/context/types.ts';
@@ -16,6 +17,8 @@ const NOW = '2026-10-20T00:00:00Z';
 const section = (d: Draft | ContextAnswer, id: string): Section => d.sections.find((s) => s.id === id)!;
 const cluster = (d: Draft | ContextAnswer, id: string): Item => section(d, 'clusters').items.find((i) => i.data!['id'] === id)!;
 const at = (doc: SchemaDocument, budget: number) => finalize(overviewDraft(doc, {}), doc, { now: NOW, budget });
+/** The per-rule items of a findings section, after the coverage line. */
+const rules = (s: Section): Item[] => s.items.filter((i) => !i.data!['coverage']);
 
 /** Pagila with usage numbers on the payment partitions and none on their root, as a live extraction leaves them. */
 function pagilaWithPartitionSizes(): SchemaDocument {
@@ -40,12 +43,39 @@ describe('overview', () => {
     expect(d.fullQuery).toBe('verdant context overview');
   });
 
-  it('adds a findings summary when the document has findings', () => {
+  it('adds a findings summary when the document has findings, with the statistics coverage line first', () => {
     const f = section(overviewDraft(big, {}), 'findings');
     expect(f.title).toBe('Cleanup findings (112)');
-    expect(f.items[0]!.text).toMatch(/^unused-table: \d+ \(high \d+, medium \d+, low \d+\)$/);
-    expect(f.items[0]!.data).toEqual({ rule: 'unused-table', total: 57, high: 57, medium: 0, low: 0 });
-    expect(f.items.reduce((n, i) => n + (i.data!['total'] as number), 0)).toBe(112);
+    expect(f.min).toBe(1);
+    expect(f.items[0]).toEqual({ text: coverageLine(big), data: { coverage: true } });
+    expect(f.items[1]!.text).toMatch(/^unused-table: \d+ \(high \d+, medium \d+, low \d+\)$/);
+    expect(f.items[1]!.data).toEqual({ rule: 'unused-table', total: 57, high: 57, medium: 0, low: 0, confidence: { high: 57, medium: 0, low: 0 } });
+    expect(rules(f).reduce((n, i) => n + (i.data!['total'] as number), 0)).toBe(112);
+  });
+
+  it('adds a confidence breakdown to a rule line only when some finding is below high confidence', () => {
+    const f = section(overviewDraft(big, {}), 'findings');
+    // Synthetic's one orphan is medium confidence; its unused tables are all high.
+    const orphan = rules(f).find((i) => i.data!['rule'] === 'orphan-table')!;
+    expect(orphan.text).toBe('orphan-table: 1 (high 0, medium 0, low 1; confidence medium 1)');
+    expect(orphan.data!['confidence']).toEqual({ high: 0, medium: 1, low: 0 });
+    expect(rules(f).find((i) => i.data!['rule'] === 'unused-table')!.text).toBe('unused-table: 57 (high 57, medium 0, low 0)');
+
+    const doc = structuredClone(big);
+    const unused = doc.analysis.findings.filter((x) => x.rule === 'unused-table');
+    unused[0]!.confidence = 'low';
+    unused[1]!.confidence = 'medium';
+    unused[2]!.confidence = 'medium';
+    const mixed = rules(section(overviewDraft(doc, {}), 'findings')).find((i) => i.data!['rule'] === 'unused-table')!;
+    expect(mixed.text).toBe('unused-table: 57 (high 57, medium 0, low 0; confidence medium 2, low 1)');
+    expect(mixed.data!['confidence']).toEqual({ high: 54, medium: 2, low: 1 });
+  });
+
+  it('says there are no usage statistics when the document has none', () => {
+    const doc = structuredClone(pagila);
+    delete doc.stats;
+    const f = section(overviewDraft(doc, {}), 'findings');
+    expect(f.items[0]!.text).toBe('No usage statistics in this document — structure-only findings shown');
   });
 
   it('lists a rule the display order does not know after the known ones, by name', () => {
@@ -53,8 +83,8 @@ describe('overview', () => {
     doc.analysis.findings[0]!.rule = 'zz-later-rule' as never;
     doc.analysis.findings[1]!.rule = 'aa-later-rule' as never;
     const f = section(overviewDraft(doc, {}), 'findings');
-    expect(f.items.map((i) => i.data!['rule'])).toEqual(['unused-table', 'write-only-table', 'static-table', 'orphan-table', 'aa-later-rule', 'zz-later-rule']);
-    expect(f.items.reduce((n, i) => n + (i.data!['total'] as number), 0)).toBe(112);
+    expect(rules(f).map((i) => i.data!['rule'])).toEqual(['unused-table', 'write-only-table', 'static-table', 'orphan-table', 'aa-later-rule', 'zz-later-rule']);
+    expect(rules(f).reduce((n, i) => n + (i.data!['total'] as number), 0)).toBe(112);
   });
 
   it('ranks clusters by summed importance and names the hub only where analysis has one', () => {
@@ -198,6 +228,14 @@ describe('overview', () => {
       expect(section(a, 'clusters').items[0]!.data!['id']).toBe('core:tenants');
       expect(section(a, 'clusters').items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows …');
       expect(section(a, 'hubs').items).toHaveLength(10);
+    });
+
+    it('keeps the findings summary whole in the minimal form, coverage line first', () => {
+      const a = at(big, 1);
+      const f = section(a, 'findings');
+      expect(f.items[0]!.text).toBe(coverageLine(big));
+      expect(f.items).toEqual(section(overviewDraft(big, {}), 'findings').items);
+      expect(renderText(a)).toContain(`Cleanup findings (112)\n- ${coverageLine(big)}\n- unused-table: 57 (high 57, medium 0, low 0)\n`);
     });
 
     it('never goes below five clusters, and an emptied section says how many it lost', () => {
