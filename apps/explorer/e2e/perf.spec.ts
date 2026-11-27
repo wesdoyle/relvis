@@ -2,8 +2,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { open, lastLayoutMs, median, percentile } from './helpers';
 
 // Spec §12 budgets on the synthetic 500-table fixture. Every measurement is logged and attached to the report, so a
-// pass still shows how close it came.
-const BUDGET = { firstPaintMs: 1000, depth2LayoutMs: 300, longTasks: 0 };
+// pass still shows how close it came. The budgets describe a developer machine; CI runners are slower (about 1.2 s first
+// paint on a two-core GitHub runner) and vary between runs, so VERDANT_PERF_SCALE multiplies the time budgets there and
+// the suite still trips on regressions of the same order. Long-task counts are not scaled.
+const scale = Number(process.env['VERDANT_PERF_SCALE'] ?? '1');
+const BUDGET = { firstPaintMs: 1000 * scale, depth2LayoutMs: 300 * scale, longTasks: 0 };
+if (scale !== 1) test.beforeAll(() => { console.log(`[perf] time budgets scaled by ${scale}: first paint ${BUDGET.firstPaintMs} ms, depth-2 layout ${BUDGET.depth2LayoutMs} ms`); });
 
 function record(name: string, value: unknown) {
   const text = JSON.stringify(value);
