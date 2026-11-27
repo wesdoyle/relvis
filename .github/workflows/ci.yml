@@ -28,7 +28,9 @@ jobs:
       - run: pnpm --filter @verdant/explorer test
         env: { VERDANT_ELK_TESTS: '1' }
       - run: pnpm --filter @verdant/explorer e2e:build
+      # The spec budgets are for a developer machine; the runner gets three times the budgets (see e2e/perf.spec.ts).
       - run: pnpm --filter @verdant/explorer e2e
+        env: { VERDANT_PERF_SCALE: '3' }
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

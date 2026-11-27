@@ -24,6 +24,9 @@ const runIn = (cwd: string, env: NodeJS.ProcessEnv, ...args: string[]) => spawnS
 const run = (...args: string[]) => runIn(process.cwd(), cleanEnv(), ...args);
 // Resolved, because a spawned process reports its working directory with symlinks (macOS /var) resolved.
 const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), 'verdant-context-')));
+// Under CI consola prints help through its basic reporter, which keeps citty's markdown backticks around command names
+// and may colour the text; matching the plain words keeps the assertions the same everywhere.
+const helpText = (s: string) => s.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '').replace(/`/g, '');
 
 describe('verdant context answers', () => {
   it('overview text starts with the provenance line and links the map', () => {
@@ -236,7 +239,7 @@ describe('verdant context help', () => {
   it('lists the five queries', () => {
     const r = run('context', '--help');
     expect(r.status, r.stderr).toBe(0);
-    for (const sub of ['overview', 'focus', 'path', 'search', 'findings']) expect(r.stdout).toMatch(new RegExp(`^\\s*${sub}\\s{2,}\\S`, 'm'));
+    for (const sub of ['overview', 'focus', 'path', 'search', 'findings']) expect(helpText(r.stdout)).toMatch(new RegExp(`^\\s*${sub}\\s{2,}\\S`, 'm'));
     expect(r.stdout).toContain('The join path between two tables through declared foreign keys');
   });
   it('documents --depth on focus', () => {
@@ -248,6 +251,6 @@ describe('verdant context help', () => {
   it('is listed at the top level', () => {
     const r = run('--help');
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/^\s*context\s{2,}\S/m);
+    expect(helpText(r.stdout)).toMatch(/^\s*context\s{2,}\S/m);
   });
 });
