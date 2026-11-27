@@ -26,7 +26,7 @@ const run = (...args: string[]) => runIn(process.cwd(), cleanEnv(), ...args);
 const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), 'verdant-context-')));
 // Under CI consola prints help through its basic reporter, which keeps citty's markdown backticks around command names
 // and may colour the text; matching the plain words keeps the assertions the same everywhere.
-const helpText = (s: string) => s.replace(/\u001b\[[0-9;]*m/g, '').replace(/`/g, '');
+const helpText = (s: string) => s.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '').replace(/`/g, '');
 
 describe('verdant context answers', () => {
   it('overview text starts with the provenance line and links the map', () => {
