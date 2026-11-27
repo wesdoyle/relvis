@@ -259,3 +259,7 @@ pnpm test
 ```
 
 The core test suites that exercise live extraction start PostgreSQL containers, so Docker must be running.
+
+## Licence
+
+MIT. See `LICENSE`. The Pagila fixture is derived from [pagila](https://github.com/devrimgunduz/pagila) under its BSD licence.
