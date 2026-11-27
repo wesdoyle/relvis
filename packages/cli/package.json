@@ -1,6 +1,13 @@
 {
   "name": "verdant",
   "version": "0.1.0",
+  "description": "Command-line interface for verdant: extract, analyze, findings, build, serve, context and MCP server",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wesdoyle/verdant.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "bin": {
     "verdant": "./bin/verdant.mjs"

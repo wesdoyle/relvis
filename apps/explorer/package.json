@@ -1,6 +1,13 @@
 {
   "name": "@verdant/explorer",
   "version": "0.1.0",
+  "description": "Interactive ERD explorer for PostgreSQL schemas",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wesdoyle/verdant.git",
+    "directory": "apps/explorer"
+  },
   "private": true,
   "type": "module",
   "exports": {

@@ -1,6 +1,13 @@
 {
   "name": "@verdant/core",
   "version": "0.1.0",
+  "description": "Schema extraction, analysis, findings and agent context for PostgreSQL databases",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wesdoyle/verdant.git",
+    "directory": "packages/core"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -1,6 +1,8 @@
 # Status
 
-Last updated: 2026-11-07. The v0 branch is merged; `main` holds the work below up to the cleanup lens. The agent context stage is on `feat/agent-context`.
+Last updated: 2026-11-27. `main` holds every stage in the table below, including the agent context stage (merged 2026-11-08) and the overview findings confidence fix that followed it. The demo database stage is specified and planned on `spec/demo-database` (`2026-11-22-verdant-demo-database-design.md`, plan `2026-11-22-verdant-demo-database.md`) and not yet built.
+
+The repository is licensed under MIT (`LICENSE`). CI (`.github/workflows/ci.yml`) runs lint, typecheck, the unit suites and the explorer e2e suite on every push and pull request.
 
 The project was renamed from its working name to `verdant` on 2026-10-17: package names (`verdant`, `@verdant/core`, `@verdant/explorer`), the CLI binary, environment variables (`VERDANT_*`), the `.verdant-build` marker, the `verdant:` browser-storage prefix and the spec and plan file names all changed together. Personal state saved under the old storage prefix is not migrated. The GitHub repository was renamed at the same time.
 
