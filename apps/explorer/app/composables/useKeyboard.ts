@@ -1,7 +1,7 @@
 import { onBeforeUnmount, onMounted } from 'vue';
 import type { Direction } from '../utils/spatialNav';
 
-/** What the explorer's global keys (spec §9.2) do; `paletteOpen` reports whether the command palette has the keyboard. */
+/** What the explorer's global keys do; `paletteOpen` reports whether the command palette has the keyboard. */
 export interface KeyHandlers {
   arrow(dir: Direction): void; enter(): void; escape(): void; depth(delta: 1 | -1): void; fit(): void; map(): void;
   toggleHidden(): void; toggleAudit(): void; toggleJunction(): void; palette(): void; paletteOpen(): boolean;

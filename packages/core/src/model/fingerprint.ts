@@ -16,7 +16,7 @@ export function canonicalJson(value: unknown): string {
 const by = <T>(key: (x: T) => string) => (a: T, b: T) => compareStrings(key(a), key(b));
 
 /**
- * SHA-256 of the catalog's structure (spec §9.4). Excluded: server version, extraction source and time, the
+ * SHA-256 of the catalog's structure. Excluded: server version, extraction source and time, the
  * fingerprint itself, warnings, row estimates and sizes, schema owners (an environment property), and view column
  * types (a dump cannot know them), so a regenerated database and a dump of the same structure share a key.
  * Top-level arrays are sorted, so input order does not matter; arrays inside an object (column lists, enum labels)

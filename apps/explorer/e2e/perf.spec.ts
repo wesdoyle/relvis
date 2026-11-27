@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { open, lastLayoutMs, median, percentile } from './helpers';
 
-// Spec §12 budgets on the synthetic 500-table fixture. Every measurement is logged and attached to the report, so a
+// Performance budgets on the synthetic 500-table fixture. Every measurement is logged and attached to the report, so a
 // pass still shows how close it came. The budgets describe a developer machine; CI runners are slower (1.2 to 1.8 s first
 // paint on a two-core GitHub runner) and vary between runs, so VERDANT_PERF_SCALE multiplies the budgets there and the
 // suite still trips on regressions of the same order. The browser reports every main-thread task over 50 ms as a long

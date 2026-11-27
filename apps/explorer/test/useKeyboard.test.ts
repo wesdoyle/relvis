@@ -20,7 +20,7 @@ describe('installKeyboard', () => {
     press('ArrowRight', {}, ta);
     expect(h.arrow).toHaveBeenCalledTimes(1);
   });
-  it('maps every key in spec §9.2', () => {
+  it('maps every global key', () => {
     const h = handlers();
     off = installKeyboard(h);
     press('ArrowRight'); press('ArrowUp'); press('ArrowDown');

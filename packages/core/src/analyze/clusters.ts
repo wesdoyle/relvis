@@ -23,7 +23,7 @@ export function commonPrefix(names: string[]): string | null {
 const stripNumericSuffix = (name: string) => name.replace(/(?:_\d+)+$/, '') || name;
 
 /**
- * Spec §7 cluster name: the hub's name when the cluster contains a hub (`hubName`, its highest-degree hub); else the
+ * Cluster name: the hub's name when the cluster contains a hub (`hubName`, its highest-degree hub); else the
  * longest common prefix shared by at least 60% of member names; else the most frequent leading name token if at least
  * 40% of members share it (ties: code-unit order); else the highest-degree member's name. Trailing numeric suffixes
  * are stripped from the result.
@@ -42,7 +42,7 @@ export function clusterName(names: string[], topName: string, hubName?: string):
 const isViewKind = (k: string) => k === 'view' || k === 'materialized_view';
 
 /**
- * Spec §7 clusters. Partitions are folded into their root parent (their FKs count as the parent's, they take no part
+ * Clusters. Partitions are folded into their root parent (their FKs count as the parent's, they take no part
  * in Louvain or naming, and they join the parent's cluster at the end). Views and materialized views attach to the
  * same-schema cluster most of their view-dependency targets belong to (ties: smallest cluster id in code-unit order);
  * they are unlinked only when they reference nothing clustered.

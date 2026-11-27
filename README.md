@@ -1,6 +1,6 @@
 # verdant
 
-verdant turns a PostgreSQL schema into an interactive ERD explorer. See docs/superpowers/specs.
+verdant turns a PostgreSQL schema into an interactive ERD explorer.
 
 The repository holds the schema extraction and analysis core (`packages/core`), the `verdant` command (`packages/cli`) and the explorer UI (`apps/explorer`).
 
