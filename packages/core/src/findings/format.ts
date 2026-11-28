@@ -21,7 +21,7 @@ export function coverageLine(doc: SchemaDocument): string {
   const major = Math.floor(s.context.serverVersionNum / 10000);
   const n = w.days === null ? 'since statistics began' : `${w.lowerBound ? 'at least ' : ''}${w.days} days`;
   const since = w.days !== null && w.start ? ` (since ${isoDate(w.start)})` : '';
-  // The warning follows the day count directly so the short-window variant reads "cover 4 days — usage findings have low confidence".
+  // The warning follows the day count directly: "cover 4 days — usage findings have low confidence".
   const short = w.days !== null && w.days < (doc.analysis.cleanupThresholds?.minWindowDays ?? 30) ? ` — usage findings have low confidence${since}` : since;
   const source = s.context.inRecovery ? 'read from a replica — writes are not counted' : 'read from primary';
   return `Usage counters cover ${n}${short} · ${source} · PostgreSQL ${major}`;

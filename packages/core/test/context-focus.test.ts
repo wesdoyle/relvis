@@ -72,7 +72,6 @@ describe('focus', () => {
     const d = focusDraft(tiny, 'app.users', 1, {}, nearest);
     const hop1 = section(d, 'hop1');
     expect(hop1.title).toBe('Direct relations (4)');
-    // app.memberships and app.tasks have the same importance.
     expect(tiny.analysis.importance['app.memberships']).toBe(tiny.analysis.importance['app.tasks']);
     expect(hop1.items.map((i) => i.text)).toEqual(['app.teams', 'app.memberships (junction app.users ↔ app.teams)', 'app.tasks', 'app.profiles']);
     expect(hop1.items.map((i) => i.data)).toEqual([
@@ -259,8 +258,8 @@ describe('focus', () => {
 
     it('shows an expression index by its key expressions, and the method and predicate of each index', () => {
       const d = focusDraft(rich, 'shop.items', 1, {}, nearest);
-      // The indexes behind the primary key and the unique constraints are left to the keys section, which already
-      // names their columns; the exclusion constraint's index is listed, as its method and keys are not with the keys.
+      // The indexes behind the primary key and unique constraints are left to the keys section; the exclusion
+      // constraint's index is listed, since its method and keys are not shown there.
       expect(rich.catalog.indexes.filter((i) => i.table === 'shop.items').map((i) => i.name).sort()).toEqual([
         'items_b_email_key', 'items_lower_email_idx', 'items_no_overlap', 'items_note_idx', 'items_pkey', 'items_qty_idx', 'items_sku_key',
       ]);
@@ -271,7 +270,6 @@ describe('focus', () => {
         'items_note_idx: btree (coalesce(email, \'(none)\'))',
         'items_qty_idx: hash (qty)',
       ]);
-      // A plain index, backing no constraint, is listed with its method.
       expect(section(d, 'indexes').items[3]).toEqual({ text: 'items_qty_idx: hash (qty)', data: { name: 'items_qty_idx', unique: false, method: 'hash' } });
     });
 
@@ -413,9 +411,8 @@ describe('focus', () => {
       expect(section(some, 'hop1').items).toEqual(section(full, 'hop1').items);
       expect(stripped(some, 'hop2')).toBe(0);
 
-      // The answer with the second hop gone and nothing else, written out. Its own size as a budget leaves the first hop
-      // whole; at most one hop-2 table can remain, since a bare id is no longer than the "(omitted)" line that
-      // replaces it.
+      // The answer with only the second hop gone. Its size as a budget leaves the first hop whole; at most one hop-2
+      // table can remain, since a bare id is no longer than the "(omitted)" line that replaces it.
       const emptied: ContextAnswer = {
         ...whole,
         sections: whole.sections.map((s) => (s.id === 'hop2' ? { ...s, items: [], dropped: 162 } : s)),
@@ -426,8 +423,8 @@ describe('focus', () => {
       expect(almost.tokens).toBeLessThanOrEqual(emptied.tokens);
       expect(tables(almost, 'hop2')).toBeLessThanOrEqual(1);
       expect(section(almost, 'hop1').items).toEqual(section(full, 'hop1').items);
-      // One token under the engine's own smallest form with the first hop whole, the second hop is gone and the first
-      // has lost exactly one table and no join line.
+      // One token under the smallest form with the first hop whole, the first hop loses exactly one table and no join
+      // line.
       const none = at(big, 'core.tenants', 2, almost.tokens - 1);
       expect(tables(none, 'hop2')).toBe(0);
       expect(section(none, 'hop1').items).toEqual(section(full, 'hop1').items.slice(0, 315));

@@ -3,10 +3,9 @@ import { buildMapGraph, type MapScene } from './mapLayout';
 
 /**
  * The computed map scene, kept in sessionStorage so a reload in the same tab skips both ELK passes. The key covers
- * everything the scene is computed from, since the catalog fingerprint alone does not: an analysis change (cluster
- * names, importance from row estimates, cluster edge counts from the audit patterns) keeps the fingerprint, and so does
- * a new verdant version with different layout code. A stored scene is used only when it has exactly the document's
- * clusters and tiles; anything unreadable is ignored, and unavailable storage only costs the cache.
+ * everything the scene is computed from: the catalog fingerprint alone survives analysis changes (cluster names,
+ * importance, edge counts) and new layout code. A stored scene is used only when it has exactly the document's clusters
+ * and tiles; unavailable storage only costs the cache.
  */
 const PREFIX = 'verdant:map-scene:v2:';
 /** Bump when the map layout code changes what it computes from the same input. */
@@ -24,10 +23,7 @@ function hash(text: string): string {
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x01000193) >>> 0; b = (b ^ (b >>> 15)) >>> 0; }
   return a.toString(36) + b.toString(36);
 }
-/**
- * What `buildMapGraph` and `applyMapLayout` read: the cluster graph (per-cluster tile order and sizes, cluster edges),
- * cluster names, each tile's name, kind, partition count and importance, and the cluster edge counts drawn as ribbons.
- */
+/** Everything `buildMapGraph` and `applyMapLayout` read, serialized for the key. */
 function mapInputs(doc: SchemaDocument): string {
   const { graph, tiles } = buildMapGraph(doc);
   const tables = new Map(doc.catalog.tables.map((t) => [t.id, t]));

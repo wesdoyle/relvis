@@ -5,8 +5,8 @@ import type { TransactionSql as Sql } from 'postgres';
 type Opt = { includeSchemas: string[]; excludeSchemas: string[]; locked?: string[] };
 
 /**
- * `expr` unless relation `oidExpr` is locked, else null. pg_get_expr and pg_get_constraintdef take a lock on the
- * relation; behind a migration's ACCESS EXCLUSIVE lock they would wait (and make later sessions queue behind us).
+ * `expr` unless relation `oidExpr` is locked, else null. pg_get_expr and pg_get_constraintdef lock the relation and
+ * would wait behind a migration's ACCESS EXCLUSIVE lock, making later sessions queue behind this one.
  */
 function unlessLocked(sql: Sql, o: Opt, oidExpr: string, expr: string) {
   return sql`case when ${sql.unsafe(oidExpr)} = any(${o.locked ?? []}::text[]::oid[]) then null else ${sql.unsafe(expr)} end`;

@@ -6,7 +6,6 @@ export interface CleanupView {
   score: Map<string, number>;
   /** Tables with a non-dismissed finding that is both high severity and high confidence. */
   ghost: Set<string>;
-  /** Non-dismissed cleanup findings per table. */
   byTable: Map<string, Finding[]>;
   /** Tables (partition roots) that have usage statistics; empty when the document carries none. */
   hasStats: Set<string>;
@@ -18,18 +17,16 @@ export function scoreBand(score: number): ScoreBand {
 }
 
 /**
- * Band for a cluster's overview label, from the share of its drawn tables that have findings: 0 → neutral, any → 1,
- * at least 15% → 2, 35% → 3, 60% → 4. Steps are wider at the top so a cluster mostly made of candidates stands out from
- * one with a few scattered ones.
+ * Band for a cluster's overview label, from the share of its drawn tables with findings. Steps are wider at the top so
+ * a cluster mostly made of candidates stands out from one with a few scattered ones.
  */
 export function clusterBand(share: number): ScoreBand {
   return share <= 0 ? 0 : share < 0.15 ? 1 : share < 0.35 ? 2 : share < 0.6 ? 3 : 4;
 }
 
 /**
- * What the cleanup lens draws, from the document and the reader's dismissed finding ids. Scores are recomputed rather
- * than read from `analysis.cleanupScore` so a dismissed finding stops shading its table. Findings and statistics on a
- * partition are attributed to the partition root, since the map draws one tile per root.
+ * What the cleanup lens draws. Scores are recomputed rather than read from `analysis.cleanupScore` so a dismissed
+ * finding stops shading its table. Findings and statistics on a partition are attributed to its root, the map's tile.
  */
 export function cleanupView(doc: SchemaDocument, dismissed: ReadonlySet<string>): CleanupView {
   const roots = partitionRoots(doc.catalog);
@@ -55,10 +52,8 @@ export const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[
 const later = (a: string | null, b: string | null) => (a === null ? b : b === null ? a : Date.parse(b) > Date.parse(a) ? b : a);
 
 /**
- * A short phrase for the table's strongest cleanup finding (severity, then confidence), written to fit on one line of a
- * table box: "no reads since 14 Mar 2025", "writes, no reads in 212 days", "empty". It is built from the finding's rule
- * and the usage statistics, not cut from the long evidence text. Tables whose findings are all unused indexes get an
- * index count. Returns null when there is nothing to say.
+ * A short phrase for the table's strongest cleanup finding, built from its rule and the usage statistics to fit one
+ * line of a table box ("no reads since 14 Mar 2025", "empty"); tables with only unused indexes get an index count.
  */
 export function cleanupSubtitle(doc: SchemaDocument, findings: readonly Finding[]): string | null {
   const rank = (f: Finding) => SEV[f.severity] * 3 + SEV[f.confidence];

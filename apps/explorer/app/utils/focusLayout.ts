@@ -6,7 +6,7 @@ export const BOUNDS_MARGIN = 24;
 
 export interface EdgeMeta { kind: 'fk' | 'junction' | 'view' | 'partition' | 'inherit'; from: string; to: string; fromColumn?: string; toColumn?: string; rel?: Relationship; selfLoop: boolean; junction?: string }
 export interface TableMeta { width: number; height: number; shownColumns: Column[]; foldedCount: number; rowIndex: Map<string, number> }
-/** `showSchema`: the neighborhood spans more than one schema, so table boxes show a "schema." prefix (spec 10). */
+/** `showSchema`: the neighborhood spans more than one schema, so table boxes show a "schema." prefix. */
 export interface FocusMeta { showSchema: boolean; tables: Map<string, TableMeta>; edges: Map<string, EdgeMeta> }
 export interface FocusScene { nodes: Array<{ id: string; x: number; y: number; width: number; height: number }>; edges: Array<{ id: string; points: Array<{ x: number; y: number }>; meta: EdgeMeta }>; bounds: { x: number; y: number; width: number; height: number } }
 
@@ -20,10 +20,8 @@ const BASE_OPTIONS: Record<string, string> = {
 const INTERACTIVE: Record<string, string> = { 'elk.layered.crossingMinimization.strategy': 'INTERACTIVE' };
 /**
  * Scenes with more than WIDE_SCENE tables (typically a hub with dozens of referencing tables) would put most of them in
- * one very tall layer. Coffman-Graham layering caps each layer at LAYER_BOUND tables, so the referencing tables spread
- * over several columns, still to the right of what they reference. (ELK's graph wrapping does not help here: it cuts
- * between layers, and such a scene has only two or three.) Measured on synthetic-500 `core.tenants` at depth 1:
- * 1479×10901 becomes about 2400×4500, with no backwards edges.
+ * one very tall layer. Coffman-Graham layering caps each layer at LAYER_BOUND tables, so they spread over several
+ * columns, still to the right of what they reference. ELK's graph wrapping does not help: it only cuts between layers.
  */
 export const WIDE_SCENE = 20, LAYER_BOUND = 8;
 const BOUNDED_LAYERS: Record<string, string> = { 'elk.layered.layering.strategy': 'COFFMAN_GRAHAM', 'elk.layered.layering.coffmanGraham.layerBound': String(LAYER_BOUND) };
@@ -47,7 +45,6 @@ export function buildFocusGraph(doc: SchemaDocument, nb: Neighborhood, opts: { f
     const prev = opts.previous?.get(id);
     children.push({ id, width: size.width, height: size.height, ...(prev ? { x: prev.x, y: prev.y } : {}), layoutOptions: { 'elk.portConstraints': 'FIXED_POS' }, ports: ports.get(id) });
   }
-  // Port on a column row; folded columns anchor on the fold row (last row); missing columns anchor on the header.
   const portFor = (table: string, column: string | undefined, side: 'in' | 'out'): string => {
     const tm = meta.tables.get(table)!; const list = ports.get(table)!;
     const y = anchorY(tm, column);
@@ -105,9 +102,8 @@ export function bareFocusGraph(nb: Neighborhood): { graph: ElkNode; meta: FocusM
 
 /**
  * Gives every node without a previous position a hint next to a placed neighbor: one layer left of a table that
- * references it, one layer right of a table it references. Hints spread outward one hop per round, reading only nodes
- * placed in earlier rounds; when several neighbors qualify, the leftmost "parent" slot wins, else the rightmost
- * "child" slot. Unreachable nodes keep no hint. Without this, new nodes all sit at x=0 and the order hints are noise.
+ * references it, else one layer right of a table it references, spreading one hop per round. Without this, new nodes
+ * all sit at x=0 and the order hints are noise.
  */
 function seedNewNodes(children: ElkNode[], edges: ElkExtendedEdge[]): void {
   const byId = new Map(children.map((c) => [c.id, c]));

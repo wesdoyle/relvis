@@ -4,11 +4,7 @@ import { compareStrings } from '../util/compare.ts';
 export interface ShortestPathsOptions {
   includeAudit: boolean;
   max: number;
-  /**
-   * Return the shortest paths in non-decreasing count of audit relationships, relationship-id order among equals, so
-   * the first `max` results are the routes with the fewest audit hops. Off, the paths come in relationship-id order
-   * alone.
-   */
+  /** Order the shortest paths by audit-hop count, relationship-id order among equals; off, by relationship id alone. */
   preferNonAudit?: boolean;
 }
 

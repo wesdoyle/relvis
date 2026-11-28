@@ -13,7 +13,6 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   await expect(table(page, 'public.payment_p2022_01')).toHaveCount(0);
   expect(query(page).get('view')).toBeNull();
 
-  // Palette → focus.
   await search(page, 'film');
   await expect(page.getByRole('option').first()).toContainText(FILM);
   await page.keyboard.press('Enter');
@@ -24,7 +23,6 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   await expect(table(page, 'public.inventory')).toBeVisible();
   await expect(table(page, 'public.rental')).toHaveCount(0);
 
-  // Depth 2 brings in the tables two hops away.
   await page.keyboard.press('+');
   await expect(page).toHaveURL(/[?&]d=2(&|$)/);
   await settled(page);
@@ -35,7 +33,6 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   await fitScene(page);
   expect(await page.locator('.stage svg > g').first().getAttribute('transform')).toBe(fitted);
 
-  // Find path: inspector button, then pick the destination in the palette.
   await selectTable(page, FILM);
   await page.getByRole('button', { name: 'Find path from here…' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Finding a path from' })).toBeVisible();
@@ -48,7 +45,6 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   const routeCount = await routes.count();
   expect(routeCount).toBeGreaterThan(0);
 
-  // Reload restores the same view: URL, depth, path panel and highlighted path edges.
   const url = page.url();
   await page.reload();
   await settled(page);
@@ -57,12 +53,10 @@ test('map first, then palette, focus, depth, find path, reload, back to the map,
   await expect(table(page, 'public.rental')).toBeVisible();
   await expect(routes).toHaveCount(routeCount);
 
-  // Browser back walks the history to the map.
   for (let i = 0; i < 8 && query(page).get('view') === 'focus'; i++) await page.goBack();
   await expect(page.locator('.map')).toBeVisible();
   expect(query(page).get('view')).toBeNull();
 
-  // Dark mode, remembered across a reload.
   await page.getByRole('button', { name: /^Theme: system\. Switch to dark/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
@@ -84,7 +78,6 @@ test('a hidden table stays hidden across a reload', async ({ page }) => {
   await expect(table(page, FILM)).toBeVisible();
   await expect(table(page, 'public.language')).toHaveCount(0);
   await expect(page.locator('.status')).toContainText('1 table hidden');
-  // Removing the chip shows it again.
   await page.getByRole('button', { name: 'remove 1 table hidden' }).click();
   await settled(page);
   await expect(table(page, 'public.language')).toBeVisible();
@@ -115,7 +108,6 @@ test('synthetic map draws every cluster; a hub focus shows hub badges', async ({
   const hubs = await page.evaluate(() => fetch('./schema.json').then((r) => r.json()).then((d: { analysis: { hubs: { table: string }[] } }) => d.analysis.hubs.map((h) => h.table)));
   expect(hubs).toContain(hub);
   expect(hub).not.toBe('core.tenants');
-  // Clicking the badge focuses that hub.
   await badge.click();
   await expect(page).toHaveURL(new RegExp(`[?&]t=${hub!.replace('.', '\\.')}(&|$)`));
 });
@@ -190,7 +182,6 @@ test('an ignored resume offer does not keep the old view: the view navigated to 
   await open(page, 'pagila');
   const resume = page.locator('[data-notice="resume"]');
   await expect(resume).toBeVisible();
-  // Ignore the offer and go somewhere else.
   await search(page, FILM);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/[?&]t=public\.film(&|$)/);
@@ -264,7 +255,6 @@ test('cleanup journey: lens, findings, focus, dismiss, reload, copy, back to str
   const before = await tileTransforms(page);
   expect(Object.keys(before).length).toBeGreaterThan(0);
 
-  // Tab to the lens group, then ArrowRight selects Cleanup and focus follows.
   for (let i = 0; i < 10; i++) {
     if (await page.evaluate(() => document.activeElement?.hasAttribute('data-lens'))) break;
     await page.keyboard.press('Tab');
@@ -277,7 +267,6 @@ test('cleanup journey: lens, findings, focus, dismiss, reload, copy, back to str
   await expect(statusCoverage(page)).toContainText('Usage counters cover');
   await expect(page.locator('g.tile.ghost').first()).toBeAttached();
 
-  // Findings tab → first "Unused tables" row → focus view on that table, drawn as a ghost with a subtitle.
   await page.getByRole('tab', { name: /^Findings/ }).click();
   const heading = page.locator('[data-rule-heading="unused-table"]');
   await expect(heading).toContainText('Unused tables');
@@ -290,7 +279,6 @@ test('cleanup journey: lens, findings, focus, dismiss, reload, copy, back to str
   await expect(box).toHaveClass(/ghost/);
   await expect(box.locator('[data-subtitle]')).toBeVisible();
 
-  // Dismissing the finding removes the ghost, and the dismissal survives a reload.
   await row.locator('[data-action="dismiss"]').click();
   await expect(table(page, subject)).not.toHaveClass(/ghost/);
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /^verdant:[0-9a-f]{64}$/.test(k) && localStorage.getItem(k)!.includes('unused-table')).length)).toBe(1);
@@ -307,7 +295,6 @@ test('cleanup journey: lens, findings, focus, dismiss, reload, copy, back to str
   const unused = md.split('\n## ').find((sec) => sec.startsWith('Unused tables'))!;
   expect(unused, 'a dismissed finding is not exported').not.toContain(`| ${subject} |`);
 
-  // Back to Structure: no cleanup styling, no coverage line, and the map is where it was.
   await lensRadio(page, 'structure').click();
   await expect(statusCoverage(page)).toHaveCount(0);
   await expect(page.locator('.stage .ghost')).toHaveCount(0);

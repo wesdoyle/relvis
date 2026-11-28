@@ -20,10 +20,8 @@ export class LiveExtractError extends Error {
 export const asConnectionOptions = (conn: string | ConnectionOptions): ConnectionOptions => (typeof conn === 'string' ? { url: conn } : conn);
 
 /**
- * Connects and runs `fn` inside one repeatable-read, read-only transaction (every query sees the same catalog
- * snapshot) with the production-safety limits applied: statement_timeout, lock_timeout 5s,
- * idle_in_transaction_session_timeout 60s. The session itself starts with default_transaction_read_only and the
- * application name (visible to DBAs in pg_stat_activity). One connection, closed afterwards.
+ * Connects and runs `fn` inside one repeatable-read, read-only transaction, so every query sees the same snapshot,
+ * with statement_timeout, lock_timeout 5s and idle_in_transaction_session_timeout 60s. One connection, closed after.
  */
 export async function withSession<T>(conn: string | ConnectionOptions, opts: SessionOptions, fn: (tx: TransactionSql, r: ResolvedConnection) => Promise<T>): Promise<T> {
   const r = resolveConnection(asConnectionOptions(conn), opts.env ?? process.env);

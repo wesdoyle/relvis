@@ -23,10 +23,8 @@ export function commonPrefix(names: string[]): string | null {
 const stripNumericSuffix = (name: string) => name.replace(/(?:_\d+)+$/, '') || name;
 
 /**
- * Cluster name: the hub's name when the cluster contains a hub (`hubName`, its highest-degree hub); else the
- * longest common prefix shared by at least 60% of member names; else the most frequent leading name token if at least
- * 40% of members share it (ties: code-unit order); else the highest-degree member's name. Trailing numeric suffixes
- * are stripped from the result.
+ * Cluster name: the hub's name, else the longest prefix shared by 60% of members, else the leading token shared by
+ * 40% of members (ties in code-unit order), else the highest-degree member's name, each less trailing numeric suffixes.
  */
 export function clusterName(names: string[], topName: string, hubName?: string): string {
   if (hubName) return stripNumericSuffix(hubName);
@@ -42,10 +40,8 @@ export function clusterName(names: string[], topName: string, hubName?: string):
 const isViewKind = (k: string) => k === 'view' || k === 'materialized_view';
 
 /**
- * Clusters. Partitions are folded into their root parent (their FKs count as the parent's, they take no part
- * in Louvain or naming, and they join the parent's cluster at the end). Views and materialized views attach to the
- * same-schema cluster most of their view-dependency targets belong to (ties: smallest cluster id in code-unit order);
- * they are unlinked only when they reference nothing clustered.
+ * Clusters. Partitions fold into their root (their FKs count as the root's, and they join its cluster at the end).
+ * Views attach to the same-schema cluster most of their dependencies belong to; unlinked when they reference nothing.
  */
 export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analysis['hubs'], options: AnalyzeOptions): { clusters: Cluster[]; tableCluster: Record<string, string> } {
   const o = resolveAnalyzeOptions(options);
@@ -93,8 +89,8 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       const best = others.map((m) => [edgesBetween(small, m), m] as const).sort((a, b) => b[0] - a[0] || a[1].length - b[1].length)[0]!;
       best[1].push(...small); groupList = others; changed = true;
     }
-    // attach hubs and reduced-graph-isolated tables to the group they have the most edges to (audit edges count here);
-    // repeat so tables whose only neighbor is a not-yet-attached hub follow it. Unlinked only when no edge reaches a group.
+    // attach hubs and isolated tables to the group they share the most edges with (audit edges count here); repeated
+    // so a table whose only neighbor is a not-yet-attached hub follows it
     const full = buildFkGraph(core, folded);
     let left = pending.sort(compareStrings);
     for (let progress = true; progress && left.length > 0;) {
@@ -118,9 +114,8 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       let id = `${schema}:${slug(base)}`; let n = 2;
       while (used.has(id)) { id = `${schema}:${slug(base)}-${n++}`; }
       used.add(id);
-      // Two clusters of one schema can derive the same name (two `invoice` communities); the later one is told apart by its
-      // highest-degree member whose name is not the shared name itself, so the map and rail never show the same label twice
-      // in a schema. Ids keep the `-2` form.
+      // Two clusters of one schema can derive the same name; display names are made unique so the map never shows
+      // one label twice in a schema. Ids keep the `-2` form.
       const name = uniqueClusterName(base, byDegree.map((x) => x.slice(schema.length + 1)), usedNames);
       usedNames.add(name);
       const cluster: Cluster = { id, schema, name, tables: [] };
@@ -152,16 +147,14 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
     for (const m of unlinked) add(cluster, m);
     clusters.push(cluster); byId.set(cluster.id, cluster);
   }
-  // Partitions join their root parent's cluster.
   for (const [p, root] of roots) add(byId.get(tableCluster[root]!)!, p);
   for (const k of clusters) k.tables.sort(compareStrings);
   return { clusters: clusters.sort((a, b) => compareStrings(a.id, b.id)), tableCluster };
 }
 
 /**
- * A display name not in `used`: `base` itself, else `base (<member>)` for the first member (highest degree first) whose
- * name differs from `base` and gives a free label, else `base (2)`, `base (3)`, ... when no member name helps (a group
- * whose only members carry the shared name).
+ * A display name not in `used`: `base`, else `base (<member>)` for the first member (highest degree first) whose name
+ * differs from `base` and is free, else `base (2)`, `base (3)`, ...
  */
 export function uniqueClusterName(base: string, membersByDegree: string[], used: ReadonlySet<string>): string {
   if (!used.has(base)) return base;

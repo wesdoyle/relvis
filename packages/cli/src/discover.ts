@@ -1,5 +1,5 @@
-// Where the context command finds its schema document. The two surfaces that answer agent queries (this CLI and the
-// MCP server) look in the same places in the same order so that an agent configured for one works with the other.
+// Where the context command finds its schema document. The CLI and the MCP server look in the same places in the same
+// order, so a setup that works for one works for the other.
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,10 +15,8 @@ const isFile = (p: string): boolean => {
 };
 
 /**
- * --schema, then VERDANT_SCHEMA, then ./verdant/schema.json, then ./schema.json. An explicit flag or variable naming
- * a missing file is an error naming it; nothing found lists what was tried and the command that would create one.
- * Exit code 1: a missing document is not a usage error. An empty --schema is a path that cannot be read; an empty
- * VERDANT_SCHEMA is the same as an unset one, the usual meaning of an empty variable.
+ * --schema, then VERDANT_SCHEMA, then ./verdant/schema.json, then ./schema.json. Exit code 1: a missing document is not
+ * a usage error. An empty --schema is a path that cannot be read; an empty VERDANT_SCHEMA is the same as an unset one.
  */
 export function discoverDocument(explicit: string | undefined, env: NodeJS.ProcessEnv, cwd: string): string {
   const named: [string | undefined, string][] = [[explicit, '--schema'], [env['VERDANT_SCHEMA'] || undefined, 'VERDANT_SCHEMA']];

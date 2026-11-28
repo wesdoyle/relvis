@@ -5,8 +5,8 @@ import { resolveSelection } from '~/utils/selection';
 import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
 import type { Rect } from '~/utils/viewport';
 import type { NoticeItem } from '~/components/Notices.vue';
-// A static site opened as `…/index.html` (from disk, or a host that does not hide the file name) is the same root view;
-// navigation keeps the path it was loaded under (see useViewState).
+// A static site opened as `…/index.html` is the same root view; navigation keeps the path it was loaded under (see
+// useViewState).
 definePageMeta({ alias: ['/index.html'] });
 const { doc, error, loading, mode, reload } = useSchemaDocument();
 const { state, notices: urlNotices, update, focus, toMap } = useViewState();
@@ -62,8 +62,8 @@ function closePalette() { if (!paletteOpen.value) return; paletteOpen.value = fa
 function onPaletteQuery(q: string) { update({ q: q || null }, { replace: true }); }
 function pickHit(hit: SearchHit, mods: { shift: boolean }) {
   paletteOpen.value = false;
-  // Typing replaced the current entry with one carrying `q`; take it out of that entry before the pick pushes a new one,
-  // or back would return to it and reopen the palette.
+  // Take `q` out of the current history entry before the pick pushes a new one, or back would return to it and reopen
+  // the palette.
   if (state.value.q !== null) update({ q: null }, { replace: true });
   const table = hit.kind === 'type' ? null : (hit.table ?? hit.id);
   if (pendingPathStart.value && table && completePath(table)) return;
@@ -72,30 +72,23 @@ function pickHit(hit: SearchHit, mods: { shift: boolean }) {
   else if (hit.kind === 'column') update({ view: 'focus', t: hit.table ?? null, sel: hit.id, c: null, q: null });
   else update({ sel: hit.id, q: null });
 }
-// A page loaded with `q` in the URL reopens the palette with that query once the schema is available.
 let qChecked = false;
 watch(doc, (d) => { if (d && !qChecked) { qChecked = true; if (state.value.q && !paletteOpen.value) openPalette(); } }, { immediate: true });
 
-/** The canvas view on screen (its navigable nodes, whole-scene fit, centring and visible area). */
 const activeView = ref<NavigableView | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const within = (outer: Rect, r: Rect) => outer.x <= r.x && outer.y <= r.y && outer.x + outer.width >= r.x + r.width && outer.y + outer.height >= r.y + r.height;
-/** The element of a navigable item: a table box or tile, or (map) a cluster header. */
 function navEl(id: string): SVGElement | null {
   const sel = id.startsWith(CLUSTER_NAV_PREFIX) ? `[data-cluster="${CSS.escape(id.slice(CLUSTER_NAV_PREFIX.length))}"] [data-cluster-header]` : `[data-table="${CSS.escape(id)}"]`;
   return stageEl.value?.querySelector<SVGElement>(sel) ?? null;
 }
-/** The navigable item under keyboard focus on the canvas, if any (a tile, table box or cluster header). */
 function domFocusedItem(): string | null {
   const el = document.activeElement;
   if (!(el instanceof Element) || !stageEl.value?.contains(el)) return null;
   if (el.closest('[data-cluster-header]')) { const c = el.closest('[data-cluster]')?.getAttribute('data-cluster'); return c ? clusterNavId(c) : null; }
   return el.closest('[data-table]')?.getAttribute('data-table') ?? null;
 }
-/**
- * Selects an item by keyboard (a table, or on the map a cluster header, which selects the cluster) and pans it into
- * view; when focus is on the canvas, focus moves with the selection.
- */
+// Keyboard selection pans the item into view; when focus is on the canvas, focus moves with the selection.
 async function selectByKey(n: NavNode) {
   const moveFocus = !!stageEl.value && stageEl.value.contains(document.activeElement);
   update({ sel: n.kind === 'cluster' ? n.id.slice(CLUSTER_NAV_PREFIX.length) : n.id }, { replace: true });
@@ -109,7 +102,6 @@ async function selectByKey(n: NavNode) {
   await pan; await nextTick();
   navEl(n.id)?.focus();
 }
-/** A rail pick selects the table and, on the map, pans its tile into view at the current zoom. */
 function selectFromRail(id: string) {
   update({ sel: id });
   const v = activeView.value; if (state.value.view !== 'map' || !v) return;
@@ -130,7 +122,6 @@ function onArrow(dir: Direction) {
     else if (state.value.view === 'focus' && state.value.t && ids.has(state.value.t)) from = state.value.t; // a column or relationship is selected
   }
   if (!from) {
-    // Nothing to move from (map with nothing selected here): start at the item nearest the middle of the view.
     const r = v.visibleRect; const id = nearestTo(nodes, r.x + r.width / 2, r.y + r.height / 2);
     const n = nodes.find((x) => x.id === id); if (n) void selectByKey(n);
     return;
@@ -170,10 +161,8 @@ useKeyboard({
 });
 const reportOpen = ref(false);
 const openReport = () => { reportOpen.value = true; };
-// Picking a linked table in the report closes it and selects that table.
 function reportSelect(id: string) { reportOpen.value = false; update({ sel: id }); }
 
-// Page notices: URL problems, unavailable storage, and the import / resume offers (each dismissible).
 const offers = useStartupOffers(fingerprint, personal);
 const dismissed = ref(new Set<string>());
 const dismissNotice = (id: string) => { dismissed.value = new Set(dismissed.value).add(id); offers.dismiss(id); };
@@ -187,7 +176,6 @@ const noticeItems = computed<NoticeItem[]>(() => {
 });
 // Stored hidden ids can name tables this schema version no longer has; counts only include tables that exist.
 const hiddenKnown = computed(() => new Set([...hidden.value].filter((id) => knownTables.value.has(id))));
-// The strip reports what the view on screen draws (map tiles, or the focus scene); nothing while it is laid out.
 const counts = computed(() => activeView.value?.counts ?? null);
 const { chips, removeChip } = useChips({ state, update, hiddenKnown, showHidden, clearHidden: personal.clearHidden, setShowHidden: personal.setShowHidden });
 </script>

@@ -37,7 +37,7 @@ describe('extractDump', () => {
     expect(p1.partitionBound).toMatch(/^FOR VALUES FROM/);
     expect(c.sequences.find((s) => s.id === 'public.actor_actor_id_seq')).toMatchObject({ ownedBy: null });
   });
-  it('honors schema filters and warns on external FK targets (Review Focus 2)', async () => {
+  it('honors schema filters and warns on external FK targets', async () => {
     const sql = tiny + '\n' + tinyExtra;
     const c = await extractDump(sql, { includeSchemas: ['other'] });
     expect(c.tables.every((t) => t.schema === 'other')).toBe(true);

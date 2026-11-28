@@ -102,9 +102,8 @@ describe('budget honored at every size', () => {
       let previous = full.tokens;
       for (const budget of budgets) {
         const a = q(ctx, { budget });
-        // The budget holds unless even the minimal form is over it (reporting a removal can cost more than it saves,
-        // so the minimal form of a one-line answer is the whole answer); nothing is ever longer than the full answer,
-        // and an answer that omits nothing is the full answer.
+        // The budget holds unless even the minimal form is over it (reporting a removal can cost more than it saves);
+        // nothing is ever longer than the full answer, and an answer that omits nothing is the full answer.
         expect(a.tokens, `${name} at budget ${budget}`).toBeLessThanOrEqual(Math.max(budget, minimal.tokens));
         expect(a.tokens).toBeLessThanOrEqual(full.tokens);
         if (a.omitted.length === 0) expect(a.tokens).toBe(full.tokens);

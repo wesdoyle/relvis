@@ -1,7 +1,5 @@
-// Connection settings for the live extractor (Node only; not part of @verdant/core/browser).
-// Resolution follows libpq where it matters for hosted databases: explicit option, then the connection string, then
-// PG* environment variables, then the password file, then defaults. The password is never enumerable on the resolved
-// object, so it cannot leak through JSON.stringify, util.inspect or object spreads.
+// Connection settings for the live extractor (Node only; not part of @verdant/core/browser). Resolution follows libpq:
+// explicit option, then the connection string, then PG* environment variables, then the password file, then defaults.
 import { readFileSync, statSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -31,7 +29,7 @@ export interface ResolvedConnection {
   port: number;
   database: string;
   user: string;
-  /** Non-enumerable. */
+  /** Non-enumerable, so it cannot leak through JSON.stringify, util.inspect or object spreads. */
   readonly password: string | undefined;
   passwordSource: 'option' | 'url' | 'env' | 'pgpass' | null;
   sslmode: SslMode;
@@ -97,10 +95,7 @@ function settleHostaddr(f: Fields, side: { hostaddr?: string }, notes: string[])
 
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 
-/**
- * Query string pairs, decoded with decodeURIComponent only: unlike URLSearchParams, `+` stays a plus sign (a password
- * such as `a+b` must survive) and only %-sequences are decoded.
- */
+/** Query string pairs decoded with decodeURIComponent only: unlike URLSearchParams, `+` in a password stays a plus. */
 function queryPairs(search: string): [string, string][] {
   const q = search.replace(/^\?/, '');
   if (!q) return [];
@@ -114,9 +109,8 @@ const AMBIGUOUS = 'the password appears to contain an unencoded / ? or #; percen
 
 /**
  * An unencoded `/`, `?` or `#` in the password ends the URL authority early, so the rest of the password would be read
- * as host, port, database or parameter names (and could then appear in messages). Detects an `@` after the authority
- * (in the path, in a query parameter before its `=`, or in a value when a host-with-path follows it) and any `#`: connection URLs have no fragment, so a `#` can
- * only be part of a password (otherwise everything after it would be silently dropped).
+ * as host, database or parameter names and could appear in messages. Detected by an `@` after the authority, or any
+ * `#` (connection URLs have no fragment).
  */
 function rejectAmbiguousAuthority(conn: string): void {
   const m = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*(.*)$/is.exec(conn);
@@ -278,10 +272,7 @@ function pgpassLookup(file: string, r: { host: string; port: number; database: s
   return undefined;
 }
 
-/**
- * Resolves the connection: explicit option → value from `url` → PG* environment variables → the password file
- * (password only; `PGPASSFILE` or `~/.pgpass`) → defaults.
- */
+/** Resolves the connection: option → `url` → PG* environment → password file (`PGPASSFILE` or `~/.pgpass`) → defaults. */
 export function resolveConnection(opts: ConnectionOptions, env: NodeJS.ProcessEnv = process.env): ResolvedConnection {
   const notices: string[] = [];
   const fromUrl: ParsedConnection = opts.url ? parseConnectionString(opts.url) : { fields: {}, ignored: [], notes: [] };
@@ -390,7 +381,7 @@ export function postgresOptions(r: ResolvedConnection): Options<Record<string, n
   } as Options<Record<string, never>>;
 }
 
-/** Every resolved field except the password, for handing to another process (the password goes separately, via PGPASSWORD). */
+/** Every resolved field except the password, for handing to another process (the password goes via PGPASSWORD). */
 export function connectionForChild(r: ResolvedConnection): ConnectionOptions {
   return {
     host: r.host, port: r.port, database: r.database, user: r.user, sslmode: r.sslmode,
@@ -406,9 +397,8 @@ export function connectionLabel(r: ResolvedConnection): { host: string; database
 }
 
 /**
- * An error message with connection URLs and key=value passwords masked. If the message still contains the password
- * itself, the text is withheld entirely (replacing the password in place could reveal it, e.g. a password "per" in
- * "permission denied"); only the error code or class remains.
+ * An error message with credentials masked. A message that still contains the password is withheld entirely, leaving
+ * only the error code or class: replacing it in place could reveal it (a password "per" in "permission denied").
  */
 export function sanitizeConnectionError(e: unknown, r?: ResolvedConnection): string {
   const msg = maskCredentials(String((e as Error)?.message ?? e));

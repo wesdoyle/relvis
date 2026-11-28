@@ -30,7 +30,7 @@ async function seededBackwards(focus: string, foldPartitions: boolean): Promise<
 
 describe('focus layout with real ELK', () => {
   // Real ELK in node can stall on some hosts; run it with VERDANT_ELK_TESTS=1.
-  it.runIf(process.env.VERDANT_ELK_TESTS === '1')('a seeded depth 1 -> 2 re-layout keeps every referenced table left of its referencing table (spec 8.2)', async () => {
+  it.runIf(process.env.VERDANT_ELK_TESTS === '1')('a seeded depth 1 -> 2 re-layout keeps every referenced table left of its referencing table', async () => {
     const counts: Record<string, { backwards: number; total: number }> = {};
     // Folded is what the explorer shows; unfolded keeps the seven payment partitions and is the harder case.
     for (const fold of [true, false]) for (const focus of ['public.address', 'public.inventory', 'public.customer', 'public.film']) {

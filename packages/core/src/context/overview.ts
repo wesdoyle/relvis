@@ -86,12 +86,12 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     const unlisted = [...byRule.keys()].filter((r) => !ordered.includes(r)).sort(compareStrings);
     const perRule: Item[] = [...ordered, ...unlisted].map((rule) => {
       const n = byRule.get(rule)!;
-      // Confidence is only worth a word when it is less than full: a short counter window or a replica lowers every usage finding at once.
+      // Confidence is only worth a word when it is less than full: a short window or a replica lowers every usage finding.
       const below = [n.confidence.medium ? `medium ${n.confidence.medium}` : '', n.confidence.low ? `low ${n.confidence.low}` : ''].filter(Boolean);
       const confidence = below.length ? `; confidence ${below.join(', ')}` : '';
       return { text: `${rule}: ${n.total} (high ${n.high}, medium ${n.medium}, low ${n.low}${confidence})`, data: { rule, ...n } };
     });
-    // The coverage line comes first and is never cut: a reader who sees counts without the window they were measured over misreads them.
+    // The coverage line comes first and is never cut: counts without the window they were measured over are misread.
     sections.push({
       id: 'findings',
       title: `Cleanup findings (${cleanup.length})`,

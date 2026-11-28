@@ -42,7 +42,7 @@ describe('buildFocusGraph', () => {
     const { meta } = buildFocusGraph(doc, nb, { folded: new Set(), includeViews: true });
     expect([...meta.edges.values()].some((e) => e.kind === 'view' && e.from === 'app.open_tasks')).toBe(true);
   });
-  it('skips relationships whose tables are missing (Review Focus 1) and keeps mutual FKs distinct (Review Focus 3)', () => {
+  it('skips relationships whose tables are missing and keeps mutual FKs distinct', () => {
     const d2 = structuredClone(doc);
     d2.analysis.relationships.push({ id: 'x', from: 'app.users', fromColumns: ['id'], to: 'gone.t', toColumns: ['id'], fromCardinality: 'many', fromOptional: false, audit: false });
     d2.analysis.relationships.push({ id: 'app.users.mutual', from: 'app.users', fromColumns: ['id'], to: 'app.profiles', toColumns: ['user_id'], fromCardinality: 'one', fromOptional: false, audit: false });
@@ -52,7 +52,7 @@ describe('buildFocusGraph', () => {
     const ids = graph.edges!.filter((e) => e.id.includes('profiles') || e.id.includes('mutual')).map((e) => e.id);
     expect(new Set(ids).size).toBe(2);
   });
-  it('zero-column table has no ports (Review Focus 2)', () => {
+  it('zero-column table has no ports', () => {
     const d2 = structuredClone(doc);
     d2.catalog.tables.push({ id: 'app.empty', schema: 'app', name: 'empty', kind: 'table', comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] });
     const nb = { tables: ['app.empty'], relationships: [], truncated: {}, junctionEdges: [] };

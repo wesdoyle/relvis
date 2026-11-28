@@ -3,10 +3,8 @@ import type { SchemaDocument as Doc } from '@verdant/core/browser';
 import type { MapScene as Scene } from '~/utils/mapLayout';
 import type { Transform } from '~/utils/viewport';
 import { mapSceneKey } from '~/utils/mapSceneCache';
-// Module scope, shared across mounts: the map layout depends only on the document, so returning from a focus view
-// reuses the last one (and the transform the reader left it at) instead of re-laying out and re-framing. Keyed like the
-// session cache (fingerprint, layout inputs and layout version) when the document has a fingerprint, else by the
-// document object itself.
+// Module scope, shared across mounts: returning from a focus view reuses the last map layout and the transform the
+// reader left it at. Keyed like the session cache when the document has a fingerprint, else by the document object.
 interface MapCacheEntry { scene: Scene; fallback: boolean; transform?: Transform }
 let byKey: { key: string; entry: MapCacheEntry } | null = null;
 let byDocument = new WeakMap<Doc, MapCacheEntry>();
@@ -115,14 +113,12 @@ const ribbons = computed(() => (scene.value?.ribbons ?? []).map((r) => ({ ...r, 
 const maxCount = computed(() => Math.max(1, ...ribbons.value.map((r) => r.shown)));
 // Screen-pixel widths (non-scaling stroke), thinned when zoomed far out so ribbons do not outweigh the clusters.
 const ribbonWidth = (n: number, k: number) => (1.5 + 6 * Math.sqrt(n / maxCount.value)) * Math.min(1, Math.max(0.35, k / 0.2));
-// Ribbons to hub clusters (linked to much of the map) are drawn faintly so the remaining structure stays visible;
-// hovering or framing a hub draws its ribbons in full.
-// From the unfiltered ribbons, so toggling audit edges does not change which ribbons are faint.
+// Ribbons to hub clusters are drawn faintly so the rest of the structure stays visible; hovering or framing a hub draws
+// its ribbons in full. From the unfiltered ribbons, so toggling audit edges does not change which ribbons are faint.
 const hubIds = computed(() => hubClusters(scene.value?.ribbons ?? [], scene.value?.clusters.length ?? 0));
 const degree = computed(() => { const m = new Map<string, number>(); for (const r of scene.value?.ribbons ?? []) { m.set(r.from, (m.get(r.from) ?? 0) + 1); m.set(r.to, (m.get(r.to) ?? 0) + 1); } return m; });
 const viaHub = (r: { from: string; to: string }) => (hubIds.value.has(r.from) || hubIds.value.has(r.to)) && !(state.value.c && (r.from === state.value.c || r.to === state.value.c));
 
-// Hovering a cluster highlights its ribbons and the clusters at their other ends.
 const hoverCluster = ref<string | null>(null);
 const linked = computed(() => {
   const h = hoverCluster.value; const s = new Set<string>(); if (!h) return s;
@@ -130,7 +126,6 @@ const linked = computed(() => {
   return s;
 });
 
-/** Tables drawn in a cluster: its tiles less the hidden ones. Header counts use this. */
 function drawnCount(c: MapCluster): number { let n = 0; for (const t of c.tiles) if (!hiddenSet.value.has(t.id)) n++; return n; }
 function headerFor(c: MapCluster): { schema: string; name: string } {
   const label = nameOf(c);
@@ -170,11 +165,9 @@ function overviewLabel(c: MapCluster, k: number): PlacedLabel | undefined {
   if (!placedFor || placedFor.k !== kq || placedFor.inputs !== inputs) placedFor = { k: kq, inputs, labels: new Map(placeOverviewLabels(inputs, kq, measure).map((l) => [l.id, l])) };
   return placedFor.labels.get(c.id);
 }
-/**
- * Under the cleanup lens, zoomed out (where tiles are too small to show their shading), each overview label sits on a
- * chip tinted by the cluster's share of drawn tables with findings, with a pill giving that count. The chip and pill
- * are drawn around the label as placed, so label placement is the same under both lenses.
- */
+// Zoomed out under the cleanup lens, each overview label sits on a chip tinted by the cluster's share of drawn tables
+// with findings, with a pill giving that count. Both are drawn around the label as placed, so placement is the same
+// under both lenses.
 interface Chip { band: ScoreBand; x: number; y: number; width: number; height: number; rx: number; pill: { x: number; y: number; width: number; height: number; text: string; px: number } | null }
 const clusterSignal = computed<Map<string, { band: ScoreBand; count: number }> | null>(() => {
   const fc = findingCounts.value; if (!fc) return null;
@@ -202,10 +195,7 @@ function overviewChip(c: MapCluster, k: number): Chip | null {
 const noTables = new Set<string>();
 const hiddenSet = computed(() => props.hidden ?? noTables);
 const dimmedSet = computed(() => props.dimmedTables ?? noTables);
-/**
- * What keyboard navigation moves among: cluster headers (kind 'cluster') and drawn tiles, of the framed cluster only when
- * one is framed, else of the whole map; as world rectangles (tile offsets are relative to their cluster).
- */
+/** Keyboard navigation items: cluster headers and drawn tiles, of the framed cluster only when one is framed. */
 const navScene = computed<NavScene | null>(() => {
   const s = scene.value; if (!s) return null;
   const framed = s.clusters.find((c) => c.id === state.value.c);
@@ -218,7 +208,6 @@ const navScene = computed<NavScene | null>(() => {
 });
 const visibleRect = computed<Rect>(() => canvas.value?.visibleRect ?? { x: 0, y: 0, width: 0, height: 0 });
 const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
-// The minimap is only useful when part of the map is out of view.
 const showMinimap = computed(() => !!scene.value && scene.value.clusters.length > 0 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
 const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas.value?.centerOn(x, y, animate) ?? Promise.resolve();
 const counts = computed<StatusCounts | null>(() => (scene.value ? mapCounts(props.doc, hiddenSet.value, state.value.audit) : null));
@@ -231,9 +220,8 @@ function tableRect(id: string): Rect | null {
 }
 defineExpose({ navScene, fit: refit, centerOn, visibleRect, counts, tableRect } satisfies NavigableViewExpose);
 /**
- * The whole map is one tab stop (Tab moves past it to the inspector; arrows move within it): the selected tile if it is
- * drawn, else the map item (header or tile) last focused, else the first cluster header in reading order. Only items in
- * rendered clusters (those in view) qualify, so the stop always exists in the DOM.
+ * The whole map is one tab stop: the selected tile if drawn, else the item last focused, else the first cluster header
+ * in reading order. Only items in rendered (in-view) clusters qualify, so the stop always exists in the DOM.
  */
 const lastFocused = ref<string | null>(null);
 function onItemFocus(id: string) { if (lastFocused.value !== id) lastFocused.value = id; }
@@ -283,8 +271,8 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
               </template>
             </g>
           </template>
-          <!-- Zoomed out, tile text is too small to read: cluster names are drawn at a constant screen size instead, at
-               every zoom below the full level (a large map opens below 15%, and must still be readable there). -->
+          <!-- Below full detail, cluster names are drawn at a constant screen size: a large map opens below 15% and
+               must stay readable there. -->
           <g v-if="lod !== 'full'" class="overview" aria-hidden="true">
             <template v-for="c in scene.clusters" :key="c.id">
               <template v-if="isVisible(c) && overviewLabel(c, k)">

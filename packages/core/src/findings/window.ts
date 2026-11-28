@@ -10,10 +10,9 @@ export function laterIso(a: string | null, b: string | null): string | null {
 }
 
 /**
- * The period the cumulative counters cover. Before PostgreSQL 15 a server restart clears the counters, so the window
- * starts at the later of the last reset and the server start. From 15 the counters survive clean restarts, so the last
- * reset is the start; without a recorded reset only the server start is known, which makes the window a lower bound.
- * Derived from the stats context rather than stored, so it always matches the counters it describes.
+ * The period the cumulative counters cover. Before PostgreSQL 15 a restart clears the counters, so the window starts
+ * at the later of the last reset and the server start. From 15 the counters survive restarts, so the last reset is the
+ * start; without a recorded reset only the server start is known, which makes the window a lower bound.
  */
 export function statsWindow(ctx: Pick<StatsContext, 'collectedAt' | 'statsReset' | 'serverStartedAt' | 'serverVersionNum'>): { start: string | null; days: number | null; lowerBound: boolean } {
   const pre15 = ctx.serverVersionNum < 150000;

@@ -249,7 +249,7 @@ describe('fix round 2: ambiguous ?k=v passwords, counted notices', () => {
       for (const frag of ['evil', 'dbname', 'db.example.com', 'k2', '12']) expect(msg).not.toContain(frag);
     });
   }
-  it('rejects the review\'s CLI example', () => {
+  it('rejects a URL with an @ after the authority as ambiguous', () => {
     expect(() => parseConnectionString('postgres://127.0.0.1:12?b=c@db.example.invalid/app')).toThrow(ConnectionConfigError);
   });
   it.each([

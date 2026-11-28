@@ -5,10 +5,7 @@ interface AConst { ival?: { ival?: number }; sval?: { sval?: string }; fval?: { 
 type TypmodNode = { A_Const?: AConst; ColumnRef?: { fields: Array<Partial<StringNode>>; location?: number } } & Record<string, { location?: number } | undefined>;
 export interface TypeName { names: StringNode[]; typmods?: TypmodNode[]; arrayBounds?: unknown[]; typemod?: number }
 
-/**
- * One type modifier rendered by node kind. With `source` (the UTF-8 dump text), identifiers keep their source spelling
- * (PostGIS `Point`; the parser lowercases it) and unknown node kinds are sliced from the source.
- */
+/** One type modifier. With `source`, identifiers keep their spelling (the parser lowercases PostGIS `Point`). */
 function formatModifier(m: TypmodNode, source?: Buffer): string {
   const k = m.A_Const;
   if (k) {

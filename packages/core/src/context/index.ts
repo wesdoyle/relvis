@@ -32,10 +32,8 @@ const NEAREST = 5;
 const NEAREST_WINDOW = NEAREST * 10;
 
 /**
- * The five agent queries over one document. Options given here hold for every call; a call's options override them,
- * and a budget neither gives falls back to the query's default. The search index, which search and every "nearest
- * match" error need, is built on first use and shared, so a long-lived server pays for it once per document load.
- * The document is read as given and must not be changed afterwards: a reload creates a new context.
+ * The five queries over one document. Base options hold for every call and a call's options override them. The
+ * search index is built on first use and shared. The document must not change afterwards: a reload makes a new context.
  */
 export function createContext(doc: SchemaDocument, base: ContextOptions = {}): SchemaContext {
   let index: SearchIndex | null = null;

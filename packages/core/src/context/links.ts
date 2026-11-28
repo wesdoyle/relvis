@@ -1,7 +1,6 @@
 /**
- * A link to the explorer view that shows the same thing as an answer. The keys are the explorer's URL view state
- * (`view`, `t`, `d`, `path`, `q`, `c`, `lens`); apps/explorer/test/contextLinks.test.ts parses every link produced here.
- * Relative (`?view=…`) unless a site URL is given, then absolute to that site's index.html.
+ * A link to the explorer view that shows the same thing as an answer; the keys are the explorer's URL view state, and
+ * apps/explorer/test/contextLinks.test.ts parses every link produced here. Relative unless a site URL is given.
  */
 export function explorerLink(params: Record<string, string>, siteUrl?: string | null): string {
   const q = new URLSearchParams(params).toString();

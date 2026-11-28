@@ -12,9 +12,8 @@ import { ContextError, type ContextOptions, type Draft, type Item, type Section,
 const MAX_PATHS = 3;
 
 /**
- * The relationships in terms of partition roots, as the explorer's find-path view walks them: a partition's key counts
- * as its root's, and a key several partitions declare alike is kept once. They are handed over in id order, so the
- * one kept, and so the path that names it, is the same however the document lists them.
+ * The relationships in terms of partition roots: a partition's key counts as its root's, and a key several partitions
+ * declare alike is kept once. Walked in id order, so the one kept is the same however the document lists them.
  */
 function foldedRelationships(doc: SchemaDocument, parts: Map<string, string>): Relationship[] {
   const fold = (id: string): string => parts.get(id) ?? id;
@@ -33,8 +32,7 @@ function foldedRelationships(doc: SchemaDocument, parts: Map<string, string>): R
 
 /**
  * The shortest join paths through declared foreign keys between two tables, each as an ordered list of join
- * conditions; when there is none, the answer says so and lists the relationships the column names imply instead.
- * Partition ids resolve to their root, and the partitions' keys are walked as the root's.
+ * conditions; when there is none, the relationships the column names imply are listed instead.
  */
 export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: ContextOptions, nearest: (q: string) => string[]): Draft {
   const from = resolveTable(doc, fromId, nearest);
@@ -42,7 +40,7 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
   const a = from.id;
   const b = to.id;
   if (a === b) throw new ContextError(`path needs two different tables (both resolve to ${a})`, 'bad-argument');
-  // A partition note is part of the title, not a join line: "Join paths from X to Y (X_p1 is a partition of X; showing the root)".
+  // A partition note is part of the title, not a join line.
   const notes = [from.note, to.note].filter((n): n is string => n !== null);
   const noted = (title: string): string => (notes.length ? `${title} (${notes.join('; ')})` : title);
 
@@ -54,8 +52,7 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
 
   const sections: Section[] = [];
   if (paths.length) {
-    // Walking order: each hop is read from the table the walk stands on, so a key is written against its direction
-    // when the walk follows it from the many side.
+    // Each hop is read from the table the walk stands on, so a key followed from the one side is written reversed.
     const walks = paths.map((path) => {
       const tables = [a];
       for (const r of path) tables.push(r.from === tables.at(-1) ? r.to : r.from);

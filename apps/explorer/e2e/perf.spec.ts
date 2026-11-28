@@ -1,11 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { open, lastLayoutMs, median, percentile } from './helpers';
 
-// Performance budgets on the synthetic 500-table fixture. Every measurement is logged and attached to the report, so a
-// pass still shows how close it came. The budgets describe a developer machine; CI runners are slower (1.2 to 1.8 s first
-// paint on a two-core GitHub runner) and vary between runs, so VERDANT_PERF_SCALE multiplies the budgets there and the
-// suite still trips on regressions of the same order. The browser reports every main-thread task over 50 ms as a long
-// task; under a scale only tasks over 50 ms times the scale count, so a 52 ms task on a slow runner is not a failure.
+// Performance budgets on the synthetic 500-table fixture; every measurement is logged and attached to the report. The
+// budgets describe a developer machine: VERDANT_PERF_SCALE multiplies them on slower CI runners, including the 50 ms
+// long-task threshold, so a 52 ms task on a slow runner is not a failure.
 const scale = Number(process.env['VERDANT_PERF_SCALE'] ?? '1');
 const LONG_TASK_MS = 50 * scale;
 const BUDGET = { firstPaintMs: 1000 * scale, depth2LayoutMs: 300 * scale, longTasks: 0 };
@@ -19,9 +17,8 @@ function record(name: string, value: unknown) {
 }
 
 /**
- * Map first paint: from navigation start (performance.now() is relative to the document's time origin) to the frame
- * after the first [data-cluster] element is inserted, i.e. a requestAnimationFrame inside a requestAnimationFrame, so the
- * frame that contains it has been produced.
+ * Map first paint: navigation start to the frame after the first [data-cluster] element is inserted (a
+ * requestAnimationFrame inside a requestAnimationFrame, so the frame that contains it has been produced).
  */
 async function firstClusterPaint(page: Page, opts: { reload?: boolean; query?: string } = {}): Promise<number> {
   if (!opts.reload) await page.addInitScript(() => {
@@ -75,8 +72,8 @@ test('map first paint on reload (warm: the map scene is kept in sessionStorage),
   expect(median(runs)).toBeLessThan(BUDGET.firstPaintMs);
 });
 
-// Most synthetic tables reach the 40-table neighbor cap at depth 2; these include the ones with the most edges
-// (customer_attachment_29: 40 tables, 91 relationships) and the largest hub.
+// Most synthetic tables reach the 40-table neighbor cap at depth 2; these include the ones with the most edges and the
+// largest hub.
 const FOCI = ['analytics.customer_attachment_29', 'analytics.campaign_note_37', 'billing.invoice', 'core.tenants'];
 for (const t of FOCI) {
   test(`depth-2 focus layout under 300 ms: ${t} (cold page)`, async ({ page }) => {
@@ -114,10 +111,7 @@ test('depth 1 → 2 with + on a warm page: layout and time to the laid-out scene
   expect(ms!).toBeLessThan(BUDGET.depth2LayoutMs);
 });
 
-/**
- * Drags the canvas 40 steps while counting long tasks (main-thread tasks over 50 ms, which drop frames at 60 fps) and
- * recording requestAnimationFrame intervals.
- */
+/** Drags the canvas 40 steps, counting long tasks (main-thread tasks over 50 ms, which drop frames) and frame intervals. */
 async function measureDrag(page: Page): Promise<{ longTasks: number; longest: number; frames: number; p95: number; max: number }> {
   await page.evaluate(() => {
     const w = window as unknown as { __perf: { long: number[]; frames: number[]; stop: boolean } };

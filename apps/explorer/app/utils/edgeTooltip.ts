@@ -8,7 +8,7 @@ export function cardinalityText(r: Pick<Relationship, 'fromCardinality' | 'fromO
   return `${r.fromCardinality === 'many' ? 'many-to-one' : 'one-to-one'}, ${r.fromOptional ? 'optional' : 'mandatory'}`;
 }
 
-/** Text of the hover tooltip for a drawn edge (spec 9.2): for a foreign key its constraint name, column pairs, cardinality and actions. */
+/** Text of the hover tooltip for a drawn edge: for a foreign key its constraint name, column pairs, cardinality, actions. */
 export function edgeTooltip(doc: SchemaDocument, meta: EdgeMeta): { title: string; lines: string[] } {
   switch (meta.kind) {
     case 'fk': {

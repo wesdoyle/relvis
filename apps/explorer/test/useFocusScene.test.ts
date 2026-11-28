@@ -63,7 +63,7 @@ describe('useFocusScene', () => {
     await flush();
     f.st.value = { ...f.st.value, d: 2 }; await flush();
     expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.crossingMinimization.strategy']).toBe('INTERACTIVE');
-    // Cycle breaking and layering stay at their defaults so parents stay left of children (spec 8.2).
+    // Cycle breaking and layering stay at their defaults so parents stay left of children.
     expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBeUndefined();
     expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.cycleBreaking.strategy']).toBeUndefined();
     f.st.value = { ...f.st.value, t: 'app.teams', d: 1 }; await flush();

@@ -166,8 +166,8 @@ describe('verdant mcp', () => {
   });
 
   it('writes its own messages to stderr only', () => {
-    // A stray stdout line would not have broken the calls above: the SDK drops a line that is not JSON and calls
-    // onerror. The error list and the stdout copy, both checked in afterAll, are what catch it.
+    // A stray stdout line would not have broken the calls above; the error list and the stdout copy in afterAll catch
+    // it.
     expect(stderr).toContain(`serving tiny from ${schema}`);
     expect(stderr).not.toContain('"catalog"');
   });
@@ -197,7 +197,6 @@ describe('verdant mcp process lifetime', () => {
     expect(result, 'server did not exit within 1 s of stdin closing').not.toBeNull();
     expect(result).toEqual({ code: 0, signal: null });
     expect(Date.now() - ended).toBeLessThan(1000);
-    // Every stdout line is a protocol message.
     for (const line of out.split('\n').filter(Boolean)) expect(() => JSON.parse(line)).not.toThrow();
   });
 

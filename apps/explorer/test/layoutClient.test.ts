@@ -26,7 +26,7 @@ describe('layoutClient', () => {
     const r = await c.layout({ id: 'x', graph });
     expect(r.fallback).toBe(true); expect(r.graph.children?.[1]?.x).toBeGreaterThan(0);
   });
-  it('falls back when the worker crashes (Review Focus 5)', async () => {
+  it('falls back when the worker crashes', async () => {
     const c = createLayoutClient(() => new FakeWorker('crash') as unknown as Worker, gridLayout);
     const r = await c.layout({ id: 'x', graph });
     expect(r.fallback).toBe(true);

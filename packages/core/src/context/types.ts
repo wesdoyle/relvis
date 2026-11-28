@@ -40,7 +40,7 @@ export interface TruncationStep {
   drop: 'detail' | 'items';
 }
 
-/** What a query produces before the budget is applied. Items in every section are in importance order, most important first. */
+/** What a query produces before the budget is applied. Items in every section are in importance order. */
 export interface Draft {
   kind: QueryKind;
   args: Record<string, unknown>;

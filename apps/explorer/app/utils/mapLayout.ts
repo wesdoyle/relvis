@@ -2,7 +2,6 @@ import { partitionRoots, type SchemaDocument, type TableKind } from '@verdant/co
 import type { ElkNode, LayoutRequest, LayoutResult } from './layoutTypes';
 
 export const TILE_W = 150, TILE_H = 26, TILE_GAP = 6, CLUSTER_PAD = 16, CLUSTER_HEADER = 30;
-/** Minimum clear space between two cluster rectangles after layout. */
 export const CLUSTER_GAP = 48;
 /** Characters that fit in a tile label at 11.5px Inter, after the stripe and padding. */
 export const TILE_LABEL_CHARS = 21;
@@ -14,11 +13,8 @@ export interface MapRibbon { from: string; to: string; count: number; auditCount
 export interface MapScene { clusters: MapCluster[]; ribbons: MapRibbon[]; bounds: { x: number; y: number; width: number; height: number } }
 type TileOffsets = Map<string, Array<{ id: string; x: number; y: number }>>;
 
-/**
- * Tables drawn as tiles: every relation except partitions. Folding uses core's `partitionRoots`, the same rule core
- * clustering uses, so a root's tile stands for all its descendant partitions (sub-partitioned intermediates and
- * leaves) and carries their count.
- */
+// Tables drawn as tiles: every relation except partitions, which fold to their root with core's `partitionRoots` (the
+// rule clustering uses); the root's tile carries their count.
 function tileTables(doc: SchemaDocument): { shown: Set<string>; partitions: Map<string, number> } {
   const roots = partitionRoots(doc.catalog);
   const partitions = new Map<string, number>();
@@ -50,9 +46,8 @@ export function overlapPass(result: ElkNode): ElkNode {
 }
 
 /**
- * Runs the map layout. Stress places related clusters near each other but treats them as points, so a second
- * pass removes the overlaps it leaves (applyMapLayout's `separate` is a final guard). A single cluster needs no
- * layout and sits at the origin.
+ * Stress places related clusters near each other but treats them as points, so a second pass removes the overlaps it
+ * leaves (applyMapLayout's `separate` is a final guard). A single cluster needs no layout.
  */
 export async function layoutMap(graph: ElkNode, client: { layout: (r: LayoutRequest) => Promise<LayoutResult> }, id: string): Promise<{ graph: ElkNode; ms: number; fallback: boolean }> {
   if ((graph.children ?? []).length <= 1) return { graph: { ...graph, children: (graph.children ?? []).map((c) => ({ ...c, x: 0, y: 0 })) }, ms: 0, fallback: false };
@@ -65,10 +60,7 @@ export async function layoutMap(graph: ElkNode, client: { layout: (r: LayoutRequ
 
 type Box = { x: number; y: number; width: number; height: number };
 
-/**
- * Stress layout treats clusters as points, so large clusters can overlap. Push overlapping rectangles apart along the
- * axis of least overlap until every pair has at least `gap` clear space. Deterministic; cheap at a few hundred clusters.
- */
+/** Pushes overlapping rectangles apart along the axis of least overlap until every pair has `gap` clear space. */
 export function separate(boxes: Box[], gap = CLUSTER_GAP, maxIter = 200): void {
   for (let iter = 0; iter < maxIter; iter++) {
     let moved = false;
@@ -124,8 +116,8 @@ export function fitLabel(name: string, max = TILE_LABEL_CHARS): string {
 }
 
 /**
- * Clusters linked to at least a quarter of the map (and at least 8 clusters), such as a tenants or users cluster that
- * nearly every other cluster references. Their ribbons would cover the map, so the view draws them faintly.
+ * Clusters linked to at least a quarter of the map (and at least 8 clusters), such as a tenants cluster nearly every
+ * other cluster references. Their ribbons would cover the map, so the view draws them faintly.
  */
 export function hubClusters(edges: Array<{ from: string; to: string }>, clusterCount: number): Set<string> {
   const degree = new Map<string, number>();

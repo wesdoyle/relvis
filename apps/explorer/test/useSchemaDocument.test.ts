@@ -42,7 +42,7 @@ describe('loadDocument', () => {
   it('reads the hint from the nested Nitro error shape', async () => {
     await expect(loadDocument(fetchWith(500, { message: 'boom', data: { hint: 'nested hint' } }), 'live')).rejects.toMatchObject({ kind: 'server', message: 'boom', hint: 'nested hint' });
   });
-  it('carries the host and database from the error data (spec 11)', async () => {
+  it('carries the host and database from the error data', async () => {
     await expect(loadDocument(fetchWith(500, { message: 'boom', data: { hint: 'h', host: 'db.example.com:5433', database: 'sales' } }), 'live'))
       .rejects.toMatchObject({ kind: 'server', host: 'db.example.com:5433', database: 'sales' });
     const err = await loadDocument(fetchWith(500, { message: 'boom', data: { host: null, database: null } }), 'live').catch((e) => e);

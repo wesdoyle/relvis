@@ -22,8 +22,8 @@ export function useStartupOffers(fingerprint: Ref<string | null>, personal: Retu
   const startupDone = ref(false);
   // The query the page was opened with: a deep link (any view state in it) gets no resume offer.
   const openedWith = { ...route.query } as Record<string, unknown>;
-  // Once the schema (and so its stored state) is known: offer to import from another schema version when this one is new,
-  // else offer to resume the last view. Runs once per page load, before the current URL is recorded as the last one.
+  // Once the schema is known: offer an import when this schema is new, else a resume. Once per page load, before the
+  // current URL is recorded as the last one.
   watch(fingerprint, (fp) => {
     if (!fp || startupDone.value) return;
     if (personal.fresh.value) importFrom.value = personal.previousKeys()[0] ?? null;
@@ -35,7 +35,6 @@ export function useStartupOffers(fingerprint: Ref<string | null>, personal: Retu
   watch([viewUrl, startupDone], ([url, done]) => { if (done) personal.setLastUrl(url); }, { immediate: true });
   // Navigating anywhere answers the resume question: the reader has moved on from the view the page opened on.
   watch(viewUrl, () => { if (startupDone.value) resumeUrl.value = null; });
-  /** Withdraws an offer the reader dismissed. */
   function dismiss(id: string) { if (id === 'import') importFrom.value = null; else if (id === 'resume') resumeUrl.value = null; }
   const notices = computed<NoticeItem[]>(() => {
     const out: NoticeItem[] = [];

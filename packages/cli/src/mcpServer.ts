@@ -1,5 +1,5 @@
 // The MCP server behind `verdant mcp`: the five context queries as tools over stdio, answering from a document that is
-// reloaded when the file changes. Only the transport may write to stdout; every message of ours goes to stderr.
+// reloaded when the file changes. Only the transport may write to stdout; every other message goes to stderr.
 import { watch, watchFile, unwatchFile, type FSWatcher } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -10,17 +10,16 @@ import { siteUrlFor } from './discover.ts';
 import { readDocument } from './io.ts';
 import { CLI_VERSION } from './staticSite.ts';
 
-/** How long after the last change event the document is re-read, so a burst of events costs one load. */
+/** Delay after the last change event before the document is re-read, so a burst of events costs one load. */
 const RELOAD_DEBOUNCE_MS = 300;
 
-/** The polling interval when fs.watch is unavailable for the file. */
+/** Polling interval when fs.watch is unavailable for the file. */
 const POLL_INTERVAL_MS = 500;
 
 const log = (message: string): void => { console.error(message); };
 
 /**
- * The document the server answers from, with its context. A reload builds a new context from a freshly read file and
- * swaps it in; the previous document is never modified (core builds its index over the document it was given). A
+ * The document the server answers from. A reload builds a new context from a freshly read file and swaps it in; a
  * reload that fails keeps the previous context, so a half-finished or broken rewrite never takes the server down.
  */
 export class DocumentHolder {
@@ -34,7 +33,6 @@ export class DocumentHolder {
     ({ ctx: this.ctx, database: this.database } = this.load());
   }
 
-  /** The options for one query: the base (now, staleness) plus the budget the call gave, if any. */
   options(budget: number | undefined): ContextOptions {
     return budget === undefined ? this.base() : { ...this.base(), budget };
   }
@@ -45,7 +43,6 @@ export class DocumentHolder {
     return { ctx, database: doc.catalog.database.name };
   }
 
-  /** Starts watching the file; changes are debounced and then reloaded. */
   watch(): void {
     if (this.watcher || this.polling) return;
     const onChange = () => this.schedule();
@@ -87,7 +84,6 @@ export class DocumentHolder {
     this.watcher = null;
   }
 
-  /** Stops the watcher and any pending reload. */
   close(): void {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     this.stopWatcher();
@@ -114,10 +110,8 @@ const outputSchema = {
 
 type ToolResult = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; isError?: true };
 
-/**
- * Runs one query against the current context. A ContextError carries the CLI's message (with the nearest matches); any
- * other failure is reported by its message alone, never a stack, and nothing here has seen a credential.
- */
+/** A ContextError carries the CLI's message (with the nearest matches); any other failure is reported by its message
+ * alone, never a stack. */
 function respond(run: () => ContextAnswer): ToolResult {
   try {
     const answer = run();
@@ -187,9 +181,8 @@ export async function serveStdio(holder: DocumentHolder): Promise<void> {
         process.stdout.off('error', stop);
         resolve();
       };
-      // The transport reads stdin but does not watch for its end, so a client that only closes the pipe would leave
-      // the server running; the protocol's own close (a transport error, an explicit close) is also a stop, and so is
-      // a parent that closed its read end of stdout (EPIPE on the next write).
+      // The transport does not watch for the end of stdin, so a client that only closes the pipe would leave the server
+      // running. A protocol close and a parent that closed its end of stdout (EPIPE) are stops too.
       server.server.onclose = stop;
       server.server.onerror = (e) => { log(`protocol error: ${e.message}`); };
       process.stdin.on('end', stop);

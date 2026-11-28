@@ -15,7 +15,7 @@ const run = (...args: string[]) => {
 };
 
 describe('verdant build', { timeout: 300_000 }, () => {
-  it('generates a relocatable static site and replaces stale output (Review Focus 5)', () => {
+  it('generates a relocatable static site and replaces stale output', () => {
     const before = readFileSync(committedSchema);
     const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
     const r = run('build', '--schema', tinyDoc, '-o', out);

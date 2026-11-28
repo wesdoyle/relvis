@@ -1,5 +1,4 @@
-// Argument parsing and error text that the context command and the MCP server share, so an agent reads the same
-// messages whichever surface it uses.
+// Argument parsing and error text shared by the context command and the MCP server, so both print the same messages.
 import type { ContextError } from '@verdant/core';
 import { CliError } from './io.ts';
 
@@ -24,10 +23,8 @@ export function depthOf(args: Record<string, unknown>): Depth {
   return Number(s) as Depth;
 }
 
-/**
- * What an agent is told when a query fails: the core message, plus the nearest matches so it can correct itself in one
- * step. An error whose message already lists them (an ambiguous cluster name) is not made to repeat them.
- */
+/** The core message plus the nearest matches, so the caller can correct itself in one step. An error whose message
+ * already lists them (an ambiguous cluster name) does not repeat them. */
 export function contextErrorMessage(e: ContextError): string {
   return !e.listed && e.nearest.length ? `${e.message}; did you mean: ${e.nearest.join(', ')}` : e.message;
 }

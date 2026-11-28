@@ -6,9 +6,9 @@ import { runChild } from '../proc.ts';
 import { absoluteCaPath, connectionArgs, connectionFailure, connectionFromArgs, connectionRequested, printNotice } from '../connection.ts';
 
 /**
- * The server's environment. Every resolved connection field goes in NUXT_DATABASE_CONNECTION (JSON, no password) and
- * the password in PGPASSWORD; nothing goes on a child's command line, which other users can read from the process
- * list. Connection URLs (which may embed a password) are removed so the server cannot fall back to them.
+ * The server's environment: the connection in NUXT_DATABASE_CONNECTION (JSON, no password), the password in
+ * PGPASSWORD, nothing on the command line, which other users can read. Connection URLs are removed so the server
+ * cannot fall back to one that embeds a password.
  */
 export function serverEnv(r: ResolvedConnection, port: string, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base };

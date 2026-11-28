@@ -67,7 +67,7 @@ describe('search', () => {
     const ids = search(buildSearchIndex(d), 'TYPE:numeric').map((h) => h.id);
     expect(ids.indexOf('app.teams.a2')).toBeLessThan(ids.indexOf('app.teams.a1'));
   });
-  it('caps results and stays fast on the big fixture (Review Focus 1)', () => {
+  it('caps results and stays fast on the big fixture', () => {
     const bidx = buildSearchIndex(big);
     search(bidx, 'id');
     const t0 = performance.now(); const hits = search(bidx, 'id'); const ms = performance.now() - t0;

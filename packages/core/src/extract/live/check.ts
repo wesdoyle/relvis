@@ -67,7 +67,7 @@ export async function checkConnection(conn: string | ConnectionOptions, options:
       select ssl, version, cipher from pg_stat_ssl where pid = pg_backend_pid()`;
     const warnings: Warning[] = [];
     const rows = await readCatalogRows(tx, o, r, warnings);
-    // The same savepointed queries extraction runs, so check reports exactly what extraction would be missing. Their warnings are not repeated here.
+    // The same savepointed queries extraction runs, so the report says exactly what extraction would be missing.
     const statsDenied: string[] = [];
     await readStatsRows(tx, rows.lockedOids, r, [], statsDenied);
 

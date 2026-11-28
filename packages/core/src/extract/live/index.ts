@@ -39,9 +39,8 @@ export interface CatalogRows {
 }
 
 /**
- * Runs every catalog query inside the session transaction, one after another. Tables and columns are required;
- * every other query runs in its own savepoint and, if the role or server cannot run it, is rolled back to the
- * savepoint, recorded as a `catalog_query_denied` warning, and treated as empty.
+ * Runs every catalog query inside the session transaction. Tables and columns are required; every other query runs
+ * in its own savepoint and, when the role or server cannot run it, becomes a `catalog_query_denied` warning and empty.
  */
 export async function readCatalogRows(tx: TransactionSql, opts: SchemaFilter, r: ResolvedConnection, warnings: Warning[]): Promise<CatalogRows> {
   const [{ version, db }] = await tx<[{ version: string; db: string }]>`select current_setting('server_version') as version, current_database() as db`;
@@ -98,9 +97,8 @@ const STATS_PARTS = {
 } as const;
 
 /**
- * Runs the usage-statistics queries in the same snapshot transaction as the catalog. Each runs in its own savepoint;
- * one the role or server cannot run is rolled back, recorded as a `stats_query_denied` warning and treated as empty.
- * Returns null when even the context could not be read. `denied`, when given, receives the name of each part that could not be read.
+ * Runs the usage-statistics queries in the catalog's snapshot, each in its own savepoint; one the role cannot run
+ * becomes a `stats_query_denied` warning and empty. Null when even the context could not be read.
  */
 export async function readStatsRows(tx: TransactionSql, lockedOids: string[], r: ResolvedConnection, warnings: Warning[], denied: string[] = []): Promise<StatsRows | null> {
   const guarded = async <T>(key: keyof typeof STATS_PARTS, run: (sp: TransactionSql) => Promise<T[]>): Promise<T[] | null> => {
@@ -144,18 +142,16 @@ export function mapStats(rows: StatsRows, tableIds: Set<string>, indexIds: Set<s
 }
 
 /**
- * Extracts the catalog from a live database. `conn` is a connection string (postgres://, jdbc:postgresql:// or libpq
- * keywords) or connection options; see resolveConnection for how the rest is filled in. SELECT-only, in one
- * read-only transaction. Does not collect usage statistics; see extractLiveWithStats.
+ * Extracts the catalog from a live database in one read-only transaction. `conn` is a connection string or options;
+ * see resolveConnection. Collects no usage statistics; see extractLiveWithStats.
  */
 export async function extractLive(conn: string | ConnectionOptions, options: LiveExtractOptions = {}): Promise<Catalog> {
   return (await extractLiveWithStats(conn, { ...options, stats: false })).catalog;
 }
 
 /**
- * Like extractLive, and also reads usage statistics (pg_stat_user_tables, pg_stat_user_indexes, pg_stats) in the
- * same snapshot unless `options.stats` is false. `stats` is null when disabled or when the server's statistics
- * context could not be read (a `stats_query_denied` warning then says so).
+ * Like extractLive, and also reads usage statistics in the same snapshot unless `options.stats` is false. `stats` is
+ * null when disabled or when the statistics context could not be read.
  */
 export async function extractLiveWithStats(conn: string | ConnectionOptions, options: LiveExtractOptions = {}): Promise<{ catalog: Catalog; stats: Stats | null }> {
   const o = resolveOptions(options);
@@ -187,7 +183,7 @@ export async function extractLiveWithStats(conn: string | ConnectionOptions, opt
     return { id: `${table}.${r.name}`, table, kind, name: r.name, columns: r.columns ?? [], references, definition: kind === 'check' || kind === 'exclusion' ? r.definition : null };
   });
 
-  // Parity with pg_dump, which never emits CREATE SCHEMA public: list only schemas that own an extracted table, type or sequence.
+  // Parity with pg_dump, which never emits CREATE SCHEMA public: list only schemas that own an extracted object.
   const used = new Set([...tables, ...types, ...sequences].map((x) => x.schema));
   // Without the schemas query, owners and comments are unknown but the names still follow from the objects.
   const schemas = schemasRead ? schemaRows : [...used].map((name) => ({ name, owner: null, comment: null }));

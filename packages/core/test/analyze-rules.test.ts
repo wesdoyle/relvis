@@ -51,7 +51,7 @@ describe('findJunctions', () => {
     const rels = deriveRelationships(c, opts);
     expect(findJunctions(c, rels, opts)).toEqual([{ table: 'p.ab', left: 'p.a', right: 'p.b', leftConstraint: 'p.ab.fa', rightConstraint: 'p.ab.fb' }]);
   });
-  it('rejects a table with three FKs even when the PK is two of them (Review Focus 3)', () => {
+  it('rejects a table with three FKs even when the PK is two of them', () => {
     const c = makeCatalog({ tables: { ...base, 'p.c': { columns: ['id'], pk: ['id'] }, 'p.ab': { columns: ['a_id', 'b_id', 'c_id'], pk: ['a_id', 'b_id'] } }, fks: [['p.ab.a_id', 'p.a.id'], ['p.ab.b_id', 'p.b.id'], ['p.ab.c_id', 'p.c.id']] });
     expect(findJunctions(c, deriveRelationships(c, opts), opts)).toEqual([]);
   });

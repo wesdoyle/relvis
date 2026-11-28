@@ -20,11 +20,8 @@ export function readDocument(path: string): SchemaDocument {
   }
 }
 
-/**
- * Writes the document through a temporary file in the same directory and renames it over the target, so a reader
- * (an explorer site, the MCP server's file watcher) never sees a half-written document. The temporary file is
- * removed when the write fails.
- */
+/** Writes through a temporary file and renames it over the target, so a reader (an explorer site, the MCP server's
+ * watcher) never sees a half-written document. */
 export function writeDocument(path: string, doc: SchemaDocument): void {
   const tmp = `${path}.tmp-${process.pid}`;
   try {

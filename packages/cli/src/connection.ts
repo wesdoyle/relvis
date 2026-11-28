@@ -1,6 +1,6 @@
-// Connection flags shared by extract, serve and check. There is deliberately no --password flag: command lines are
-// visible to other users in the process list, so the password comes from PGPASSWORD, ~/.pgpass, the connection
-// string, an interactive prompt, or stdin.
+// Connection flags shared by extract, serve and check. There is no --password flag: command lines are visible to other
+// users in the process list, so the password comes from PGPASSWORD, ~/.pgpass, the connection string, a prompt or
+// stdin.
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { ConnectionConfigError, LiveExtractError, parseConnectionString, type ConnectionOptions, type SslMode } from '@verdant/core';

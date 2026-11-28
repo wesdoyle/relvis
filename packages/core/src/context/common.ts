@@ -29,11 +29,8 @@ export function clusterMembers(doc: SchemaDocument, c: Cluster, parts = partitio
 }
 
 /**
- * The table a cluster is led by. A member listed in `analysis.hubs` is its hub (the one with the most inbound
- * relationships when there are several, ties by id); a cluster without one is led by its most important member, which
- * the answer must not call a hub. Analysis names a cluster after its hub of highest total degree, so the two agree
- * whenever a cluster holds a single hub. A partition is never chosen, and a cluster with no members left after folding
- * has no lead.
+ * The table a cluster is led by: its hub with the most inbound relationships (ties by id), else its most important
+ * member, which the answer must not call a hub. Null for a cluster with no members left after folding.
  */
 export function hubOf(doc: SchemaDocument, c: Cluster, parts = partitionRoots(doc.catalog)): { table: string; isHub: boolean } | null {
   const members = clusterMembers(doc, c, parts);
@@ -46,8 +43,7 @@ export function hubOf(doc: SchemaDocument, c: Cluster, parts = partitionRoots(do
 
 /** Clusters in importance order: summed importance of their folded members, then id. */
 export function clusterRank(doc: SchemaDocument, parts = partitionRoots(doc.catalog)): Cluster[] {
-  // Members are added in id order: float addition is order-sensitive, and near-tied clusters must not swap places
-  // because the document listed a cluster's tables differently.
+  // Members are summed in id order: float addition is order-sensitive, and near-tied clusters must not swap places.
   const score = new Map(doc.analysis.clusters.map((c) => [
     c.id,
     clusterMembers(doc, c, parts).sort(compareStrings).reduce((s, t) => s + (doc.analysis.importance[t] ?? 0), 0),
@@ -61,10 +57,7 @@ export const sumKnown = (values: (number | null)[]): number | null => {
   return known.length ? known.reduce((s, v) => s + v, 0) : null;
 };
 
-/**
- * Rows and bytes of a table with its partitions folded in, and the partitions themselves. Partitions are grouped under
- * the root they fold to, whichever cluster analysis put them in, so a root's data is reported with the root.
- */
+/** Rows and bytes of a table with its partitions folded in, and the partitions themselves, grouped under their root. */
 export function foldedSizes(doc: SchemaDocument, parts = partitionRoots(doc.catalog)): {
   partitionsOf: (id: string) => Table[];
   rowsOf: (t: Table) => number | null;
@@ -79,8 +72,7 @@ export function foldedSizes(doc: SchemaDocument, parts = partitionRoots(doc.cata
   return {
     partitionsOf,
     // A partitioned root's own estimate is unknown or, on PostgreSQL 13 and older, zero, so the larger of it and the
-    // sum over its leaves is used. Only leaves are added: a sub-partitioned level can carry an estimate that already
-    // covers the leaves under it.
+    // sum over its leaves is used. Only leaves are added: a sub-partitioned level may already cover the leaves under it.
     rowsOf: (t) => {
       const leaves = sumKnown(partitionsOf(t.id).filter((p) => p.kind === 'partition').map((p) => p.rowEstimate));
       return t.rowEstimate === null ? leaves : leaves === null ? t.rowEstimate : Math.max(t.rowEstimate, leaves);
@@ -91,9 +83,8 @@ export function foldedSizes(doc: SchemaDocument, parts = partitionRoots(doc.cata
 }
 
 /**
- * How an answer names each of a set of tables in its join lines: the bare table name, unless two tables of the set
- * share it across schemas, which keep their full id. A table outside the extracted schemas (an FK target the schema
- * filter left out) is not in the catalog and keeps its full id, and does not make a name of the catalog's ambiguous.
+ * How join lines name a set of tables: the bare name, unless two tables of the set share it across schemas. A table
+ * outside the catalog keeps its full id and does not make a catalog name ambiguous.
  */
 export function shortNames(tables: Map<string, Table>, ids: Iterable<string>): (id: string) => string {
   const nameCount = new Map<string, number>();
@@ -108,9 +99,8 @@ export function shortNames(tables: Map<string, Table>, ids: Iterable<string>): (
 }
 
 /**
- * The findings about a table, in the order the explorer's findings panel lists them. A finding on a partition or one
- * of its indexes belongs to the root the partition folds to. Two findings on one subject can tie on severity and
- * confidence, so the finding id settles the order.
+ * The findings about a table (including those on its partitions and their indexes), in the explorer's panel order;
+ * the finding id settles ties on severity and confidence.
  */
 export function findingsFor(doc: SchemaDocument, table: string, parts = partitionRoots(doc.catalog)): Finding[] {
   return doc.analysis.findings
@@ -118,10 +108,7 @@ export function findingsFor(doc: SchemaDocument, table: string, parts = partitio
     .sort((a, b) => compareFindings(a, b) || compareStrings(a.id, b.id));
 }
 
-/**
- * A table id as the agent typed it, resolved to the id the answer is about. Partitions fold to their root. An unknown
- * id raises ContextError with the nearest matches, which the caller fills from search.
- */
+/** Resolves a typed table id; partitions fold to their root. An unknown id raises ContextError with nearest matches. */
 export function resolveTable(doc: SchemaDocument, id: string, nearest: (q: string) => string[]): { id: string; note: string | null } {
   const tables = tableById(doc);
   if (!tables.has(id)) throw new ContextError(`unknown table "${id}"`, 'unknown-table', nearest(id));

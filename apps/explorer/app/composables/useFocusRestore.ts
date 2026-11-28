@@ -6,18 +6,16 @@ import type { NavigableView } from '~/utils/spatialNav';
 import { ANIMATION_MS } from './useCanvas';
 
 /**
- * After a view switch (Enter or double-click into focus, Esc or M back to the map) the element that had focus is gone:
- * focus the selected table once it is drawn, and the stage until then. Focus that has moved elsewhere (rail, inspector,
- * a tile the reader picked) is left alone. The restore ends when the table is focused, when the laid-out scene does not
- * contain it, or shortly after the scene appears if it is still not rendered (off screen), so no later scene or
- * transform change can take focus.
+ * After a view switch the element that had focus is gone: focus the selected table once it is drawn, and the stage
+ * until then. Focus that has moved elsewhere (rail, inspector, a tile the reader picked) is left alone. The restore
+ * ends when the table is focused, when the scene does not contain it, or shortly after the scene appears if it is
+ * still off screen.
  */
 export function useFocusRestore(opts: {
   doc: Ref<SchemaDocument | null>;
   state: Ref<ViewState>;
   stageEl: Ref<HTMLElement | null>;
   activeView: Ref<NavigableView | null>;
-  /** The element of a navigable item on the stage (table box, tile or cluster header). */
   navEl: (id: string) => SVGElement | null;
 }) {
   const { doc, state, stageEl, activeView, navEl } = opts;
