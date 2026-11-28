@@ -54,7 +54,7 @@ export async function selectTable(page: Page, id: string): Promise<void> {
 }
 
 /**
- * Fits the whole scene (F): a focus view opens at a readable scale on its focus table, which can leave neighbours out of
+ * Fits the whole scene (F): a focus view opens at a readable scale on its focus table, which can leave neighbors out of
  * view. Waits for the canvas transform to settle rather than to change, since F on a view that is already fitted leaves
  * the transform as it is: settled means unchanged for longer than the 250 ms fit animation, counted from the key press.
  */

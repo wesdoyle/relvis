@@ -3,7 +3,7 @@ import { safeStorage } from '../utils/storage';
 
 export type Theme = 'system' | 'light' | 'dark';
 
-/** Colour theme: system follows the OS; light and dark set data-theme on <html> and are remembered. */
+/** Color theme: system follows the OS; light and dark set data-theme on <html> and are remembered. */
 export function useTheme() {
   const storage = safeStorage();
   const saved = storage.get('verdant:theme');

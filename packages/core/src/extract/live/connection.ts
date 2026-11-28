@@ -245,7 +245,7 @@ export function parseConnectionString(conn: string): ParsedConnection {
   if (/^postgres(ql)?:\/\//i.test(c)) return parsePostgresUrl(c);
   if (/^jdbc:/i.test(c)) return parseJdbcUrl(c);
   if (/^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(c)) return parseKeywords(c);
-  throw new ConnectionConfigError('unrecognised connection string: expected postgres://…, jdbc:postgresql://… or key=value pairs');
+  throw new ConnectionConfigError('unrecognized connection string: expected postgres://…, jdbc:postgresql://… or key=value pairs');
 }
 
 /** Password file lookup with libpq's rules: first matching line wins, `*` matches anything, `\:` and `\\` escape. */

@@ -33,7 +33,7 @@ export const FindingRuleSchema = z.enum(['unused-table', 'write-only-table', 'st
 export const FindingSchema = z.object({
   id: z.string(),
   rule: FindingRuleSchema,
-  category: z.enum(['cleanup', 'integrity', 'modelling']),
+  category: z.enum(['cleanup', 'integrity', 'modeling']),
   // subject.table is the table the subject belongs to (the table itself, the index's table, or the view id) so the explorer can focus it.
   subject: z.object({ kind: z.enum(['table', 'index', 'view']), id: z.string(), table: z.string() }),
   severity: SeveritySchema,

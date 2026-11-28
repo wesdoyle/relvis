@@ -43,7 +43,7 @@ describe('createViewStore', () => {
     route.value = { sel: 'app.teams' };
     expect(store.state.value.sel).toBe('app.teams');
   });
-  it('a navigation that fails or is cancelled still clears the pending state', async () => {
+  it('a navigation that fails or is canceled still clears the pending state', async () => {
     const { route, pending, store } = setup();
     const failing = createViewStore({ routeQuery: () => route.value, known: () => known, pending, navigate: () => Promise.reject(new Error('aborted')) });
     failing.update({ sel: 'app.users' });
@@ -51,7 +51,7 @@ describe('createViewStore', () => {
     await tick();
     expect(pending.value).toBeNull(); expect(store.state.value.sel).toBeNull();
   });
-  it('pending state is parsed like a URL (normalised the same way)', () => {
+  it('pending state is parsed like a URL (normalized the same way)', () => {
     const { store } = setup();
     store.update({ view: 'focus', t: 'app.nowhere' });
     expect(store.state.value.view).toBe('map');

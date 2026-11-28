@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Page-level dismissible messages, stacked at the top centre of the canvas area. */
+/** Page-level dismissible messages, stacked at the top center of the canvas area. */
 export interface NoticeItem { id: string; text: string; action?: { label: string; run: () => void } }
 defineProps<{ items: NoticeItem[] }>();
 defineEmits<{ dismiss: [id: string] }>();

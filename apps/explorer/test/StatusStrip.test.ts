@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils';
 import StatusStrip from '../app/components/StatusStrip.vue';
 
 describe('StatusStrip', () => {
-  it('pluralises counts and is a polite live region', () => {
+  it('pluralizes counts and is a polite live region', () => {
     const one = mount(StatusStrip, { props: { counts: { tables: 1, hidden: 0, edges: 1 }, chips: [] } });
     expect(one.text()).toContain('1 table shown'); expect(one.text()).toContain('1 relationship');
     expect(one.text()).not.toContain('1 tables'); expect(one.text()).not.toContain('1 relationships');

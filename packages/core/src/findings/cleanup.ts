@@ -134,7 +134,7 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
     } else if (!replica && reads > 0 && writes === 0 && !referenced.has(t.id)) {
       push('static-table', kind, t.id, t.id, 'low', writeConf, 'Read but never written, and no foreign key references it.', [`${plural(reads, 'read')} and no writes in ${span}${since}.`, 'No foreign keys reference it.']);
     }
-    // pg_stat_reset() zeroes n_live_tup and a table that is only read is not re-analysed, so the planner estimate
+    // pg_stat_reset() zeroes n_live_tup and a table that is only read is not re-analyzed, so the planner estimate
     // (reltuples, which survives a reset) must agree before the table is called empty.
     const parts = partitionEstimates.get(t.id);
     const estimateAgrees = parts ? parts.every((n) => (n ?? 0) <= 0) : (t.rowEstimate ?? 0) <= 0;

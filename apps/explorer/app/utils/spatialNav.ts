@@ -32,7 +32,7 @@ export interface NavigableView { navScene: NavScene | null; fit: () => void; cen
 
 /**
  * The node to move to from `currentId` in direction `dir`. Each candidate is measured at its point nearest the current
- * node's centre (for same-sized nodes in a grid, effectively its centre; for a wide cluster header, the part of it above
+ * node's center (for same-sized nodes in a grid, effectively its center; for a wide cluster header, the part of it above
  * or below the current tile). Among candidates whose point lies in the 90° cone opening that way, the one with the
  * smallest distance along the direction plus twice the perpendicular offset wins, so a node in line beats a slightly
  * nearer one off to the side. Null when none qualifies.
@@ -53,7 +53,7 @@ export function nextInDirection(nodes: NavNode[], currentId: string, dir: Direct
   return best?.id ?? null;
 }
 
-/** The node whose centre is nearest the point: where arrow navigation starts when nothing is selected. */
+/** The node whose center is nearest the point: where arrow navigation starts when nothing is selected. */
 export function nearestTo(nodes: NavNode[], x: number, y: number): string | null {
   let best: { id: string; d: number } | null = null;
   for (const n of nodes) {

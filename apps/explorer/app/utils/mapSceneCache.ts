@@ -73,5 +73,5 @@ export function writeMapScene(doc: SchemaDocument, scene: MapScene): void {
     // One map per tab is enough: drop scenes of other documents first.
     for (let i = s.length - 1; i >= 0; i--) { const k = s.key(i); if (k?.startsWith(PREFIX) && k !== key) s.removeItem(k); }
     s.setItem(key, JSON.stringify(scene));
-  } catch { /* quota or blocked: the cache is only an optimisation */ }
+  } catch { /* quota or blocked: the cache is only an optimization */ }
 }

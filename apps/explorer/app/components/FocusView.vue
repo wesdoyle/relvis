@@ -18,7 +18,7 @@ const noPins = new Set<string>();
 const { state, update, focus } = useViewState();
 const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded'), pinned: computed(() => props.pinned ?? noPins) });
 const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; size: { w: number; h: number }; visibleRect: Rect } | null>(null);
-// A new scene opens on the focus table and its direct neighbours, or on the focus table alone at a readable scale when
+// A new scene opens on the focus table and its direct neighbors, or on the focus table alone at a readable scale when
 // they do not fit (see openingRect); F and a background double-click fit the whole scene.
 function showScene(s: FocusScene) {
   const c = canvas.value; if (!c) return;
@@ -46,7 +46,7 @@ const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas
 const navScene = computed<NavScene | null>(() => (scene.value ? { nodes: scene.value.nodes, bounds: scene.value.bounds } : null));
 const hiddenHere = computed(() => {
   const s = state.value; if (!s.t) return 0;
-  // The same options as useFocusScene's neighbourhood (a view focus always includes views).
+  // The same options as useFocusScene's neighborhood (a view focus always includes views).
   const includeViews = s.views || tables.value.get(s.t)?.kind === 'view' || tables.value.get(s.t)?.kind === 'materialized_view';
   return hiddenNearby(props.doc, s.t, s.d, props.hidden, { cap: FOCUS_CAP, includeAudit: s.audit, collapseJunctions: s.junction, includeViews });
 });

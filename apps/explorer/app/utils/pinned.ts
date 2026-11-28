@@ -1,8 +1,8 @@
 import { partitionRoots, type Neighborhood, type NeighborhoodOptions, type Relationship, type SchemaDocument } from '@verdant/core/browser';
 
 /**
- * Adds pinned tables to a focus neighbourhood: a pinned table joins when it has a relationship to a table already in
- * the neighbourhood (and not beyond the depth otherwise), subject to the same hidden / audit / junction / view rules as
+ * Adds pinned tables to a focus neighborhood: a pinned table joins when it has a relationship to a table already in
+ * the neighborhood (and not beyond the depth otherwise), subject to the same hidden / audit / junction / view rules as
  * `neighborhood()`. A pin on a partition counts as its root, as everywhere else partitions are folded.
  */
 export function withPinned(doc: SchemaDocument, nb: Neighborhood, pinned: Set<string>, o: Pick<NeighborhoodOptions, 'hidden' | 'includeAudit' | 'collapseJunctions' | 'includeViews'>, focus: string): Neighborhood {

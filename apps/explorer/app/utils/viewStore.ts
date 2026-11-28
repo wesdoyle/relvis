@@ -17,7 +17,7 @@ export function resetViewStore(): void { tail = Promise.resolve(); counter = 0; 
  * asynchronous, so without this a key that acts on the state right after another changed it (Enter pressed before an
  * arrow key's `router.replace` lands) would read the old state, and two quick updates would lose the first one's patch.
  * The pending query is parsed exactly like a URL. It is cleared when the latest navigation settles, whether it landed,
- * failed or was cancelled; from then on the route (including back and forward) is the state again. Navigations are
+ * failed or was canceled; from then on the route (including back and forward) is the state again. Navigations are
  * queued, each starting once the previous one has settled.
  */
 export function createViewStore(o: {

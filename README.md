@@ -1,6 +1,6 @@
 # verdant
 
-Entity–relationship diagrams for PostgreSQL databases. verdant extracts a schema from a live database (read-only) or a `pg_dump --schema-only` file, analyses it, and renders it in an interactive explorer.
+Entity–relationship diagrams for PostgreSQL databases. verdant extracts a schema from a live database (read-only) or a `pg_dump --schema-only` file, analyzes it, and renders it in an interactive explorer.
 
 ![Join path from customer to film: the chosen route is highlighted on the canvas and listed with its join columns](docs/images/path-customer-film.png)
 
@@ -40,6 +40,6 @@ pnpm test
 
 Suites that exercise live extraction start throwaway PostgreSQL containers, so Docker must be running.
 
-## Licence
+## License
 
-MIT. See `LICENSE`. The Pagila fixture is derived from [pagila](https://github.com/devrimgunduz/pagila) under its BSD licence.
+MIT. See `LICENSE`. The Pagila fixture is derived from [pagila](https://github.com/devrimgunduz/pagila) under its BSD license.

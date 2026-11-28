@@ -75,7 +75,7 @@ test('map first paint on reload (warm: the map scene is kept in sessionStorage),
   expect(median(runs)).toBeLessThan(BUDGET.firstPaintMs);
 });
 
-// Most synthetic tables reach the 40-table neighbour cap at depth 2; these include the ones with the most edges
+// Most synthetic tables reach the 40-table neighbor cap at depth 2; these include the ones with the most edges
 // (customer_attachment_29: 40 tables, 91 relationships) and the largest hub.
 const FOCI = ['analytics.customer_attachment_29', 'analytics.campaign_note_37', 'billing.invoice', 'core.tenants'];
 for (const t of FOCI) {

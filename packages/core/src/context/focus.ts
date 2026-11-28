@@ -7,7 +7,7 @@ import { fragments, oneLine, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section, TruncationStep } from './types.ts';
 
-/** The neighbourhood is never capped: the budget decides what an answer leaves out, and reports it. */
+/** The neighborhood is never capped: the budget decides what an answer leaves out, and reports it. */
 const NO_CAP = Number.POSITIVE_INFINITY;
 
 const HOP_TITLES: Record<number, string> = { 1: 'Direct relations', 2: '2 hops away', 3: '3 hops away' };
@@ -88,14 +88,14 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
       return { text: `${c.name} ${c.type}${c.nullable ? '' : ' NOT NULL'}`, ...(detail.length ? { detail } : {}), data: { name: c.name, type: c.type, nullable: c.nullable } };
     });
 
-  // Relationships are handed over in id order: where several partitions declare the same key the neighbourhood keeps
+  // Relationships are handed over in id order: where several partitions declare the same key the neighborhood keeps
   // the first, and the one kept must not depend on how the document happens to list them.
   const relationships = [...doc.analysis.relationships].sort((a, b) => compareStrings(a.id, b.id));
   const n = neighborhood({ ...doc, analysis: { ...doc.analysis, relationships } }, id, { depth, cap: NO_CAP, hidden: new Set(), includeAudit: true, collapseJunctions: false, includeViews: true });
   const inside = new Set(n.tables);
   const joins = [...n.relationships].sort((a, b) => compareStrings(a.id, b.id));
 
-  // View dependencies as the neighbourhood links them: partitions folded to their root, each pair once, both ends inside.
+  // View dependencies as the neighborhood links them: partitions folded to their root, each pair once, both ends inside.
   const fold = (x: string): string => parts.get(x) ?? x;
   const reads = [...new Map(doc.catalog.viewDependencies
     .map((v) => ({ view: fold(v.view), references: fold(v.references) }))

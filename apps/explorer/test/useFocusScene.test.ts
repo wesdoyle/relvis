@@ -41,7 +41,7 @@ describe('focusViewKey', () => {
 });
 
 describe('useFocusScene', () => {
-  it('lays out the neighbourhood, records layout ms and exposes the scene', async () => {
+  it('lays out the neighborhood, records layout ms and exposes the scene', async () => {
     const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
     await flush();
     expect(c.calls).toHaveLength(1);
@@ -131,7 +131,7 @@ describe('useFocusScene', () => {
       expect(f.scene.value?.edges.length).toBeGreaterThan(0); // straight edges between grid cells
     } finally { console.warn = warn; }
   });
-  it('a graph-building failure falls back to a bare grid of the neighbourhood and clears busy', async () => {
+  it('a graph-building failure falls back to a bare grid of the neighborhood and clears busy', async () => {
     const broken = structuredClone(doc);
     broken.catalog.columns = broken.catalog.columns.map((c) => (c.table === 'app.users' ? { ...c, name: null as unknown as string } : c));
     const c = fakeClient();

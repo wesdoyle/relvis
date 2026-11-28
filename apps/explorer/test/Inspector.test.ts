@@ -125,7 +125,7 @@ describe('Inspector', () => {
     expect(mount(Inspector, { props: { ...base, sel: id, clusterNames: { [id]: 'Core app' } } }).find('h2').text()).toContain('Core app');
     expect(mount(Inspector, { props: { ...base, sel: 'app.users', clusterNames: { [id]: 'Core app' } } }).find('.meta button').text()).toBe('Core app');
   });
-  it('shows renamed neighbour clusters in the connected-clusters list', () => {
+  it('shows renamed neighbor clusters in the connected-clusters list', () => {
     const d = structuredClone(doc); const a = d.analysis.clusters[0]!;
     d.analysis.clusters.push({ ...a, id: 'other', name: 'other', tables: [] });
     d.analysis.clusterEdges.push({ from: a.id, to: 'other', count: 3 } as (typeof d.analysis.clusterEdges)[number]);

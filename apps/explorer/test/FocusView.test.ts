@@ -42,7 +42,7 @@ describe('FocusView', () => {
     expect(w.findAll('.column.sel')).toHaveLength(0);
     view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' };
   });
-  it('opens on the focus table and its direct neighbours when they fit at 60% or more', async () => {
+  it('opens on the focus table and its direct neighbors when they fit at 60% or more', async () => {
     const orig = HTMLElement.prototype.getBoundingClientRect;
     HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 1100, bottom: 700, width: 1100, height: 700, toJSON() {} }) as DOMRect;
     try {
@@ -53,13 +53,13 @@ describe('FocusView', () => {
       expect(k).toBeGreaterThanOrEqual(0.6); expect(k).toBeLessThanOrEqual(1);
       const vm = w.vm as unknown as { visibleRect: { x: number; y: number; width: number; height: number }; navScene: { nodes: Array<{ id: string; x: number; y: number; width: number; height: number }> } };
       const v = vm.visibleRect;
-      const neighbours = ['app.users', 'app.memberships', 'app.profiles', 'app.tasks', 'app.teams'];
-      for (const n of vm.navScene.nodes.filter((x) => neighbours.includes(x.id))) {
+      const neighbors = ['app.users', 'app.memberships', 'app.profiles', 'app.tasks', 'app.teams'];
+      for (const n of vm.navScene.nodes.filter((x) => neighbors.includes(x.id))) {
         expect(n.x >= v.x - 1 && n.y >= v.y - 1 && n.x + n.width <= v.x + v.width + 1 && n.y + n.height <= v.y + v.height + 1, n.id).toBe(true);
       }
     } finally { HTMLElement.prototype.getBoundingClientRect = orig; view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' }; }
   }, 30_000);
-  it('opens on the focus table at the opening scale (85%) when its neighbours do not fit at 60%; fitting shows the whole scene', async () => {
+  it('opens on the focus table at the opening scale (85%) when its neighbors do not fit at 60%; fitting shows the whole scene', async () => {
     const orig = HTMLElement.prototype.getBoundingClientRect;
     HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 420, bottom: 320, width: 420, height: 320, toJSON() {} }) as DOMRect;
     try {
@@ -110,7 +110,7 @@ describe('FocusView', () => {
       expect(w.find('.focus-scene').classes()).not.toContain('animate');
     } finally { window.matchMedia = mm; view.value = { ...DEFAULT_VIEW, view: 'focus', t: 'app.users', sel: 'app.users' }; }
   });
-  it('exposes status counts for the drawn scene, with hidden neighbours counted', async () => {
+  it('exposes status counts for the drawn scene, with hidden neighbors counted', async () => {
     w = mount(FocusView, { props: { doc, hidden: new Set(['app.teams']), unfolded: new Set<string>() }, attachTo: document.body });
     await flush(); await new Promise((r) => setTimeout(r, 300)); await flush();
     const vm = w.vm as unknown as { counts: { tables: number; edges: number; hidden: number }; navScene: { nodes: unknown[] } };

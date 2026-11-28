@@ -16,33 +16,33 @@ export type Lod = 'full' | 'names' | 'blocks';
 export function lod(k: number): Lod { return k >= 0.4 ? 'full' : k >= 0.15 ? 'names' : 'blocks'; }
 export const K_READABLE = 0.4; // the 'full' level-of-detail threshold
 /**
- * The scale a focus view opens at when its focus and direct neighbours do not fit at K_NEIGHBOURS: comfortably readable
+ * The scale a focus view opens at when its focus and direct neighbors do not fit at K_NEIGHBORS: comfortably readable
  * text, separate from the level-of-detail threshold (K_READABLE draws the full boxes, but at 40-55% their text is a few
  * pixels high).
  */
 export const K_OPEN = 0.85;
-/** The lowest scale at which a focus view opens showing the focus table with all its direct neighbours. */
-export const K_NEIGHBOURS = 0.6;
+/** The lowest scale at which a focus view opens showing the focus table with all its direct neighbors. */
+export const K_NEIGHBORS = 0.6;
 const union = (rs: Rect[]): Rect => {
   const x0 = Math.min(...rs.map((r) => r.x)), y0 = Math.min(...rs.map((r) => r.y));
   const x1 = Math.max(...rs.map((r) => r.x + r.width)), y1 = Math.max(...rs.map((r) => r.y + r.height));
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 };
 /**
- * The rectangle a focus view opens on: the focus table and its direct (1-hop) neighbours when they fit at K_NEIGHBOURS or
- * larger (fitBounds caps the scale at 1), else a K_OPEN window centred on the focus table and clamped to the scene (or the
+ * The rectangle a focus view opens on: the focus table and its direct (1-hop) neighbors when they fit at K_NEIGHBORS or
+ * larger (fitBounds caps the scale at 1), else a K_OPEN window centered on the focus table and clamped to the scene (or the
  * whole scene when it fits at K_OPEN).
  */
-export function openingRect(bounds: Rect, focus: Rect, neighbours: Rect[], w: number, h: number, padding = 40): Rect {
-  const near = union([focus, ...neighbours]);
-  if (fitBounds(near, w, h, padding).k >= K_NEIGHBOURS) return near;
+export function openingRect(bounds: Rect, focus: Rect, neighbors: Rect[], w: number, h: number, padding = 40): Rect {
+  const near = union([focus, ...neighbors]);
+  if (fitBounds(near, w, h, padding).k >= K_NEIGHBORS) return near;
   return readableFitRect(bounds, focus, w, h, K_OPEN, padding);
 }
 
 /**
  * The rectangle to fit when a scene is shown, so that it opens at `min(1, max(fit, k))`. If the whole scene fits at
  * scale `k` or larger, that is the scene bounds. Otherwise a window the size of the viewport at `k`, placed around the
- * focus table and clamped inside the scene, so the focus and its nearest neighbours are legible; fitting the whole scene
+ * focus table and clamped inside the scene, so the focus and its nearest neighbors are legible; fitting the whole scene
  * stays available on request.
  */
 export function readableFitRect(bounds: Rect, focus: Rect, w: number, h: number, k = K_READABLE, padding = 40): Rect {

@@ -85,11 +85,11 @@ describe('buildFocusGraph', () => {
 
 describe('buildFocusGraph schema prefix', () => {
   const synthetic = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
-  it('is off when every table in the neighbourhood shares a schema', () => {
+  it('is off when every table in the neighborhood shares a schema', () => {
     const nb = neighborhood(doc, 'app.users', nbOpts);
     expect(buildFocusGraph(doc, nb, { folded: new Set() }).meta.showSchema).toBe(false);
   });
-  it('is on when the neighbourhood spans schemas, and node widths include the prefix', () => {
+  it('is on when the neighborhood spans schemas, and node widths include the prefix', () => {
     const nb = neighborhood(synthetic, 'analytics.campaign', nbOpts);
     expect(new Set(nb.tables.map((t) => t.split('.')[0])).size).toBeGreaterThan(1);
     const { graph, meta } = buildFocusGraph(synthetic, nb, { folded: new Set(nb.tables) });
@@ -178,7 +178,7 @@ describe('applyFocusLayout', () => {
       edges: [{ id: 'e', sources: [], targets: [], sections: [{ id: 's', startPoint: { x: 100, y: 25 }, bendPoints: [{ x: 150, y: -80 }], endPoint: { x: 200, y: 25 } }] }] }, meta);
     expect(scene.bounds).toEqual({ x: -24, y: -104, width: 348, height: 178 });
   });
-  it('a column that is not shown anchors at the header centre for both ports and self-loops', () => {
+  it('a column that is not shown anchors at the header center for both ports and self-loops', () => {
     const nb = neighborhood(doc, 'app.projects', nbOpts);
     const { meta } = buildFocusGraph(doc, nb, { folded: new Set() });
     const tm = meta.tables.get('app.projects')!;

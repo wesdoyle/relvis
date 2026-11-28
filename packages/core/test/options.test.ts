@@ -6,7 +6,7 @@ describe('schemaAllowed', () => {
     expect(schemaAllowed('pg_toast_temp_1', {})).toBe(false);
     expect(schemaAllowed('pg_temp_3', {})).toBe(false);
   });
-  it('honours include and exclude', () => {
+  it('honors include and exclude', () => {
     expect(schemaAllowed('app', { includeSchemas: ['app'] })).toBe(true);
     expect(schemaAllowed('auth', { includeSchemas: ['app'] })).toBe(false);
     expect(schemaAllowed('auth', { excludeSchemas: ['auth'] })).toBe(false);

@@ -13,7 +13,7 @@ export function connectionTarget(conn: string): ConnectionTarget {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(c) ? fromUrl(c) : fromKeywords(c);
 }
 
-/** Any scheme parses as a URL. Only `postgres(ql)://` honours the libpq `host`/`dbname` query overrides; other schemes give host and first path segment only. */
+/** Any scheme parses as a URL. Only `postgres(ql)://` honors the libpq `host`/`dbname` query overrides; other schemes give host and first path segment only. */
 function fromUrl(conn: string): ConnectionTarget {
   let url: URL;
   try { url = new URL(conn); } catch { return { host: null, database: null }; }

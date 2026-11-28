@@ -81,7 +81,7 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
     // tables with no edge in the reduced graph (hub-only or audit-only tables) are attached later over the full graph
     const pending: string[] = [...core.filter((id) => excluded.has(id))];
     let groupList = [...groups.values()].map((members) => members.filter((m) => { if (g.hasNode(m) && g.degree(m) === 0) { pending.push(m); return false; } return true; })).filter((m) => m.length > 0);
-    // merge tiny groups into the neighbouring group they share the most edges with
+    // merge tiny groups into the neighboring group they share the most edges with
     const edgesBetween = (a: string[], b: string[]) => { const sb = new Set(b); let n = 0; for (const x of a) g.forEachNeighbor(x, (y) => { if (sb.has(y)) n++; }); return n; };
     let changed = true;
     while (changed) {
@@ -94,7 +94,7 @@ export function findClusters(catalog: Catalog, rels: Relationship[], hubs: Analy
       best[1].push(...small); groupList = others; changed = true;
     }
     // attach hubs and reduced-graph-isolated tables to the group they have the most edges to (audit edges count here);
-    // repeat so tables whose only neighbour is a not-yet-attached hub follow it. Unlinked only when no edge reaches a group.
+    // repeat so tables whose only neighbor is a not-yet-attached hub follow it. Unlinked only when no edge reaches a group.
     const full = buildFkGraph(core, folded);
     let left = pending.sort(compareStrings);
     for (let progress = true; progress && left.length > 0;) {

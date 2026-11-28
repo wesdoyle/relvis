@@ -296,7 +296,7 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
                 </text>
               </template>
             </template>
-            <!-- Count pills after every chip and label, so a neighbouring chip never covers one. -->
+            <!-- Count pills after every chip and label, so a neighboring chip never covers one. -->
             <template v-for="c in scene.clusters" :key="`pill-${c.id}`">
               <template v-if="isVisible(c) && overviewLabel(c, k)">
                 <g v-if="overviewChip(c, k)?.pill" class="pill" :class="{ dimmed: hoverCluster && !linked.has(c.id) }" :data-overview-pill="c.id">
@@ -334,7 +334,7 @@ const ribbonTitle = (r: { from: string; to: string; shown: number; auditCount: n
 .overview text { font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 0.3em; stroke-linejoin: round; pointer-events: none; transition: opacity 120ms; }
 .overview .schema { font-weight: 400; fill: var(--text-muted); }
 .overview text.dimmed { opacity: 0.3; }
-/* Cleanup-lens chips: --text keeps 4.5:1 on every band, so the label drops its halo and the schema line its muted colour. */
+/* Cleanup-lens chips: --text keeps 4.5:1 on every band, so the label drops its halo and the schema line its muted color. */
 .overview .chip { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; transition: opacity 120ms; }
 .overview .chip.band-1 { fill: var(--cleanup-1); } .overview .chip.band-2 { fill: var(--cleanup-2); }
 .overview .chip.band-3 { fill: var(--cleanup-3); } .overview .chip.band-4 { fill: var(--cleanup-4); }

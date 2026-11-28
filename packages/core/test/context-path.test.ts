@@ -390,7 +390,7 @@ describe('impliedBetween', () => {
     expect(impliedBetween(doc, 'app.things', 'app.keyless')).toEqual([{ from: 'app.things', column: 'keyless_id', to: 'app.keyless', toColumn: 'id' }]);
   });
 
-  it('singularises ies, ses and a trailing s', () => {
+  it('singularizes ies, ses and a trailing s', () => {
     const doc = build({
       'app.rows': { columns: ['category_id', 'categories_id', 'status_id', 'statuses_id', 'address_id', 'team_id', 'teams_id', 'categorie_id', 'statuse_id'] },
       'app.categories': { columns: ['id'], pk: ['id'] },

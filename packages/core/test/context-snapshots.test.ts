@@ -89,7 +89,7 @@ describe('default budgets on synthetic-500', () => {
   fits('findings analytics:customer', DEFAULT_BUDGETS.findings, () => ctx.findings('analytics:customer'));
 });
 
-describe('budget honoured at every size', () => {
+describe('budget honored at every size', () => {
   const ctx = createContext(big, { now: NOW });
   for (const [name, q] of Object.entries(QUERIES)) {
     it(name, () => {

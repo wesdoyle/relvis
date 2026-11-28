@@ -18,8 +18,8 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 &
 
 /**
  * Overview labels for the zoomed-out map (spec 10 level of detail), with collision handling in screen space. Labels are
- * placed largest cluster first, centred on their cluster, each at most a little over twice its cluster's on-screen
- * width and never so wide that a neighbour in the same text band loses room for its shortest label. A label that would
+ * placed largest cluster first, centered on their cluster, each at most a little over twice its cluster's on-screen
+ * width and never so wide that a neighbor in the same text band loses room for its shortest label. A label that would
  * overlap one already placed tries, in order: dropping its schema line, a smaller font (13, 11, 9px), then shortening
  * its name with a middle ellipsis (keeping both ends, down to 5 characters; more characters at a smaller size are
  * preferred to fewer at a larger one). If none of these clear it, it is drawn at
@@ -27,19 +27,19 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 &
  */
 export function placeOverviewLabels(clusters: LabelInput[], k: number, measure: Measure = estimateWidth): PlacedLabel[] {
   const order = [...clusters].sort((a, b) => b.priority - a.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const centre = (c: LabelInput) => ({ x: (c.x + c.width / 2) * k, y: (c.y + c.height / 2) * k });
+  const center = (c: LabelInput) => ({ x: (c.x + c.width / 2) * k, y: (c.y + c.height / 2) * k });
   const minHalf = measure('x'.repeat(MIN_CHARS), MIN_PX) / 2 + PAD;
   const bandH = MAX_PX * 2.1 + PAD;
   const placed: Box[] = []; const out = new Map<string, PlacedLabel>();
   for (const c of order) {
-    const { x: cx, y: cy } = centre(c); const w = c.width * k;
-    // Room: at most a little over twice the cluster's width. Towards a neighbour in the same text band, it may use what
-    // the neighbour's whole name does not need, and at least half the distance between them (larger clusters are
-    // placed first, so without this they would leave their neighbours only an ellipsis).
+    const { x: cx, y: cy } = center(c); const w = c.width * k;
+    // Room: at most a little over twice the cluster's width. Towards a neighbor in the same text band, it may use what
+    // the neighbor's whole name does not need, and at least half the distance between them (larger clusters are
+    // placed first, so without this they would leave their neighbors only an ellipsis).
     let half = 1.1 * w;
     for (const o of clusters) {
       if (o === c) continue;
-      const p = centre(o); const dist = Math.abs(p.x - cx);
+      const p = center(o); const dist = Math.abs(p.x - cx);
       if (Math.abs(p.y - cy) >= bandH) continue;
       const need = Math.max(minHalf, Math.min(1.1 * o.width * k, measure(o.name, MAX_PX) / 2) + PAD);
       half = Math.min(half, Math.max(dist / 2, dist - need) - PAD);

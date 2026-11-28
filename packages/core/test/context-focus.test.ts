@@ -64,7 +64,7 @@ describe('focus', () => {
     // No view within one hop of app.users, so the link leaves the explorer's default (views hidden) alone.
     expect(d.explorerUrl).toBe('?view=focus&t=app.users');
     expect(d.fullQuery).toBe('verdant context focus app.users --depth 1');
-    // A view as the focus shows itself in the explorer without being asked; only a view among the neighbours asks.
+    // A view as the focus shows itself in the explorer without being asked; only a view among the neighbors asks.
     expect(focusDraft(tiny, 'app.open_tasks', 1, {}, nearest).explorerUrl).toBe('?view=focus&t=app.open_tasks');
   });
 
@@ -123,7 +123,7 @@ describe('focus', () => {
     expect([...lines].sort()).toEqual([...expected].sort());
     expect(new Set(lines).size).toBe(lines.length);
 
-    // The neighbourhood holds the view app.open_tasks, so the link asks the explorer to show views.
+    // The neighborhood holds the view app.open_tasks, so the link asks the explorer to show views.
     expect(d.explorerUrl).toBe('?view=focus&t=app.projects&d=2&views=1');
     expect(d.fullQuery).toBe('verdant context focus app.projects --depth 2');
   });

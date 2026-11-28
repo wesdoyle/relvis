@@ -104,7 +104,7 @@ describe('resolveConnection precedence', () => {
 
 describe('.pgpass', () => {
   const pgpass = (body: string, mode = 0o600) => { const f = join(tmp(), 'pgpass'); writeFileSync(f, body); chmodSync(f, mode); return f; };
-  it('supplies the password from the first matching line, honouring wildcards and escapes', () => {
+  it('supplies the password from the first matching line, honoring wildcards and escapes', () => {
     const f = pgpass('# comment\nother:*:*:*:nope\ndb.example.com:5432:app:ro:first\\:pw\\\\x\n*:*:*:*:fallback\n');
     const r = resolveConnection({ host: 'db.example.com', database: 'app', user: 'ro' }, { PGPASSFILE: f });
     expect(r.password).toBe('first:pw\\x');

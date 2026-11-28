@@ -1,4 +1,4 @@
-// Hosted-database behaviour against a local TLS-only container. Never a remote instance.
+// Hosted-database behavior against a local TLS-only container. Never a remote instance.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { extractLive, LiveExtractError } from '../src/extract/live/index.ts';

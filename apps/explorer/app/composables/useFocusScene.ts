@@ -29,8 +29,8 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
   let lastFocus: string | null = null; let seq = 0;
 
   // String computeds only notify dependents when their value changes, so a selection change (a new state object)
-  // neither recomputes the neighbourhood nor re-runs the layout watcher.
-  // A view or materialized view focus always shows what it reads from: views are implied for that neighbourhood
+  // neither recomputes the neighborhood nor re-runs the layout watcher.
+  // A view or materialized view focus always shows what it reads from: views are implied for that neighborhood
   // only; the shared state (and its toggle) is left as it is.
   const viewIds = computed(() => new Set((doc.value?.catalog.tables ?? []).filter((t) => t.kind === 'view' || t.kind === 'materialized_view').map((t) => t.id)));
   const params = computed(() => {

@@ -98,7 +98,7 @@ describe('mapLayout partitions and edge cases', () => {
     for (const id of ids.slice(1)) expect(all.some((t) => t.id === id)).toBe(false);
     expect(all.find((t) => t.id === 'public.payment')!.partitions).toBe(55);
   });
-  it('agrees with core clustering on a two-level chain analysed by core', () => {
+  it('agrees with core clustering on a two-level chain analyzed by core', () => {
     const c = structuredClone(doc.catalog);
     const rootId = doc.analysis.clusters.find((k) => k.id.includes(':'))!.tables[0]!;
     const other = doc.analysis.clusters.filter((k) => k.id.includes(':') && k.id !== doc.analysis.tableCluster[rootId]).slice(0, 3).map((k) => k.tables[0]!);

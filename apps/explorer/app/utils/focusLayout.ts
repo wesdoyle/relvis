@@ -6,7 +6,7 @@ export const BOUNDS_MARGIN = 24;
 
 export interface EdgeMeta { kind: 'fk' | 'junction' | 'view' | 'partition' | 'inherit'; from: string; to: string; fromColumn?: string; toColumn?: string; rel?: Relationship; selfLoop: boolean; junction?: string }
 export interface TableMeta { width: number; height: number; shownColumns: Column[]; foldedCount: number; rowIndex: Map<string, number> }
-/** `showSchema`: the neighbourhood spans more than one schema, so table boxes show a "schema." prefix (spec 10). */
+/** `showSchema`: the neighborhood spans more than one schema, so table boxes show a "schema." prefix (spec 10). */
 export interface FocusMeta { showSchema: boolean; tables: Map<string, TableMeta>; edges: Map<string, EdgeMeta> }
 export interface FocusScene { nodes: Array<{ id: string; x: number; y: number; width: number; height: number }>; edges: Array<{ id: string; points: Array<{ x: number; y: number }>; meta: EdgeMeta }>; bounds: { x: number; y: number; width: number; height: number } }
 
@@ -15,7 +15,7 @@ const BASE_OPTIONS: Record<string, string> = {
   'elk.layered.spacing.nodeNodeBetweenLayers': '90', 'elk.spacing.nodeNode': '36', 'elk.spacing.edgeNode': '24', 'elk.spacing.edgeEdge': '12',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.layered.mergeEdges': 'false', 'elk.portAlignment.default': 'CENTER',
 };
-// Only crossing minimisation reads the previous positions: it keeps the vertical order of tables that were already
+// Only crossing minimization reads the previous positions: it keeps the vertical order of tables that were already
 // on screen. Cycle breaking and layering stay at their defaults so referenced tables always sit left of referencing ones.
 const INTERACTIVE: Record<string, string> = { 'elk.layered.crossingMinimization.strategy': 'INTERACTIVE' };
 /**
@@ -104,9 +104,9 @@ export function bareFocusGraph(nb: Neighborhood): { graph: ElkNode; meta: FocusM
 }
 
 /**
- * Gives every node without a previous position a hint next to a placed neighbour: one layer left of a table that
+ * Gives every node without a previous position a hint next to a placed neighbor: one layer left of a table that
  * references it, one layer right of a table it references. Hints spread outward one hop per round, reading only nodes
- * placed in earlier rounds; when several neighbours qualify, the leftmost "parent" slot wins, else the rightmost
+ * placed in earlier rounds; when several neighbors qualify, the leftmost "parent" slot wins, else the rightmost
  * "child" slot. Unreachable nodes keep no hint. Without this, new nodes all sit at x=0 and the order hints are noise.
  */
 function seedNewNodes(children: ElkNode[], edges: ElkExtendedEdge[]): void {
@@ -169,7 +169,7 @@ function sceneBounds(nodes: FocusScene['nodes'], edges: FocusScene['edges']): Fo
   return { x: x0 - BOUNDS_MARGIN, y: y0 - BOUNDS_MARGIN, width: x1 - x0 + 2 * BOUNDS_MARGIN, height: y1 - y0 + 2 * BOUNDS_MARGIN };
 }
 
-/** Y offset (within a table box) where an edge for `column` attaches: its row, the fold row when folded, else the header centre. */
+/** Y offset (within a table box) where an edge for `column` attaches: its row, the fold row when folded, else the header center. */
 export function anchorY(tm: TableMeta, column: string | undefined): number {
   const idx = column !== undefined ? tm.rowIndex.get(column) : undefined;
   if (idx !== undefined) return rowCenterY(idx);

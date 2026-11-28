@@ -33,7 +33,7 @@ export function focusCounts(scene: Pick<FocusScene, 'nodes' | 'edges'>, hidden: 
 }
 
 /**
- * Hidden tables the focus view leaves out: the hidden ids the same neighbourhood (same depth, cap and filters as the
+ * Hidden tables the focus view leaves out: the hidden ids the same neighborhood (same depth, cap and filters as the
  * view) would have included had nothing been hidden.
  */
 export function hiddenNearby(doc: SchemaDocument, focus: string, depth: 1 | 2 | 3, hidden: Set<string>, o: { cap: number; includeAudit: boolean; collapseJunctions: boolean; includeViews: boolean }): number {

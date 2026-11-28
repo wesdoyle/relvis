@@ -53,13 +53,13 @@ describe('verdant build', { timeout: 300_000 }, () => {
 const generatedHtml = '<!DOCTYPE html><html><head><link rel="stylesheet" href="/assets/s.css" crossorigin>'
   + '<script type="module" src="/assets/a.js" crossorigin></script></head><body><div id="__nuxt"></div>'
   + '<script>window.__NUXT__={};window.__NUXT__.config={public:{mode:"static"},app:{baseURL:"/",buildId:"x",buildAssetsDir:"/assets/",cdnURL:""}}</script></body></html>';
-function fakeExplorer(behaviour: 'generate' | 'hang'): string {
+function fakeExplorer(behavior: 'generate' | 'hang'): string {
   const explorer = mkdtempSync(join(tmpdir(), 'verdant-explorer-'));
   mkdirSync(join(explorer, 'public')); writeFileSync(join(explorer, 'public', 'schema.json'), 'committed sample');
   writeFileSync(join(explorer, 'package.json'), '{"name":"@verdant/explorer","type":"module"}');
   mkdirSync(join(explorer, 'node_modules', 'nuxt', 'bin'), { recursive: true });
   writeFileSync(join(explorer, 'node_modules', 'nuxt', 'package.json'), '{"name":"nuxt","bin":{"nuxt":"bin/nuxt.mjs"}}');
-  writeFileSync(join(explorer, 'node_modules', 'nuxt', 'bin', 'nuxt.mjs'), behaviour === 'hang'
+  writeFileSync(join(explorer, 'node_modules', 'nuxt', 'bin', 'nuxt.mjs'), behavior === 'hang'
     ? "import { writeFileSync } from 'node:fs'; writeFileSync('started', ''); setInterval(() => {}, 1000);\n"
     : 'import { cpSync, mkdirSync, writeFileSync } from "node:fs"; mkdirSync(".output/public/assets", { recursive: true });\n'
       + 'cpSync("public", ".output/public", { recursive: true }); writeFileSync(".output/public/assets/a.js", "");\n'

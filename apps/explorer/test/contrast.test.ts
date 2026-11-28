@@ -18,7 +18,7 @@ const lum = (h: string) => {
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
 
 describe('theme contrast (WCAG AA)', () => {
-  it('the system-preference dark block and the manual dark override define the same colours', () => {
+  it('the system-preference dark block and the manual dark override define the same colors', () => {
     const start = css.indexOf(':root:not([data-theme="light"]) {');
     expect(tokens(css.slice(start, css.indexOf('}', start)))).toEqual(dark);
   });

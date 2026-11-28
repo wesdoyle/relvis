@@ -28,7 +28,7 @@ describe('findings formatting', () => {
     expect(md).toContain('| Table | Severity | Confidence | Evidence |');
     expect(md).not.toContain('app.users |'); // users is read
   });
-  it('honours exclude (dismissed) and minSeverity', () => {
+  it('honors exclude (dismissed) and minSeverity', () => {
     const doc = buildDocumentFromCatalog(tiny.catalog, {}, stats);
     const ids = new Set(doc.analysis.findings.map((f) => f.id));
     expect(formatFindingsMarkdown(doc, { exclude: ids })).toContain('No findings');

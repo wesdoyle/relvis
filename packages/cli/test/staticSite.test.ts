@@ -42,7 +42,7 @@ describe('relocateIndexHtml', () => {
     expect(appFor('/Users/me/my%20site/index.html').baseURL).toBe('/Users/me/my%20site/');
   });
   it('keeps the theme script and app mount point', () => { expect(out).toContain('verdant:theme'); expect(out).toContain('<div id="__nuxt"></div>'); });
-  it('refuses output it does not recognise', () => {
+  it('refuses output it does not recognize', () => {
     expect(() => relocateIndexHtml(generated.replace(/<script type="module"[^>]*><\/script>/, ''))).toThrow(/entry script/);
     expect(() => relocateIndexHtml(generated + '<img src="/assets/x.png">')).toThrow(/absolute/);
     expect(() => relocateIndexHtml(generated.replace('baseURL:"/"', 'baseURL:"/x/"'))).toThrow(/app config/);
