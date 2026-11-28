@@ -14,19 +14,19 @@ node packages/cli/bin/verdant.mjs extract --dump packages/core/fixtures/pagila-s
 node packages/cli/bin/verdant.mjs build --schema schema.json -o dist
 ```
 
-`verdant --help` lists the commands: `extract`, `analyze`, `findings`, `check`, `build`, `serve`, `context`, `mcp`.
+`verdant --help` lists the available commands, including: `extract`, `analyze`, `findings`, `check`, `build`, `serve`, `context`, `mcp`.
 
 ## Explorer
 
-Focus a table to see its neighbourhood in crow's-foot notation, with columns, keys, indexes and references in the inspector. Hovering a table highlights its relationships.
+Focus a table to see its neighborhood in crow's-foot notation, with columns, keys, indexes and references in the inspector. Hovering over a table highlights its relationships.
 
 ![Focus on film with the inspector open; the pointer on inventory highlights the film-to-inventory relationship](docs/images/focus-film-inspector.png)
 
-The cleanup lens marks unused tables and indexes from the server's usage statistics, and the findings panel lists them with severity and confidence.
+The cleanup lens marks unused tables and indexes from the server's usage statistics. The findings panel displays severity and confidence.
 
 ![Focus on customer at depth 2 under the cleanup lens, with the findings panel open and the pointer on rental](docs/images/focus-customer-findings.png)
 
-Search tables, columns and types from the command palette (⌘K / Ctrl-K).
+Search tables, columns and types (⌘K / Ctrl-K).
 
 ![The command palette searching for film](docs/images/palette.png)
 
