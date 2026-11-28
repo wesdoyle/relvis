@@ -2,7 +2,7 @@
 
 Entity–relationship diagrams for PostgreSQL databases. verdant extracts a schema from a live database (read-only) or a `pg_dump --schema-only` file, analyses it, and renders it in an interactive explorer.
 
-![Pagila map](docs/images/pagila-map-dark.png)
+![The Pagila schema in the explorer: a focused neighbourhood with the cleanup lens on](docs/images/pagila-map-dark.png)
 
 ## Quick start
 
