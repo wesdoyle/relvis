@@ -4,7 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { computed, nextTick, ref } from 'vue';
-import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
+import { parseDocument, type SchemaDocument } from '@relvis/core/browser';
 import { gridLayout } from '../app/utils/layoutClient';
 import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../app/utils/layoutTypes';
@@ -41,9 +41,9 @@ describe('MapView', () => {
     await mountMap(synthetic);
     expect(w!.find('svg > g').attributes('data-lod')).toBe('names');
     const clusters = w!.findAll('[data-cluster]').map((c) => c.attributes('data-cluster'));
-    const labelled = w!.findAll('[data-overview-label]').map((t) => t.attributes('data-overview-label'));
+    const labeled = w!.findAll('[data-overview-label]').map((t) => t.attributes('data-overview-label'));
     expect(clusters.length).toBeGreaterThan(10);
-    expect(labelled.sort()).toEqual(clusters.sort());
+    expect(labeled.sort()).toEqual(clusters.sort());
     for (const t of w!.findAll('[data-overview-label]')) expect(t.text().length).toBeGreaterThan(0);
   });
   it('below the names band (no tile text), the overview labels are still drawn: the map is readable on open', async () => {
@@ -54,8 +54,8 @@ describe('MapView', () => {
       await mountMap(synthetic);
       expect(w!.find('svg > g').attributes('data-lod')).toBe('blocks');
       const clusters = w!.findAll('[data-cluster]').map((c) => c.attributes('data-cluster'));
-      const labelled = w!.findAll('[data-overview-label]').map((t) => t.attributes('data-overview-label'));
-      expect(labelled.sort()).toEqual(clusters.sort());
+      const labeled = w!.findAll('[data-overview-label]').map((t) => t.attributes('data-overview-label'));
+      expect(labeled.sort()).toEqual(clusters.sort());
       expect(w!.findAll('[data-cluster] text')).toHaveLength(0); // no tile or header text
     } finally { HTMLElement.prototype.getBoundingClientRect = orig; }
   });
@@ -292,7 +292,7 @@ describe('MapView', () => {
       const hub = 'core:users';
       view.value = { ...DEFAULT_VIEW, c: hub };
       // A long (renamed) cluster name, so the name has to give way to the suffixes.
-      await mountMap(synthetic, { lens: 'cleanup', clusterNames: { [hub]: 'customer accounts and organisation membership records' } });
+      await mountMap(synthetic, { lens: 'cleanup', clusterNames: { [hub]: 'customer accounts and organization membership records' } });
       const c = w!.find(`[data-cluster="${hub}"]`);
       const text = c.find('[data-cluster-header] text');
       expect(text.text()).toContain('linked to');

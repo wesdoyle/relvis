@@ -1,13 +1,9 @@
-/**
- * Masks credentials in connection strings and error messages: URL userinfo (also when the password contains spaces),
- * and libpq `password=` / `sslpassword=` values, quoted (with backslash escapes) or bare.
- */
+/** Masks URL userinfo (even with spaces in the password) and libpq `password=` / `sslpassword=` values. */
 export function maskCredentials(message: string): string {
   return message
     .replace(/:\/\/[^\s]*@/g, '://***@')
-    // userinfo with spaces: scheme://user:pass word@host. The user has no spaces; the password runs to the next @ and
-    // has no /; a host followed by a path, query, space or the end must come next, so that
-    // `postgres://h:5432 (user ro@corp)` is left alone.
+    // userinfo with spaces (scheme://user:pass word@host): a host followed by a path, query, space or the end must
+    // follow the @, so that `postgres://h:5432 (user ro@corp)` is left alone.
     .replace(/:\/\/[^\s/@:]*:[^@\n/]*?@(?=[\w.%[\]:-]+(?:[/?\s]|$))/g, '://***@')
     .replace(/((?:ssl)?password\s*=\s*)'(?:\\.|[^'\\])*'?/gi, '$1***')
     // bare values may contain backslash-escaped characters, including spaces (password=Se\ cr)

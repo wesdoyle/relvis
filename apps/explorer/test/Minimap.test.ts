@@ -9,7 +9,7 @@ const bounds = { x: 0, y: 0, width: 1600, height: 1000 };
 const nodes = [{ x: 0, y: 0, width: 400, height: 200 }, { x: 1200, y: 800, width: 400, height: 200 }];
 
 describe('Minimap', () => {
-  it('draws the nodes and the viewport scaled into 160×100 with a 4px inset, centred', () => {
+  it('draws the nodes and the viewport scaled into 160×100 with a 4px inset, centered', () => {
     w = mount(Minimap, { props: { bounds, nodes, viewport: { x: 800, y: 500, width: 400, height: 250 } } });
     const rects = w.findAll('rect.node');
     expect(rects).toHaveLength(2);
@@ -31,7 +31,7 @@ describe('Minimap', () => {
     const [, [x2, y2]] = w.emitted('jump') as [[number, number], [number, number]];
     expect(x2).toBeCloseTo(800); expect(y2).toBeCloseTo(500);
   });
-  it('centres a scene whose shape does not match the minimap', () => {
+  it('centers a scene whose shape does not match the minimap', () => {
     w = mount(Minimap, { props: { bounds: { x: 0, y: 0, width: 1000, height: 1000 }, nodes: [{ x: 0, y: 0, width: 1000, height: 1000 }], viewport: { x: 0, y: 0, width: 10, height: 10 } } });
     const r = w.find('rect.node');
     expect(r.attributes('x')).toBe('34'); expect(r.attributes('width')).toBe('92');

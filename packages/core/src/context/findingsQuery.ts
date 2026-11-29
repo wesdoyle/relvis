@@ -7,9 +7,8 @@ import { explorerLink } from './links.ts';
 import { ContextError, type ContextOptions, type Draft, type Item, type Section } from './types.ts';
 
 /**
- * The cluster a subject names: by id, or by a name that exactly one cluster carries. A name several clusters share
- * (`customer` in every schema) is ambiguous, and the ids are offered as the nearest matches. Null when no cluster
- * matches, so the subject can still be a table.
+ * The cluster a subject names, by id or by a name exactly one cluster carries; a shared name is an error that offers
+ * the ids. Null when nothing matches, so the subject can still be a table.
  */
 function resolveCluster(doc: SchemaDocument, subject: string): Cluster | null {
   const byId = doc.analysis.clusters.find((c) => c.id === subject);
@@ -23,10 +22,8 @@ function resolveCluster(doc: SchemaDocument, subject: string): Cluster | null {
 }
 
 /**
- * The findings for a table or a cluster, with their evidence, in the order the explorer's findings panel lists them:
- * severity, then confidence, then subject id, with the finding id settling what is left. A cluster's findings are
- * grouped by table in importance order. A finding on a partition or one of its indexes is listed under the root the
- * partition folds to, which is also the table the item reports, so a cluster's groups are its folded members.
+ * The findings for a table or a cluster, with evidence, in the explorer's panel order. A cluster's findings are grouped
+ * by table in importance order; a finding on a partition or its index is listed under the root.
  */
 export function findingsDraft(doc: SchemaDocument, subject: string, o: ContextOptions, nearest: (q: string) => string[]): Draft {
   const parts = partitionRoots(doc.catalog);
@@ -67,7 +64,7 @@ export function findingsDraft(doc: SchemaDocument, subject: string, o: ContextOp
     args: { subject: id },
     sections: [section],
     explorerUrl,
-    fullQuery: `verdant context findings ${id}`,
+    fullQuery: `relvis context findings ${id}`,
     truncation: [{ section: 'findings', drop: 'detail' }, { section: 'findings', drop: 'items' }],
   };
 }

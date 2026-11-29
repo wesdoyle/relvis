@@ -11,9 +11,8 @@ export interface ImpliedEdge {
 }
 
 /**
- * `categories` → `category`, `statuses` → `status`, `users` → `user`; anything else is left as it is. The rules are
- * crude on purpose: a stem that is not a word (`sheep` → `shee`, `bus` → `bu`) matches no column, so a bad guess costs
- * nothing, while a missing rule would hide a real candidate.
+ * `categories` → `category`, `statuses` → `status`, `users` → `user`. Crude on purpose: a stem that is not a word
+ * matches no column, so a bad guess costs nothing, while a missing rule would hide a real candidate.
  */
 function singular(name: string): string {
   if (name.endsWith('ies')) return `${name.slice(0, -3)}y`;
@@ -23,13 +22,9 @@ function singular(name: string): string {
 }
 
 /**
- * Columns of `from` that look like a reference to `to` by name alone: `<to>_id`, `<singular to>_id`, `<to>_<key>` or
- * `<singular to>_<key>`, where the key is `to`'s single primary-key column (or `id` when it has none), and that no
- * declared foreign key from `from` to `to` already covers. A partition's keys count as its root's, as everywhere in
- * these answers. The candidates come sorted by column name.
- *
- * This is a deliberately small naming heuristic that only stands in for a path the schema does not declare; the
- * integrity stage will replace it with properly inferred relationships.
+ * Columns of `from` that look like a reference to `to` by name alone (`<to>_id`, `<singular to>_id`, or the same with
+ * `to`'s single primary-key column) and that no declared foreign key covers. A partition's keys count as its root's.
+ * A small naming heuristic that only stands in for a path the schema does not declare.
  */
 export function impliedBetween(doc: SchemaDocument, from: string, to: string): ImpliedEdge[] {
   const target = tableById(doc).get(to);

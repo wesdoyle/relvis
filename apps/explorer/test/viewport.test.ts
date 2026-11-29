@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, readableFitRect, openingRect, K_OPEN, K_NEIGHBOURS } from '../app/utils/viewport';
+import { zoomAt, fitBounds, visibleWorldRect, intersects, lod, readableFitRect, openingRect, K_OPEN, K_NEIGHBORS } from '../app/utils/viewport';
 
 describe('viewport', () => {
   it('zoomAt keeps the point under the cursor fixed', () => {
@@ -9,7 +9,7 @@ describe('viewport', () => {
     expect(90 * t2.k + t2.x).toBeCloseTo(100); expect(80 * t2.k + t2.y).toBeCloseTo(100);
   });
   it('zoomAt clamps', () => { expect(zoomAt({ x: 0, y: 0, k: 2.9 }, 0, 0, 2).k).toBe(3); expect(zoomAt({ x: 0, y: 0, k: 0.06 }, 0, 0, 0.5).k).toBe(0.05); });
-  it('fitBounds centres and never exceeds k=1', () => {
+  it('fitBounds centers and never exceeds k=1', () => {
     const t = fitBounds({ x: 0, y: 0, width: 200, height: 100 }, 1000, 1000, 0);
     expect(t.k).toBe(1); expect(t.x).toBe(400); expect(t.y).toBe(450);
     expect(fitBounds({ x: 0, y: 0, width: 4000, height: 1000 }, 1000, 500, 0).k).toBe(0.25);
@@ -69,16 +69,16 @@ describe('openingRect', () => {
   const view = { w: 1180, h: 820 };
   const b = { x: 0, y: 0, width: 4000, height: 3000 };
   const focus = { x: 1800, y: 1400, width: 240, height: 300 };
-  it('opens on the focus and its direct neighbours when they fit at 60% or larger', () => {
+  it('opens on the focus and its direct neighbors when they fit at 60% or larger', () => {
     const nbs = [{ x: 1400, y: 1300, width: 240, height: 200 }, { x: 2200, y: 1500, width: 240, height: 300 }];
     const r = openingRect(b, focus, nbs, view.w, view.h);
     expect(r).toEqual({ x: 1400, y: 1300, width: 1040, height: 500 });
-    expect(fitBounds(r, view.w, view.h).k).toBeGreaterThanOrEqual(K_NEIGHBOURS);
+    expect(fitBounds(r, view.w, view.h).k).toBeGreaterThanOrEqual(K_NEIGHBORS);
   });
-  it('caps at 100% when the neighbourhood is small', () => {
+  it('caps at 100% when the neighborhood is small', () => {
     expect(fitBounds(openingRect(b, focus, [], view.w, view.h), view.w, view.h).k).toBe(1);
   });
-  it('falls back to an 85% window on the focus, clamped to the scene, when the neighbours are too spread out', () => {
+  it('falls back to an 85% window on the focus, clamped to the scene, when the neighbors are too spread out', () => {
     const nbs = [{ x: 0, y: 0, width: 240, height: 200 }, { x: 3700, y: 2700, width: 240, height: 300 }];
     const r = openingRect(b, focus, nbs, view.w, view.h);
     expect(fitBounds(r, view.w, view.h).k).toBeCloseTo(K_OPEN, 4);

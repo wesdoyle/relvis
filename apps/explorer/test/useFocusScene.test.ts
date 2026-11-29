@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ref, computed, nextTick, type Ref } from 'vue';
-import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
+import { parseDocument, type SchemaDocument } from '@relvis/core/browser';
 import { useFocusScene, focusViewKey } from '../app/composables/useFocusScene';
 import { gridLayout } from '../app/utils/layoutClient';
 import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
@@ -41,7 +41,7 @@ describe('focusViewKey', () => {
 });
 
 describe('useFocusScene', () => {
-  it('lays out the neighbourhood, records layout ms and exposes the scene', async () => {
+  it('lays out the neighborhood, records layout ms and exposes the scene', async () => {
     const c = fakeClient(); const f = setup({ t: 'app.users' }, c);
     await flush();
     expect(c.calls).toHaveLength(1);
@@ -63,7 +63,7 @@ describe('useFocusScene', () => {
     await flush();
     f.st.value = { ...f.st.value, d: 2 }; await flush();
     expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.crossingMinimization.strategy']).toBe('INTERACTIVE');
-    // Cycle breaking and layering stay at their defaults so parents stay left of children (spec 8.2).
+    // Cycle breaking and layering stay at their defaults so parents stay left of children.
     expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.layering.strategy']).toBeUndefined();
     expect(c.calls[1]!.graph.layoutOptions?.['elk.layered.cycleBreaking.strategy']).toBeUndefined();
     f.st.value = { ...f.st.value, t: 'app.teams', d: 1 }; await flush();
@@ -131,7 +131,7 @@ describe('useFocusScene', () => {
       expect(f.scene.value?.edges.length).toBeGreaterThan(0); // straight edges between grid cells
     } finally { console.warn = warn; }
   });
-  it('a graph-building failure falls back to a bare grid of the neighbourhood and clears busy', async () => {
+  it('a graph-building failure falls back to a bare grid of the neighborhood and clears busy', async () => {
     const broken = structuredClone(doc);
     broken.catalog.columns = broken.catalog.columns.map((c) => (c.table === 'app.users' ? { ...c, name: null as unknown as string } : c));
     const c = fakeClient();

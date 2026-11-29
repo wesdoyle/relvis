@@ -20,7 +20,7 @@ async function orders() {
     relationships: a.relationships.map((r) => r.from),
     cluster: a.clusters[0]!.tables,
     // equal importance (degree 1, no rows): ties break by id
-    neighbours: n.tables.slice(1),
+    neighbors: n.tables.slice(1),
   };
 }
 
@@ -34,7 +34,7 @@ describe('ordering is code-unit order, independent of locale', () => {
     expect(o.columns).toEqual(EXPECTED);
     expect(o.relationships).toEqual(['public.Zed', 'public.aa_x', 'public.ab']);
     expect(o.cluster).toEqual(EXPECTED);
-    expect(o.neighbours).toEqual(['public.Zed', 'public.aa_x', 'public.ab']);
+    expect(o.neighbors).toEqual(['public.Zed', 'public.aa_x', 'public.ab']);
   });
   it('a child process under a different LANG produces the same order', () => {
     const script = fileURLToPath(new URL('./helpers/print-order.ts', import.meta.url));

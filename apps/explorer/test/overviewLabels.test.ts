@@ -20,7 +20,7 @@ describe('placeOverviewLabels', () => {
     const boxes = labels.map((l, i) => box(l, row[i]!, k));
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i]!, boxes[j]!), `${labels[i]!.name} / ${labels[j]!.name}`).toBe(false);
   });
-  it('neighbours share the room between them: the larger keeps its size and schema line, the smaller keeps a readable name', () => {
+  it('neighbors share the room between them: the larger keeps its size and schema line, the smaller keeps a readable name', () => {
     const pair: LabelInput[] = [
       { id: 'big', x: 0, y: 0, width: 420, height: 120, name: 'inventory_reconciliations', schema: 'logistics', priority: 10 },
       { id: 'small', x: 468, y: 0, width: 120, height: 60, name: 'integration_settings', schema: 'logistics', priority: 2 },
@@ -45,7 +45,7 @@ describe('placeOverviewLabels', () => {
     const labels = placeOverviewLabels(stack, 0.2);
     for (const l of labels) expect(l.name.length).toBeGreaterThan(0);
   });
-  it('quantises the scale to 2% steps', () => {
+  it('quantizes the scale to 2% steps', () => {
     expect(quantiseScale(0.2)).toBe(quantiseScale(0.2015));
     expect(quantiseScale(0.2)).not.toBe(quantiseScale(0.21));
     expect(Math.abs(quantiseScale(0.3) / 0.3 - 1)).toBeLessThanOrEqual(0.01);

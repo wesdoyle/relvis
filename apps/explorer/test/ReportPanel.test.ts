@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@verdant/core/browser';
+import { parseDocument } from '@relvis/core/browser';
 import ReportPanel from '../app/components/ReportPanel.vue';
 const raw = JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8'));
 const doc = parseDocument(raw);

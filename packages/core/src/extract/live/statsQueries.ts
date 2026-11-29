@@ -43,9 +43,8 @@ export const qIndexStats = (sql: Sql, hasLastScan: boolean, locked: string[]) =>
 
 export interface ColumnStatsRow { schema: string; table: string; column: string; null_frac: number | null; n_distinct: number | null }
 /**
- * pg_stats only returns columns the role may SELECT, so a limited role simply gets fewer rows. A table with
- * inheritance children has two rows per column (inherited true/false); the table's own row is preferred, and a
- * partitioned table, which only has the inherited row, keeps that.
+ * pg_stats only returns columns the role may SELECT. A table with inheritance children has two rows per column
+ * (inherited true/false); the table's own row is preferred, and a partitioned table keeps its only, inherited, row.
  */
 export const qColumnStats = (sql: Sql) => sql<ColumnStatsRow[]>`
   select distinct on (schemaname, tablename, attname)

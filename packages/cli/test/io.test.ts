@@ -2,11 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseDocument } from '@verdant/core';
+import { parseDocument } from '@relvis/core';
 import { readDocument, writeDocument } from '../src/io.ts';
 
 const tiny = parseDocument(JSON.parse(readFileSync(new URL('../../core/fixtures/tiny.json', import.meta.url), 'utf8')));
-const tempDir = () => mkdtempSync(join(tmpdir(), 'verdant-io-'));
+const tempDir = () => mkdtempSync(join(tmpdir(), 'relvis-io-'));
 
 describe('writeDocument', () => {
   it('writes a document that reads back, leaving no temporary file', () => {

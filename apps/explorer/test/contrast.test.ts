@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// Spec 10: WCAG AA in both themes. Text needs 4.5:1; edges and other UI graphics need 3:1 (WCAG 1.4.11). Dimmed
-// (faded) edges are the inactive state and are exempt.
+// WCAG AA in both themes. Text needs 4.5:1; edges and other UI graphics need 3:1 (WCAG 1.4.11). Dimmed (faded) edges
+// are the inactive state and are exempt.
 const css = readFileSync(resolve(process.cwd(), 'app/assets/css/main.css'), 'utf8');
 function tokens(block: string): Record<string, string> {
   return Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1]!, m[2]!]));
@@ -18,7 +18,7 @@ const lum = (h: string) => {
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
 
 describe('theme contrast (WCAG AA)', () => {
-  it('the system-preference dark block and the manual dark override define the same colours', () => {
+  it('the system-preference dark block and the manual dark override define the same colors', () => {
     const start = css.indexOf(':root:not([data-theme="light"]) {');
     expect(tokens(css.slice(start, css.indexOf('}', start)))).toEqual(dark);
   });

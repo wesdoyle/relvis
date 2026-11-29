@@ -28,7 +28,7 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
   });
   onBeforeUnmount(() => { ro?.disconnect(); cancelAnimation(); });
 
-  // Resolves the promise of the running animation; called when it finishes or is cancelled (superseded, a pan, unmount).
+  // Resolves the promise of the running animation; called when it finishes or is canceled (superseded, a pan, unmount).
   let settle: (() => void) | null = null;
   function cancelAnimation() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
@@ -55,7 +55,7 @@ export function useCanvas(el: Ref<HTMLElement | null>) {
   }
   /**
    * Pans so the world point (x, y) is at the middle of the viewport, keeping the scale. Resolves when the pan has
-   * finished (at once without animation; early if the animation is cancelled).
+   * finished (at once without animation; early if the animation is canceled).
    */
   function centerOn(x: number, y: number, animate = true): Promise<void> {
     const k = transform.value.k;

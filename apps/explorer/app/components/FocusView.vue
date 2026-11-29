@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SchemaDocument } from '@verdant/core/browser';
+import type { SchemaDocument } from '@relvis/core/browser';
 import { clusterHue } from '~/utils/palette';
 import type { FocusScene } from '~/utils/focusLayout';
 import { openingRect, type Rect } from '~/utils/viewport';
@@ -18,8 +18,8 @@ const noPins = new Set<string>();
 const { state, update, focus } = useViewState();
 const { scene, meta, nb, busy, fallback } = useFocusScene(toRef(props, 'doc'), state, { hidden: toRef(props, 'hidden'), unfolded: toRef(props, 'unfolded'), pinned: computed(() => props.pinned ?? noPins) });
 const canvas = ref<{ fit: (b: FocusScene['bounds']) => void; centerOn: (x: number, y: number, animate?: boolean) => Promise<void>; size: { w: number; h: number }; visibleRect: Rect } | null>(null);
-// A new scene opens on the focus table and its direct neighbours, or on the focus table alone at a readable scale when
-// they do not fit (see openingRect); F and a background double-click fit the whole scene.
+// A new scene opens on the focus table and its direct neighbors, or on the focus table alone when they do not fit
+// (see openingRect).
 function showScene(s: FocusScene) {
   const c = canvas.value; if (!c) return;
   const t = state.value.t;
@@ -40,13 +40,12 @@ watch(scene, (s) => {
 function refit() { if (scene.value) canvas.value?.fit(scene.value.bounds); }
 const visibleRect = computed<Rect>(() => canvas.value?.visibleRect ?? { x: 0, y: 0, width: 0, height: 0 });
 const contains = (outer: Rect, inner: Rect) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
-// The minimap is only useful when part of the scene is out of view.
 const showMinimap = computed(() => !!scene.value && scene.value.nodes.length > 1 && visibleRect.value.width > 0 && !contains(visibleRect.value, scene.value.bounds));
 const centerOn = (x: number, y: number, animate = true): Promise<void> => canvas.value?.centerOn(x, y, animate) ?? Promise.resolve();
 const navScene = computed<NavScene | null>(() => (scene.value ? { nodes: scene.value.nodes, bounds: scene.value.bounds } : null));
 const hiddenHere = computed(() => {
   const s = state.value; if (!s.t) return 0;
-  // The same options as useFocusScene's neighbourhood (a view focus always includes views).
+  // The same options as useFocusScene's neighborhood (a view focus always includes views).
   const includeViews = s.views || tables.value.get(s.t)?.kind === 'view' || tables.value.get(s.t)?.kind === 'materialized_view';
   return hiddenNearby(props.doc, s.t, s.d, props.hidden, { cap: FOCUS_CAP, includeAudit: s.audit, collapseJunctions: s.junction, includeViews });
 });
@@ -78,8 +77,8 @@ const noFindings = new Set<string>();
 const cleanup = computed(() => {
   if (props.lens !== 'cleanup') return null;
   const cv = cleanupView(props.doc, props.dismissed ?? noFindings);
-  // The unused-index finding's subject is the index (its table may be a partition root); the leading column comes from
-  // the catalog, and expression indexes have no leading column to mark.
+  // The unused-index finding's subject is the index; its leading column comes from the catalog (expression indexes
+  // have none).
   const indexes = new Map(props.doc.catalog.indexes.map((i) => [i.id, i]));
   const unusedIndex = new Map<string, Array<{ column: string; name: string }>>();
   for (const [t, fs] of cv.byTable) for (const f of fs) {
@@ -107,7 +106,6 @@ const cleanupByNode = computed(() => {
 // Hover: a table highlights its edges; an edge highlights itself. Both ends' tables and columns are highlighted.
 const hover = ref<{ kind: 'table' | 'edge'; id: string } | null>(null);
 function hoverEdge(id: string | null) { hover.value = id ? { kind: 'edge', id } : null; }
-// Edge tooltip (spec 9.2), placed next to the pointer within the view and kept inside it.
 const root = ref<HTMLElement | null>(null);
 const pointer = ref({ x: 0, y: 0 });
 function onPointerMove(e: PointerEvent) {
@@ -143,10 +141,9 @@ const anyHover = computed(() => hover.value !== null || pathActive.value);
 watch(scene, () => { hover.value = null; });
 
 /**
- * Layout transitions (spec 8.2): when a new layout replaces one that shares tables with it (depth change, hub expansion,
- * fold, hide or filter toggles), tables glide from their old positions to the new ones over ANIMATION_MS, tables new to
- * the view fade in, and the edges, which are routed for the new positions, fade in once the tables have arrived. The
- * first layout appears without animation, and nothing animates when the reader prefers reduced motion.
+ * Layout transitions: when a new layout shares tables with the old one, those tables glide to their new positions over
+ * ANIMATION_MS, new tables fade in, and the edges (routed for the new positions) fade in once the tables have arrived.
+ * Nothing animates on the first layout or under reduced motion.
  */
 const transition = shallowRef<{ entering: Set<string> } | null>(null);
 const edgeGeneration = ref(0);
@@ -161,10 +158,8 @@ watch(scene, (s, old) => {
 });
 onBeforeUnmount(() => { if (transitionTimer) clearTimeout(transitionTimer); });
 
-/**
- * The selection drawn on the canvas: a selected column's row in its box, and a selected relationship's edge. A
- * relationship of a folded partition is drawn as its root's edge (same folded ends and columns, possibly another id).
- */
+// A selected relationship of a folded partition is drawn as its root's edge (same folded ends and columns, possibly
+// another id).
 const selected = computed(() => {
   const s = resolveSelection(props.doc, state.value.sel);
   const column = s?.kind === 'column' ? { table: s.table.id, name: s.column.name } : null;

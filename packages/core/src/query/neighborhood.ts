@@ -6,13 +6,10 @@ export interface NeighborhoodOptions { depth: 1 | 2 | 3; cap: number; hidden: Se
 export interface Neighborhood { tables: string[]; relationships: Relationship[]; truncated: Record<string, number>; junctionEdges: Array<{ junction: string; left: string; right: string }> }
 
 /**
- * Tables within `depth` FK hops of `focus`. The focus is never hidden and never collapsed: a junction focus is drawn as
- * a normal table with its own FKs. A junction that is itself the target of an FK is an entity and is never collapsed.
- *
- * With `foldPartitions` (default true) every partition is replaced by its root partitioned table: a partition's
- * relationships and view dependencies count as the root's (deduplicated by endpoints and columns; the first
- * relationship's id is kept), and partitions never appear as tables. A partition focus is the exception: it is shown
- * with its own relationships, plus its root.
+ * Tables within `depth` FK hops of `focus`. The focus is never hidden or collapsed, and a junction that is itself an
+ * FK target is an entity and is never collapsed. With `foldPartitions` (default true) partitions are replaced by their
+ * root, their relationships counting as the root's (deduplicated by endpoints and columns), except a partition focus,
+ * which is shown with its own relationships plus its root.
  */
 export function neighborhood(doc: SchemaDocument, focus: string, o: NeighborhoodOptions): Neighborhood {
   const hidden = new Set(o.hidden); hidden.delete(focus);

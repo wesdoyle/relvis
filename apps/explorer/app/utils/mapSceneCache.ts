@@ -1,22 +1,21 @@
-import { partitionRoots, type SchemaDocument } from '@verdant/core/browser';
+import { partitionRoots, type SchemaDocument } from '@relvis/core/browser';
 import { buildMapGraph, type MapScene } from './mapLayout';
 
 /**
  * The computed map scene, kept in sessionStorage so a reload in the same tab skips both ELK passes. The key covers
- * everything the scene is computed from, since the catalog fingerprint alone does not: an analysis change (cluster
- * names, importance from row estimates, cluster edge counts from the audit patterns) keeps the fingerprint, and so does
- * a new verdant version with different layout code. A stored scene is used only when it has exactly the document's
- * clusters and tiles; anything unreadable is ignored, and unavailable storage only costs the cache.
+ * everything the scene is computed from: the catalog fingerprint alone survives analysis changes (cluster names,
+ * importance, edge counts) and new layout code. A stored scene is used only when it has exactly the document's clusters
+ * and tiles; unavailable storage only costs the cache.
  */
-const PREFIX = 'verdant:map-scene:v2:';
+const PREFIX = 'relvis:map-scene:v2:';
 /** Bump when the map layout code changes what it computes from the same input. */
 const MAP_LAYOUT_REVISION = 1;
-declare const __VERDANT_VERSION__: string | undefined;
+declare const __RELVIS_VERSION__: string | undefined;
 /** The explorer version (injected at build time) and the layout revision. */
-export const LAYOUT_VERSION = `${typeof __VERDANT_VERSION__ === 'string' ? __VERDANT_VERSION__ : 'dev'}.${MAP_LAYOUT_REVISION}`;
+export const LAYOUT_VERSION = `${typeof __RELVIS_VERSION__ === 'string' ? __RELVIS_VERSION__ : 'dev'}.${MAP_LAYOUT_REVISION}`;
 
 function session(): Storage | null {
-  try { const s = window.sessionStorage; s.getItem('verdant:probe'); return s; } catch { return null; }
+  try { const s = window.sessionStorage; s.getItem('relvis:probe'); return s; } catch { return null; }
 }
 /** Two independent 32-bit FNV-1a hashes of a string, as one base-36 token. */
 function hash(text: string): string {
@@ -24,10 +23,7 @@ function hash(text: string): string {
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ c, 0x01000193) >>> 0; b = (b ^ (b >>> 15)) >>> 0; }
   return a.toString(36) + b.toString(36);
 }
-/**
- * What `buildMapGraph` and `applyMapLayout` read: the cluster graph (per-cluster tile order and sizes, cluster edges),
- * cluster names, each tile's name, kind, partition count and importance, and the cluster edge counts drawn as ribbons.
- */
+/** Everything `buildMapGraph` and `applyMapLayout` read, serialized for the key. */
 function mapInputs(doc: SchemaDocument): string {
   const { graph, tiles } = buildMapGraph(doc);
   const tables = new Map(doc.catalog.tables.map((t) => [t.id, t]));
@@ -73,5 +69,5 @@ export function writeMapScene(doc: SchemaDocument, scene: MapScene): void {
     // One map per tab is enough: drop scenes of other documents first.
     for (let i = s.length - 1; i >= 0; i--) { const k = s.key(i); if (k?.startsWith(PREFIX) && k !== key) s.removeItem(k); }
     s.setItem(key, JSON.stringify(scene));
-  } catch { /* quota or blocked: the cache is only an optimisation */ }
+  } catch { /* quota or blocked: the cache is only an optimization */ }
 }

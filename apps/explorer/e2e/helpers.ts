@@ -34,7 +34,7 @@ export function query(page: Page): URLSearchParams {
 
 /** The last focus layout time the app recorded (ms spent in ELK in the worker). */
 export async function lastLayoutMs(page: Page): Promise<number | undefined> {
-  return page.evaluate(() => (window as { __verdantLastLayoutMs?: number }).__verdantLastLayoutMs);
+  return page.evaluate(() => (window as { __relvisLastLayoutMs?: number }).__relvisLastLayoutMs);
 }
 
 export function median(xs: number[]): number {
@@ -54,9 +54,8 @@ export async function selectTable(page: Page, id: string): Promise<void> {
 }
 
 /**
- * Fits the whole scene (F): a focus view opens at a readable scale on its focus table, which can leave neighbours out of
- * view. Waits for the canvas transform to settle rather than to change, since F on a view that is already fitted leaves
- * the transform as it is: settled means unchanged for longer than the 250 ms fit animation, counted from the key press.
+ * Fits the whole scene (F). Waits for the transform to settle rather than to change, since F on a view that is already
+ * fitted leaves it as it is: settled means unchanged for longer than the 250 ms fit animation.
  */
 export async function fitScene(page: Page): Promise<void> {
   await page.keyboard.press('f');

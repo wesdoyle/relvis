@@ -2,11 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * A Nuxt build holding the explorer's build lock. Nuxt guards concurrent builds of one output with
- * `node_modules/.cache/nuxt/output-<hash>.lock`, and writes `<buildDir>/nuxt.lock` for both builds and dev servers; each
- * is a JSON record with the holder's pid, command, start time and working directory. Only build locks block a build: a
- * production build moves its build directory away from `.nuxt` when that exists, so a dev server's lock there never
- * stops `nuxt generate`. Detecting a live build lock lets the CLI say what is wrong instead of a generic failure.
+ * A Nuxt build holding the explorer's build lock. Nuxt writes `node_modules/.cache/nuxt/output-<hash>.lock` for builds
+ * and `<buildDir>/nuxt.lock` for builds and dev servers, each a JSON record of pid, command, start time and cwd. Only
+ * build locks block a build: a production build moves away from `.nuxt`, so a dev server's lock never stops
+ * `nuxt generate`.
  */
 export interface NuxtLock { pid: number; cwd: string }
 // Nuxt treats a lock older than a day as stale.
@@ -45,4 +44,4 @@ export function activeNuxtLock(explorer: string, env: NodeJS.ProcessEnv = proces
 }
 
 export const lockMessage = (explorer: string, lock: NuxtLock) =>
-  `another verdant/nuxt build is running in ${lock.cwd || explorer}; wait for it and retry`;
+  `another relvis/nuxt build is running in ${lock.cwd || explorer}; wait for it and retry`;

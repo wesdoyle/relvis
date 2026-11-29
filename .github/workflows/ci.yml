@@ -23,14 +23,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @verdant/explorer exec playwright install --with-deps chromium
+      - run: pnpm --filter @relvis/explorer exec playwright install --with-deps chromium
       # Explorer unit tests including the gated ones that run the real ELK layout.
-      - run: pnpm --filter @verdant/explorer test
-        env: { VERDANT_ELK_TESTS: '1' }
-      - run: pnpm --filter @verdant/explorer e2e:build
+      - run: pnpm --filter @relvis/explorer test
+        env: { RELVIS_ELK_TESTS: '1' }
+      - run: pnpm --filter @relvis/explorer e2e:build
       # The spec budgets are for a developer machine; the runner gets three times the budgets (see e2e/perf.spec.ts).
-      - run: pnpm --filter @verdant/explorer e2e
-        env: { VERDANT_PERF_SCALE: '3' }
+      - run: pnpm --filter @relvis/explorer e2e
+        env: { RELVIS_PERF_SCALE: '3' }
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

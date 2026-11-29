@@ -40,7 +40,7 @@ describe('overview', () => {
     expect(d.sections[1]!.items[0]!.data).toEqual({ id: 'app', hub: null, top: 'app.users', tables: 6, views: 1, rows: null, bytes: null });
     expect(d.sections[3]!.items[0]!.text).toBe('app.memberships: app.users ↔ app.teams');
     expect(d.explorerUrl).toBe('?view=map');
-    expect(d.fullQuery).toBe('verdant context overview');
+    expect(d.fullQuery).toBe('relvis context overview');
   });
 
   it('adds a findings summary when the document has findings, with the statistics coverage line first', () => {
@@ -223,7 +223,7 @@ describe('overview', () => {
       const a = at(big, 800);
       expect(section(a, 'junctions').items).toHaveLength(0);
       expect(a.omitted.map((o) => o.what)).toContain('43 more junction tables');
-      expect(renderText(a)).toMatch(/\nOmitted: \d+ more clusters; \d+ detail lines for clusters; 43 more junction tables → verdant context overview --budget 3400\n/);
+      expect(renderText(a)).toMatch(/\nOmitted: \d+ more clusters; \d+ detail lines for clusters; 43 more junction tables → relvis context overview --budget 3400\n/);
       expect(section(a, 'clusters').items.length).toBeGreaterThan(5);
       expect(section(a, 'clusters').items[0]!.data!['id']).toBe('core:tenants');
       expect(section(a, 'clusters').items[0]!.text).toBe('tenants [core:tenants] · hub core.tenants · 14 tables · ~164k rows …');
@@ -243,7 +243,7 @@ describe('overview', () => {
       expect(section(a, 'clusters').items.map((i) => i.data!['id'])).toEqual(section(overviewDraft(big, {}), 'clusters').items.slice(0, 5).map((i) => i.data!['id']));
       expect(a.omitted.map((o) => o.what)).toEqual(['51 more clusters', '14 detail lines for clusters', '10 more hubs', '43 more junction tables']);
       const text = renderText(a);
-      expect(text).toContain('\nOmitted: 51 more clusters; 14 detail lines for clusters; 10 more hubs; 43 more junction tables → verdant context overview --budget 3400\n');
+      expect(text).toContain('\nOmitted: 51 more clusters; 14 detail lines for clusters; 10 more hubs; 43 more junction tables → relvis context overview --budget 3400\n');
       expect(text).toContain('Junction tables (43)\n- (43 omitted)\n');
       expect(text).toContain('Hubs (10)\n- (10 omitted)\n');
       expect(text).not.toContain('(none)');
@@ -278,7 +278,7 @@ describe('overview', () => {
 
     it('names a budget in the footer that returns the whole answer', () => {
       const cut = at(big, 800);
-      const hinted = Number(/^verdant context overview --budget (\d+)$/.exec(cut.omitted[0]!.query)![1]);
+      const hinted = Number(/^relvis context overview --budget (\d+)$/.exec(cut.omitted[0]!.query)![1]);
       expect(new Set(cut.omitted.map((o) => o.query)).size).toBe(1);
       const full = at(big, hinted);
       expect(full.omitted).toEqual([]);

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument, neighborhood } from '@verdant/core/browser';
+import { parseDocument, neighborhood } from '@relvis/core/browser';
 import { buildFocusGraph, applyFocusLayout, anchorY, type FocusMeta } from '../app/utils/focusLayout';
 import { HEADER_H, STUB, tableSize } from '../app/utils/geometry';
 import { gridLayout } from '../app/utils/layoutClient';
@@ -42,7 +42,7 @@ describe('buildFocusGraph', () => {
     const { meta } = buildFocusGraph(doc, nb, { folded: new Set(), includeViews: true });
     expect([...meta.edges.values()].some((e) => e.kind === 'view' && e.from === 'app.open_tasks')).toBe(true);
   });
-  it('skips relationships whose tables are missing (Review Focus 1) and keeps mutual FKs distinct (Review Focus 3)', () => {
+  it('skips relationships whose tables are missing and keeps mutual FKs distinct', () => {
     const d2 = structuredClone(doc);
     d2.analysis.relationships.push({ id: 'x', from: 'app.users', fromColumns: ['id'], to: 'gone.t', toColumns: ['id'], fromCardinality: 'many', fromOptional: false, audit: false });
     d2.analysis.relationships.push({ id: 'app.users.mutual', from: 'app.users', fromColumns: ['id'], to: 'app.profiles', toColumns: ['user_id'], fromCardinality: 'one', fromOptional: false, audit: false });
@@ -52,7 +52,7 @@ describe('buildFocusGraph', () => {
     const ids = graph.edges!.filter((e) => e.id.includes('profiles') || e.id.includes('mutual')).map((e) => e.id);
     expect(new Set(ids).size).toBe(2);
   });
-  it('zero-column table has no ports (Review Focus 2)', () => {
+  it('zero-column table has no ports', () => {
     const d2 = structuredClone(doc);
     d2.catalog.tables.push({ id: 'app.empty', schema: 'app', name: 'empty', kind: 'table', comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] });
     const nb = { tables: ['app.empty'], relationships: [], truncated: {}, junctionEdges: [] };
@@ -85,11 +85,11 @@ describe('buildFocusGraph', () => {
 
 describe('buildFocusGraph schema prefix', () => {
   const synthetic = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
-  it('is off when every table in the neighbourhood shares a schema', () => {
+  it('is off when every table in the neighborhood shares a schema', () => {
     const nb = neighborhood(doc, 'app.users', nbOpts);
     expect(buildFocusGraph(doc, nb, { folded: new Set() }).meta.showSchema).toBe(false);
   });
-  it('is on when the neighbourhood spans schemas, and node widths include the prefix', () => {
+  it('is on when the neighborhood spans schemas, and node widths include the prefix', () => {
     const nb = neighborhood(synthetic, 'analytics.campaign', nbOpts);
     expect(new Set(nb.tables.map((t) => t.split('.')[0])).size).toBeGreaterThan(1);
     const { graph, meta } = buildFocusGraph(synthetic, nb, { folded: new Set(nb.tables) });
@@ -178,7 +178,7 @@ describe('applyFocusLayout', () => {
       edges: [{ id: 'e', sources: [], targets: [], sections: [{ id: 's', startPoint: { x: 100, y: 25 }, bendPoints: [{ x: 150, y: -80 }], endPoint: { x: 200, y: 25 } }] }] }, meta);
     expect(scene.bounds).toEqual({ x: -24, y: -104, width: 348, height: 178 });
   });
-  it('a column that is not shown anchors at the header centre for both ports and self-loops', () => {
+  it('a column that is not shown anchors at the header center for both ports and self-loops', () => {
     const nb = neighborhood(doc, 'app.projects', nbOpts);
     const { meta } = buildFocusGraph(doc, nb, { folded: new Set() });
     const tm = meta.tables.get('app.projects')!;
@@ -204,7 +204,7 @@ describe('applyFocusLayout', () => {
 describe('wide scenes', () => {
   it('bound the layer size with Coffman-Graham layering above WIDE_SCENE tables only', async () => {
     const { readFileSync } = await import('node:fs');
-    const { parseDocument, neighborhood } = await import('@verdant/core/browser');
+    const { parseDocument, neighborhood } = await import('@relvis/core/browser');
     const { buildFocusGraph, WIDE_SCENE, LAYER_BOUND } = await import('../app/utils/focusLayout');
     const syn = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
     const o = { depth: 1 as const, cap: 40, hidden: new Set<string>(), includeAudit: true, collapseJunctions: false, includeViews: false };

@@ -4,7 +4,7 @@ import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
+import { parseDocument, type SchemaDocument } from '@relvis/core/browser';
 import Inspector from '../app/components/Inspector.vue';
 const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')));
 const base = { doc, notes: {}, hiddenTables: new Set<string>(), pinned: new Set<string>() };
@@ -125,7 +125,7 @@ describe('Inspector', () => {
     expect(mount(Inspector, { props: { ...base, sel: id, clusterNames: { [id]: 'Core app' } } }).find('h2').text()).toContain('Core app');
     expect(mount(Inspector, { props: { ...base, sel: 'app.users', clusterNames: { [id]: 'Core app' } } }).find('.meta button').text()).toBe('Core app');
   });
-  it('shows renamed neighbour clusters in the connected-clusters list', () => {
+  it('shows renamed neighbor clusters in the connected-clusters list', () => {
     const d = structuredClone(doc); const a = d.analysis.clusters[0]!;
     d.analysis.clusters.push({ ...a, id: 'other', name: 'other', tables: [] });
     d.analysis.clusterEdges.push({ from: a.id, to: 'other', count: 3 } as (typeof d.analysis.clusterEdges)[number]);

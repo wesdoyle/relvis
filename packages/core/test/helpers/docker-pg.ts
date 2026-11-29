@@ -28,10 +28,7 @@ export interface ContainerOptions {
 
 /** A running postgres container. Each test gets its own database in it, so tests stay isolated. */
 export interface PgServer {
-  /**
-   * Creates a database, loads each source into it with psql, and returns its connection URL. A source is a path to
-   * an existing SQL file or, otherwise, SQL text.
-   */
+  /** Creates a database, loads each source (a path to a SQL file, or SQL text) with psql, and returns its URL. */
   database(sources: string[], name?: string): string;
   stop(): void;
 }
@@ -83,9 +80,8 @@ export async function startPostgres(opts: ContainerOptions = {}): Promise<PgServ
 }
 
 /**
- * A postgres:16-alpine container that only accepts TLS over TCP (`hostssl` in pg_hba.conf; the superuser is
- * `postgres` / `pw`). The server certificate is signed by a throwaway CA and names `localhost` only, so verify-full
- * succeeds for host `localhost` and fails for `127.0.0.1`. `wrongCaFile` is an unrelated CA.
+ * A container that only accepts TLS over TCP. The server certificate is signed by a throwaway CA and names `localhost`
+ * only, so verify-full succeeds for `localhost` and fails for `127.0.0.1`. `wrongCaFile` is an unrelated CA.
  */
 export interface TlsPgServer extends PgServer {
   port: number;
@@ -102,9 +98,9 @@ function openssl(dir: string, args: string[]): void {
 
 /** Throwaway CA + server certificate (SAN DNS:localhost) and an unrelated CA, written to a temp directory. */
 export function makeTestCertificates(): { dir: string; caFile: string; wrongCaFile: string; cert: string; key: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'verdant-tls-'));
+  const dir = mkdtempSync(join(tmpdir(), 'relvis-tls-'));
   const ca = (name: string) => openssl(dir, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${name}.key`, '-out', `${name}.crt`, '-days', '2',
-    '-subj', `/CN=verdant test ${name}`, '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign']);
+    '-subj', `/CN=relvis test ${name}`, '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign']);
   ca('ca'); ca('wrong-ca');
   openssl(dir, ['req', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'server.key', '-out', 'server.csr', '-subj', '/CN=localhost']);
   writeFileSync(join(dir, 'ext.cnf'), 'subjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n');
@@ -144,10 +140,7 @@ export async function startTlsPostgres(): Promise<TlsPgServer> {
   };
 }
 
-/**
- * One container for the whole test file (started before its first test, removed after its last), instead of one per
- * test. Call inside the describe block, so a skipped suite starts nothing.
- */
+/** One container for the whole test file. Call inside the describe block, so a skipped suite starts nothing. */
 export function usePostgres(opts: { image?: string } = {}): PgServer {
   let server: PgServer | null = null;
   beforeAll(async () => { server = await startPostgres(opts); }, 120_000);
@@ -169,9 +162,8 @@ export function useTlsPostgres(): TlsPgServer {
 }
 
 /**
- * A primary and a hot standby streaming from it (pg_basebackup -R into a second container on a private Docker
- * network). `database` creates and loads on the primary and waits until the standby has replayed it; the returned
- * URL points at the standby, which is read-only and reports pg_is_in_recovery() = true.
+ * A primary and a hot standby streaming from it over a private Docker network. `database` creates and loads on the
+ * primary and waits until the standby has replayed it.
  */
 export interface ReplicaPgServer {
   database(sources: string[], name?: string): Promise<{ primary: string; standby: string }>;
@@ -179,7 +171,7 @@ export interface ReplicaPgServer {
 }
 
 export async function startReplica(opts: { image?: string } = {}): Promise<ReplicaPgServer> {
-  const network = `verdant-repl-${process.pid}-${Date.now()}`;
+  const network = `relvis-repl-${process.pid}-${Date.now()}`;
   execFileSync('docker', ['network', 'create', network], { stdio: 'ignore' });
   const primaryName = `${network}-primary`;
   let primary: Container | null = null; let standby: Container | null = null;

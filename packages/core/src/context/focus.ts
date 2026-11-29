@@ -7,7 +7,7 @@ import { fragments, oneLine, plural, rowsText, sizeText } from './format.ts';
 import { explorerLink } from './links.ts';
 import type { ContextOptions, Draft, Item, Section, TruncationStep } from './types.ts';
 
-/** The neighbourhood is never capped: the budget decides what an answer leaves out, and reports it. */
+/** The neighborhood is never capped: the budget decides what an answer leaves out, and reports it. */
 const NO_CAP = Number.POSITIVE_INFINITY;
 
 const HOP_TITLES: Record<number, string> = { 1: 'Direct relations', 2: '2 hops away', 3: '3 hops away' };
@@ -16,11 +16,7 @@ const HOP_NOUNS: Record<number, string> = { 1: 'direct relations', 2: 'tables 2 
 /** Direct relations kept whatever the budget: an answer about a table always names what it is joined to most. */
 const MIN_DIRECT = 5;
 
-/**
- * The key list of an index definition: the text inside its first parenthesis, up to the matching close. Quoted
- * identifiers and string literals are skipped, so a parenthesis inside one neither opens nor ends the list. Null when
- * the definition has no balanced list.
- */
+/** The key list of an index definition: the text inside its first balanced parenthesis, skipping quoted text. */
 function keyList(definition: string): string | null {
   let depth = 0;
   let start = -1;
@@ -45,13 +41,9 @@ function indexLine(i: Index): string {
 }
 
 /**
- * Everything about one table: the table, its columns, keys and indexes, the tables within `depth` hops grouped by
- * distance, and its findings. A partition id resolves to its root, and partitions are folded into their root
- * throughout, as the explorer's focus view folds them.
- *
- * Each relationship is written once in the whole answer: under the table it leaves, or under the table it points to
- * when it leaves the focus table. The focus table's own self references are listed with its keys. View dependencies
- * follow the same rule, under the view unless the view is the focus.
+ * Everything about one table: columns, keys, indexes, the tables within `depth` hops grouped by distance, and
+ * findings, with partitions folded into their root as the explorer folds them. Each relationship is written once:
+ * under the table it leaves, or under the table it points to when it leaves the focus table.
  */
 export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3, o: ContextOptions, nearest: (q: string) => string[]): Draft {
   const { id, note } = resolveTable(doc, table, nearest);
@@ -88,14 +80,14 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
       return { text: `${c.name} ${c.type}${c.nullable ? '' : ' NOT NULL'}`, ...(detail.length ? { detail } : {}), data: { name: c.name, type: c.type, nullable: c.nullable } };
     });
 
-  // Relationships are handed over in id order: where several partitions declare the same key the neighbourhood keeps
-  // the first, and the one kept must not depend on how the document happens to list them.
+  // Relationships in id order: where several partitions declare the same key the neighborhood keeps the first, and
+  // the one kept must not depend on how the document lists them.
   const relationships = [...doc.analysis.relationships].sort((a, b) => compareStrings(a.id, b.id));
   const n = neighborhood({ ...doc, analysis: { ...doc.analysis, relationships } }, id, { depth, cap: NO_CAP, hidden: new Set(), includeAudit: true, collapseJunctions: false, includeViews: true });
   const inside = new Set(n.tables);
   const joins = [...n.relationships].sort((a, b) => compareStrings(a.id, b.id));
 
-  // View dependencies as the neighbourhood links them: partitions folded to their root, each pair once, both ends inside.
+  // View dependencies as the neighborhood links them: partitions folded to their root, each pair once, both ends inside.
   const fold = (x: string): string => parts.get(x) ?? x;
   const reads = [...new Map(doc.catalog.viewDependencies
     .map((v) => ({ view: fold(v.view), references: fold(v.references) }))
@@ -145,10 +137,8 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     ...selfReferences.map((r) => ({ text: `self reference (${r.fromColumns.join(', ')}) → (${r.toColumns.join(', ')})`, data: { kind: 'self-reference', columns: r.fromColumns, references: r.toColumns } })),
   ];
 
-  // Only the root's own indexes: on PostgreSQL 11 and later they cascade to every partition, so a partition's index is
-  // either one of these or a local extra. Findings about a partition's index are shown with the root nonetheless.
-  // An index that backs a primary key or unique constraint is the constraint's, already listed with the keys, so it
-  // is not spent again here; an exclusion constraint's index carries the method and keys, which its line does not.
+  // Only the root's own indexes (on PostgreSQL 11 and later they cascade to every partition). An index backing a
+  // primary key or unique constraint is already listed with the keys; an exclusion index stays, for its method and keys.
   const keyBacked = new Set(constraints.filter((c) => c.kind === 'primary' || c.kind === 'unique').map((c) => c.name));
   const indexes: Item[] = doc.catalog.indexes
     .filter((i) => i.table === id && !i.primary && !keyBacked.has(i.name))
@@ -197,9 +187,8 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     });
   }
 
-  // Farthest tables go first, and a direct relation's join lines (the useful part of it) go only once the floor of
-  // direct relations is reached. The engine rejects a step for a section the draft does not have, so only present ones
-  // are named.
+  // Farthest tables go first; direct relations lose their join lines only after the floor of direct relations is
+  // reached. The budget engine rejects a step for a missing section, so only present ones are named.
   const present = new Set(sections.map((s) => s.id));
   const truncation = ([
     { section: 'findings', drop: 'detail' },
@@ -210,8 +199,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     { section: 'findings', drop: 'items' },
   ] as TruncationStep[]).filter((s) => present.has(s.section));
 
-  // The explorer hides views unless the link asks for them, so a link whose answer lists a view asks for them. A table
-  // outside the extracted schemas is not in the catalog and is not a view.
+  // The explorer hides views unless the link asks for them, so a link whose answer lists a view asks for them.
   const showsViews = n.tables.some((x) => {
     const t = tables.get(x);
     return x !== id && t !== undefined && isView(t);
@@ -221,7 +209,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     args: { table: id, depth },
     sections,
     explorerUrl: explorerLink({ view: 'focus', t: id, ...(depth !== 1 ? { d: String(depth) } : {}), ...(showsViews ? { views: '1' } : {}) }, o.siteUrl),
-    fullQuery: `verdant context focus ${id} --depth ${depth}`,
+    fullQuery: `relvis context focus ${id} --depth ${depth}`,
     truncation,
   };
 }

@@ -6,7 +6,6 @@ export interface PersonalState {
   hidden: string[]; pinned: string[]; notes: Record<string, string>; clusterNames: Record<string, string>; unfolded: string[]; lastUrl: string | null;
   /** Finding ids the reader dismissed; ids embed the rule and subject, so they stay meaningful across schema versions. */
   dismissed: string[];
-  /** The right panel's tab. */
   rightTab?: RightTab;
   showHidden?: boolean; railCollapsed?: string[]; leftOpen?: boolean; rightOpen?: boolean; updatedAt?: number;
   /** The catalog's database name, so an import is only offered between versions of the same database. */
@@ -37,9 +36,9 @@ function parse(raw: string | null): { state: PersonalState; found: boolean } {
 }
 
 /**
- * Reader state (hidden, pinned, notes, ...) stored under verdant:<fingerprint>; every setter replaces its value and saves after 200 ms.
- * `database` is the catalog's database name, stored with the state: every static build opened from disk (and every local
- * serve) shares one browser origin, so the name is what tells a previous version of this database from an unrelated one.
+ * Reader state stored under relvis:<fingerprint>; every setter replaces its value and saves after 200 ms. The database
+ * name is stored with it: every static build opened from disk shares one browser origin, so the name is what tells a
+ * previous version of this database from an unrelated one.
  */
 export function usePersonalState(fingerprint: Ref<string | null>, database: Ref<string | null> = ref(null)) {
   const storage = safeStorage();
@@ -49,7 +48,7 @@ export function usePersonalState(fingerprint: Ref<string | null>, database: Ref<
   const showHidden = ref(false), leftOpen = ref(true), rightOpen = ref(true), rightTab = ref<RightTab>('inspector');
   /** True when nothing is stored for the current fingerprint yet. */
   const fresh = ref(true);
-  const key = () => (fingerprint.value ? `verdant:${fingerprint.value}` : null);
+  const key = () => (fingerprint.value ? `relvis:${fingerprint.value}` : null);
   function apply(s: PersonalState) {
     hidden.value = new Set(s.hidden); pinned.value = new Set(s.pinned); unfolded.value = new Set(s.unfolded); dismissed.value = new Set(s.dismissed);
     notes.value = s.notes; clusterNames.value = s.clusterNames;
@@ -71,7 +70,6 @@ export function usePersonalState(fingerprint: Ref<string | null>, database: Ref<
     };
     if (storage.set(k, JSON.stringify(s))) { fresh.value = false; saveFailed.value = false; } else if (storage.available) saveFailed.value = true;
   }
-  /** Performs a pending write now (page hide, fingerprint change). */
   function flush() {
     if (timer) { clearTimeout(timer); timer = null; }
     const k = pendingKey; pendingKey = null;
@@ -103,7 +101,6 @@ export function usePersonalState(fingerprint: Ref<string | null>, database: Ref<
   };
   return {
     hidden, pinned, unfolded, notes, clusterNames, lastUrl, showHidden, railCollapsed, leftOpen, rightOpen, rightTab, fresh,
-    /** Dismissed finding ids, read by the map and focus styling, the inspector's Health section and the Findings panel. */
     dismissedSet: computed(() => dismissed.value),
     dismiss: (id: string) => setMember(dismissed, id, true), restore: (id: string) => setMember(dismissed, id, false),
     setRightTab(tab: RightTab) { if (rightTab.value === tab) return; rightTab.value = tab; save(); }, saveFailed, flush, available: storage.available,
@@ -115,16 +112,13 @@ export function usePersonalState(fingerprint: Ref<string | null>, database: Ref<
     setNote(id: string, text: string) { const n = { ...notes.value }; if (text.trim()) n[id] = text.slice(0, NOTE_MAX); else delete n[id]; notes.value = n; save(); },
     renameCluster(id: string, name: string) { const n = { ...clusterNames.value }; if (name.trim()) n[id] = name.trim(); else delete n[id]; clusterNames.value = n; save(); },
     setLastUrl(url: string) { if (lastUrl.value === url) return; lastUrl.value = url; save(); },
-    /**
-     * Other fingerprints with stored state for the same database name, most recently saved first. State saved without a
-     * name (older versions) is not offered: it cannot be told apart from another database's.
-     */
-    previousKeys: () => storage.keys().filter((k) => k.startsWith('verdant:') && k !== key() && k !== 'verdant:theme' && k !== 'verdant:probe')
-      .map((k) => ({ fp: k.slice('verdant:'.length), at: parse(storage.get(k)) }))
+    /** Other fingerprints with state for this database name, newest first; state saved without a name is left out. */
+    previousKeys: () => storage.keys().filter((k) => k.startsWith('relvis:') && k !== key() && k !== 'relvis:theme' && k !== 'relvis:probe')
+      .map((k) => ({ fp: k.slice('relvis:'.length), at: parse(storage.get(k)) }))
       .filter((e) => e.at.found && !!database.value && e.at.state.database === database.value).sort((a, b) => (b.at.state.updatedAt ?? 0) - (a.at.state.updatedAt ?? 0)).map((e) => e.fp),
     /** Copies notes, hidden tables, pins, folds, cluster names and dismissed findings (not view settings) from another fingerprint's stored state. */
     importFrom(fp: string) {
-      const { state: s, found } = parse(storage.get(`verdant:${fp}`)); if (!found) return;
+      const { state: s, found } = parse(storage.get(`relvis:${fp}`)); if (!found) return;
       apply(s); save();
     },
   };

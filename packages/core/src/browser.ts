@@ -1,4 +1,4 @@
-// Browser-safe entry (@verdant/core/browser): no Node built-ins, database drivers, SQL parsers or Louvain.
+// Browser-safe entry (@relvis/core/browser): no Node built-ins, database drivers, SQL parsers or Louvain.
 // Guarded by test/browser-entry.test.ts.
 export * from './model/schema.ts';
 export * from './model/types.ts';

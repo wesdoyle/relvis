@@ -9,7 +9,7 @@ fixtures/local/
 *.tfplan
 .DS_Store
 .worktrees/
-# Playwright: fixture sites built by `pnpm --filter @verdant/explorer e2e:build`, and run output
+# Playwright: fixture sites built by `pnpm --filter @relvis/explorer e2e:build`, and run output
 apps/explorer/e2e-sites/
 apps/explorer/test-results/
 apps/explorer/playwright-report/

@@ -6,7 +6,7 @@ export function useViewState() {
   const { doc } = useSchemaDocument();
   const known = computed(() => ({ tables: new Set(doc.value?.catalog.tables.map((t) => t.id) ?? []), clusters: new Set(doc.value?.analysis.clusters.map((c) => c.id) ?? []) }));
   // Shared by every caller, so an update made in one component is visible in all of them before its navigation lands.
-  const pending = useState<PendingView | null>('verdant:pending-view', () => null);
+  const pending = useState<PendingView | null>('relvis:pending-view', () => null);
   const store = createViewStore({
     routeQuery: () => route.query as Record<string, unknown>, known: () => known.value, pending,
     // The explicit path keeps whichever alias the page was loaded under (`/` or `/index.html`): a static site opened

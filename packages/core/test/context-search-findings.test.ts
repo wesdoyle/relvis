@@ -44,7 +44,7 @@ describe('search', () => {
       data: { kind: 'column', id: 'app.users.email', table: 'app.users', type: 'text', cluster: 'app' },
     }]);
     expect(d.explorerUrl).toBe('?q=email');
-    expect(d.fullQuery).toBe("verdant context search 'email'");
+    expect(d.fullQuery).toBe("relvis context search 'email'");
     expect(d.truncation).toEqual([{ section: 'results', drop: 'items' }]);
     expect(searchDraft(tiny, index(tiny), 'email', { siteUrl: 'https://example.test/schema' }).explorerUrl).toBe('https://example.test/schema/index.html?q=email');
 
@@ -127,8 +127,8 @@ describe('search', () => {
     expect(kept).toBeLessThan(20);
     expect(section(a, 'results').dropped).toBe(20 - kept);
     expect(texts(a, 'results')).toEqual(texts(full, 'results').slice(0, kept));
-    expect(a.omitted).toEqual([{ what: `${20 - kept} more matches`, query: `verdant context search 'id' --budget ${hint}` }]);
-    expect(renderText(a)).toContain(`Omitted: ${20 - kept} more matches → verdant context search 'id' --budget ${hint}`);
+    expect(a.omitted).toEqual([{ what: `${20 - kept} more matches`, query: `relvis context search 'id' --budget ${hint}` }]);
+    expect(renderText(a)).toContain(`Omitted: ${20 - kept} more matches → relvis context search 'id' --budget ${hint}`);
     // A query that fits nothing comes back in its minimal form, the empty section saying how many it lost.
     const none = finalize(searchDraft(big, index(big), 'id', {}), big, { now: NOW, budget: 1 });
     expect(section(none, 'results').items).toEqual([]);
@@ -143,9 +143,9 @@ describe('search', () => {
 
   it('quotes the query for a POSIX shell in the full command', () => {
     const d = searchDraft(tiny, index(tiny), 'col:"email"', {});
-    expect(d.fullQuery).toBe('verdant context search \'col:"email"\'');
+    expect(d.fullQuery).toBe('relvis context search \'col:"email"\'');
     expect(d.explorerUrl).toBe('?q=col%3A%22email%22');
-    expect(searchDraft(tiny, index(tiny), "it's $HOME", {}).fullQuery).toBe("verdant context search 'it'\\''s $HOME'");
+    expect(searchDraft(tiny, index(tiny), "it's $HOME", {}).fullQuery).toBe("relvis context search 'it'\\''s $HOME'");
   });
 
   it('keeps a multi-line query on one title line', () => {
@@ -195,7 +195,7 @@ describe('findings', () => {
       data: { id: 'unused-table:analytics.customer_event_28', rule: 'unused-table', table: 'analytics.customer_event_28', severity: 'high', confidence: 'high' },
     }]);
     expect(d.explorerUrl).toBe('?view=focus&t=analytics.customer_event_28&lens=cleanup');
-    expect(d.fullQuery).toBe('verdant context findings analytics.customer_event_28');
+    expect(d.fullQuery).toBe('relvis context findings analytics.customer_event_28');
     expect(d.truncation).toEqual([{ section: 'findings', drop: 'detail' }, { section: 'findings', drop: 'items' }]);
     expect(findingsDraft(big, 'analytics.customer_event_28', { siteUrl: 'https://example.test/schema' }, nearest).explorerUrl).toBe('https://example.test/schema/index.html?view=focus&t=analytics.customer_event_28&lens=cleanup');
 
@@ -224,7 +224,7 @@ describe('findings', () => {
     expect(section(d, 'findings').title).toBe('Findings for cluster analytics:customer (1)');
     expect(texts(d, 'findings')).toEqual(['unused-table analytics.customer_event_28 · severity high · confidence high — No reads and no writes in the statistics window.']);
     expect(d.explorerUrl).toBe('?c=analytics%3Acustomer&lens=cleanup');
-    expect(d.fullQuery).toBe('verdant context findings analytics:customer');
+    expect(d.fullQuery).toBe('relvis context findings analytics:customer');
 
     for (const [doc, id] of [[big, 'core:tenants'], [big, 'catalog:device'], [pagila, 'public']] as const) {
       const items = section(findingsDraft(doc, id, {}, nearest), 'findings').items;
@@ -266,7 +266,7 @@ describe('findings', () => {
     const d = findingsDraft(pagila, 'public.payment_p2022_01', {}, nearest);
     expect(d.args).toEqual({ subject: 'public.payment' });
     expect(d.explorerUrl).toBe('?view=focus&t=public.payment&lens=cleanup');
-    expect(d.fullQuery).toBe('verdant context findings public.payment');
+    expect(d.fullQuery).toBe('relvis context findings public.payment');
     const items = section(d, 'findings').items;
     // The note is in the title, never among the evidence lines.
     expect(section(d, 'findings').title).toBe('Findings for table public.payment (3) (public.payment_p2022_01 is a partition of public.payment; showing the root)');
@@ -330,7 +330,7 @@ describe('findings', () => {
         const a = at(budget);
         expect(a.tokens, `${subject} at ${budget}`).toBeLessThanOrEqual(full.tokens);
         expect(a.tokens, `${subject} at ${budget}`).toBe(tokensOf(renderText(a)));
-        expect(a.omitted.map((o) => o.query), `${subject} at ${budget}`).toEqual(a.omitted.map(() => `verdant context findings ${subject} --budget ${hint}`));
+        expect(a.omitted.map((o) => o.query), `${subject} at ${budget}`).toEqual(a.omitted.map(() => `relvis context findings ${subject} --budget ${hint}`));
         // Evidence goes before findings do: an item is only dropped once no kept item has detail left.
         const s = section(a, 'findings');
         if (s.dropped) expect(s.items.every((i) => i.detail === undefined), `${subject} at ${budget}`).toBe(true);

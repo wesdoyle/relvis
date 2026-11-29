@@ -1,4 +1,4 @@
-import { partitionRoots, type SchemaDocument } from '@verdant/core/browser';
+import { partitionRoots, type SchemaDocument } from '@relvis/core/browser';
 
 type Doc = SchemaDocument;
 export type Selection =

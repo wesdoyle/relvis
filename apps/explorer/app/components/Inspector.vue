@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SchemaDocument } from '@verdant/core/browser';
+import type { SchemaDocument } from '@relvis/core/browser';
 import { resolveSelection } from '~/utils/selection';
 const props = defineProps<{ doc: SchemaDocument; sel: string | null; notes: Record<string, string>; hiddenTables: Set<string>; pinned: Set<string>; clusterNames?: Record<string, string>; lens?: 'structure' | 'cleanup'; dismissed?: Set<string> }>();
 defineEmits<{ focus: [id: string]; select: [id: string]; note: [id: string, text: string]; toggleHidden: [id: string]; togglePinned: [id: string]; startPath: [id: string]; dismiss: [findingId: string]; restore: [findingId: string] }>();

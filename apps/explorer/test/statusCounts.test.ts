@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
+import { parseDocument, type SchemaDocument } from '@relvis/core/browser';
 import { mapCounts, focusCounts, hiddenNearby } from '../app/utils/statusCounts';
 
 const load = (f: string) => parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), `../../packages/core/fixtures/${f}`), 'utf8')));
@@ -40,7 +40,7 @@ describe('focusCounts', () => {
     expect(focusCounts(scene as never, 2)).toEqual({ tables: 3, edges: 2, hidden: 2 });
   });
   const o = { cap: 40, includeAudit: true, collapseJunctions: false, includeViews: false };
-  it('hiddenNearby counts hidden tables the neighbourhood would otherwise include', () => {
+  it('hiddenNearby counts hidden tables the neighborhood would otherwise include', () => {
     expect(hiddenNearby(tiny, 'app.users', 1, new Set(['app.teams', 'app.nowhere']), o)).toBe(1);
     expect(hiddenNearby(tiny, 'app.users', 1, new Set(), o)).toBe(0);
   });

@@ -6,7 +6,7 @@ const col = (name: string, type = 'integer') => ({ table: 't', ordinal: 1, name,
 const table = { id: 'p.t', schema: 'p', name: 't', kind: 'table' as const, comment: null, rowEstimate: null, sizeBytes: null, partitionOf: null, partitionBound: null, inherits: [] };
 
 describe('tableSize', () => {
-  it('height grows by ROW_H per column; zero columns gives the header only (Review Focus 2)', () => {
+  it('height grows by ROW_H per column; zero columns gives the header only', () => {
     expect(tableSize(table, [], { folded: true }).height).toBe(HEADER_H);
     expect(tableSize(table, [col('a'), col('b')], { folded: true }).height).toBe(HEADER_H + 2 * ROW_H);
   });

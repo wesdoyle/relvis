@@ -3,11 +3,11 @@ import { createLayoutClient, gridLayout } from '../app/utils/layoutClient';
 
 class FakeWorker extends EventTarget {
   onmessage: ((e: MessageEvent) => void) | null = null; onerror: ((e: Event) => void) | null = null;
-  constructor(private behaviour: 'ok' | 'error' | 'crash') { super(); }
+  constructor(private behavior: 'ok' | 'error' | 'crash') { super(); }
   postMessage(msg: { id: string; graph: unknown }) {
     setTimeout(() => {
-      if (this.behaviour === 'ok') this.onmessage?.({ data: { id: msg.id, graph: { ...(msg.graph as object), children: [{ id: 'a', x: 1, y: 2, width: 10, height: 10 }] }, ms: 3 } } as MessageEvent);
-      else if (this.behaviour === 'error') this.onmessage?.({ data: { id: msg.id, error: 'boom' } } as MessageEvent);
+      if (this.behavior === 'ok') this.onmessage?.({ data: { id: msg.id, graph: { ...(msg.graph as object), children: [{ id: 'a', x: 1, y: 2, width: 10, height: 10 }] }, ms: 3 } } as MessageEvent);
+      else if (this.behavior === 'error') this.onmessage?.({ data: { id: msg.id, error: 'boom' } } as MessageEvent);
       else this.onerror?.(new Event('error'));
     }, 0);
   }
@@ -26,7 +26,7 @@ describe('layoutClient', () => {
     const r = await c.layout({ id: 'x', graph });
     expect(r.fallback).toBe(true); expect(r.graph.children?.[1]?.x).toBeGreaterThan(0);
   });
-  it('falls back when the worker crashes (Review Focus 5)', async () => {
+  it('falls back when the worker crashes', async () => {
     const c = createLayoutClient(() => new FakeWorker('crash') as unknown as Worker, gridLayout);
     const r = await c.layout({ id: 'x', graph });
     expect(r.fallback).toBe(true);

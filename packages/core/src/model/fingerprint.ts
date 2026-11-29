@@ -16,11 +16,9 @@ export function canonicalJson(value: unknown): string {
 const by = <T>(key: (x: T) => string) => (a: T, b: T) => compareStrings(key(a), key(b));
 
 /**
- * SHA-256 of the catalog's structure. Excluded: server version, extraction source and time, the
- * fingerprint itself, warnings, row estimates and sizes, schema owners (an environment property), and view column
- * types (a dump cannot know them), so a regenerated database and a dump of the same structure share a key.
- * Top-level arrays are sorted, so input order does not matter; arrays inside an object (column lists, enum labels)
- * keep their meaningful order.
+ * SHA-256 of the catalog's structure, so a live database and a dump of the same structure share a key. Excluded:
+ * server version, extraction source and time, warnings, row estimates and sizes, schema owners, and view column types
+ * (a dump cannot know them). Top-level arrays are sorted; arrays inside an object keep their meaningful order.
  */
 export function fingerprint(catalog: Catalog): string {
   const views = new Set(catalog.tables.filter((t) => t.kind === 'view' || t.kind === 'materialized_view').map((t) => t.id));

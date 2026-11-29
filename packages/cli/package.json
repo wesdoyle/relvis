@@ -1,16 +1,16 @@
 {
-  "name": "verdant",
+  "name": "relvis",
   "version": "0.1.0",
-  "description": "Command-line interface for verdant: extract, analyze, findings, build, serve, context and MCP server",
+  "description": "Command-line interface for relvis: extract, analyze, findings, build, serve, context and MCP server",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wesdoyle/verdant.git",
+    "url": "git+https://github.com/wesdoyle/relvis.git",
     "directory": "packages/cli"
   },
   "type": "module",
   "bin": {
-    "verdant": "./bin/verdant.mjs"
+    "relvis": "./bin/relvis.mjs"
   },
   "scripts": {
     "test": "vitest run --passWithNoTests",
@@ -21,8 +21,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@verdant/core": "workspace:*",
-    "@verdant/explorer": "workspace:*",
+    "@relvis/core": "workspace:*",
+    "@relvis/explorer": "workspace:*",
     "citty": "^0.1.6",
     "tsx": "^4.0.0",
     "zod": "^4.6.7"

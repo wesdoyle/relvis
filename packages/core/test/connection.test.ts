@@ -7,8 +7,8 @@ import {
   postgresOptions, ConnectionConfigError,
 } from '../src/extract/live/connection.ts';
 
-const noPgpass = { PGPASSFILE: '/nonexistent/verdant-test-pgpass' };
-const tmp = () => mkdtempSync(join(tmpdir(), 'verdant-conn-'));
+const noPgpass = { PGPASSFILE: '/nonexistent/relvis-test-pgpass' };
+const tmp = () => mkdtempSync(join(tmpdir(), 'relvis-conn-'));
 
 describe('parseConnectionString', () => {
   it('parses a postgres:// URL with userinfo, port and query', () => {
@@ -67,7 +67,7 @@ describe('resolveConnection precedence', () => {
   });
   it('defaults: localhost, 5432, database = user, prefer for local hosts, timeouts and application name', () => {
     const r = resolveConnection({ user: 'me' }, noPgpass);
-    expect(r).toMatchObject({ host: 'localhost', port: 5432, database: 'me', sslmode: 'prefer', connectTimeoutSeconds: 10, statementTimeoutSeconds: 60, applicationName: 'verdant', passwordSource: null, notices: [] });
+    expect(r).toMatchObject({ host: 'localhost', port: 5432, database: 'me', sslmode: 'prefer', connectTimeoutSeconds: 10, statementTimeoutSeconds: 60, applicationName: 'relvis', passwordSource: null, notices: [] });
     expect(r.password).toBeUndefined();
   });
   it('remote hosts default to verify-full with a CA and require (with a notice) without', () => {
@@ -104,7 +104,7 @@ describe('resolveConnection precedence', () => {
 
 describe('.pgpass', () => {
   const pgpass = (body: string, mode = 0o600) => { const f = join(tmp(), 'pgpass'); writeFileSync(f, body); chmodSync(f, mode); return f; };
-  it('supplies the password from the first matching line, honouring wildcards and escapes', () => {
+  it('supplies the password from the first matching line, honoring wildcards and escapes', () => {
     const f = pgpass('# comment\nother:*:*:*:nope\ndb.example.com:5432:app:ro:first\\:pw\\\\x\n*:*:*:*:fallback\n');
     const r = resolveConnection({ host: 'db.example.com', database: 'app', user: 'ro' }, { PGPASSFILE: f });
     expect(r.password).toBe('first:pw\\x');
@@ -152,7 +152,7 @@ describe('TLS mapping', () => {
     const r = resolveConnection({ host: 'db.example.com', user: 'u', password: 'pw', sslmode: 'require', connectTimeoutSeconds: 5 }, noPgpass);
     const o = postgresOptions(r) as Record<string, unknown>;
     expect(o).toMatchObject({ host: ['db.example.com'], port: [5432], database: 'u', username: 'u', password: 'pw', max: 1, connect_timeout: 5, ssl: { rejectUnauthorized: false } });
-    expect(o['connection']).toMatchObject({ application_name: 'verdant', default_transaction_read_only: true });
+    expect(o['connection']).toMatchObject({ application_name: 'relvis', default_transaction_read_only: true });
   });
 });
 
@@ -249,7 +249,7 @@ describe('fix round 2: ambiguous ?k=v passwords, counted notices', () => {
       for (const frag of ['evil', 'dbname', 'db.example.com', 'k2', '12']) expect(msg).not.toContain(frag);
     });
   }
-  it('rejects the review\'s CLI example', () => {
+  it('rejects a URL with an @ after the authority as ambiguous', () => {
     expect(() => parseConnectionString('postgres://127.0.0.1:12?b=c@db.example.invalid/app')).toThrow(ConnectionConfigError);
   });
   it.each([

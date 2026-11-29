@@ -4,10 +4,9 @@ import { constants } from 'node:os';
 export interface ChildResult { code: number; interrupted: boolean }
 
 /**
- * Runs a child to completion with inherited stdio (or `stdout: 'stderr'` to keep our stdout clean). SIGINT/SIGTERM
- * received by this process are passed on to the child, which is always waited for, so Ctrl-C never leaves it running.
- * `code` follows the shell convention: the child's exit code, or 128 + the signal number if a signal ended it (or
- * this process was interrupted).
+ * Runs a child to completion with inherited stdio (or `stdout: 'stderr'` to keep stdout clean). SIGINT/SIGTERM are
+ * passed on to the child, which is always waited for, so Ctrl-C never leaves it running. `code` follows the shell
+ * convention: the exit code, or 128 + the signal number.
  */
 export function runChild(cmd: string, args: string[], opts: { cwd: string; env: NodeJS.ProcessEnv; stdout?: 'inherit' | 'stderr' }): Promise<ChildResult> {
   return new Promise((resolve, reject) => {

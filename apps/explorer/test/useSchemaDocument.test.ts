@@ -19,7 +19,7 @@ describe('loadDocument', () => {
     expect(called).toBe(false); expect(doc.catalog.tables).toHaveLength(7);
   });
   it('validates the embedded schema like a fetched one', async () => {
-    await expect(loadDocument(fetchWith(200, tiny), 'static', { version: 2 })).rejects.toMatchObject({ kind: 'invalid', message: 'schema.js is not a verdant schema document' });
+    await expect(loadDocument(fetchWith(200, tiny), 'static', { version: 2 })).rejects.toMatchObject({ kind: 'invalid', message: 'schema.js is not a relvis schema document' });
   });
   it('live mode ignores an embedded schema', async () => {
     let url = '';
@@ -42,7 +42,7 @@ describe('loadDocument', () => {
   it('reads the hint from the nested Nitro error shape', async () => {
     await expect(loadDocument(fetchWith(500, { message: 'boom', data: { hint: 'nested hint' } }), 'live')).rejects.toMatchObject({ kind: 'server', message: 'boom', hint: 'nested hint' });
   });
-  it('carries the host and database from the error data (spec 11)', async () => {
+  it('carries the host and database from the error data', async () => {
     await expect(loadDocument(fetchWith(500, { message: 'boom', data: { hint: 'h', host: 'db.example.com:5433', database: 'sales' } }), 'live'))
       .rejects.toMatchObject({ kind: 'server', host: 'db.example.com:5433', database: 'sales' });
     const err = await loadDocument(fetchWith(500, { message: 'boom', data: { host: null, database: null } }), 'live').catch((e) => e);
@@ -52,7 +52,7 @@ describe('loadDocument', () => {
     await expect(loadDocument(fetchWith(500, 'null'), 'live')).rejects.toMatchObject({ kind: 'server', message: '/api/schema returned 500' });
   });
   it('gives a hint when static schema.json is missing', async () => {
-    await expect(loadDocument(fetchWith(404, 'not found'), 'static')).rejects.toMatchObject({ kind: 'server', hint: 'schema.json was not found next to index.html. Generate it with `verdant extract` and rebuild.' });
+    await expect(loadDocument(fetchWith(404, 'not found'), 'static')).rejects.toMatchObject({ kind: 'server', hint: 'schema.json was not found next to index.html. Generate it with `relvis extract` and rebuild.' });
   });
   it('a static 404 whose body carries a hint keeps that hint', async () => {
     await expect(loadDocument(fetchWith(404, { message: 'nope', hint: 'body hint' }), 'static')).rejects.toMatchObject({ kind: 'server', hint: 'body hint' });

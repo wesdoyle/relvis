@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`verdant findings > markdown output for the fixture 1`] = `
+exports[`relvis findings > markdown output for the fixture 1`] = `
 "# Cleanup findings — tiny
 
 _Usage counters cover 212 days (since 2026-03-18) · read from primary · PostgreSQL 16_

@@ -14,7 +14,7 @@ const NOW = '2026-10-20T00:00:00Z';
 function draft(n: number): Draft {
   const items = Array.from({ length: n }, (_, i) => ({ text: `item ${i}`, detail: [`detail ${i}a`, `detail ${i}b`] }));
   return {
-    kind: 'overview', args: {}, explorerUrl: '?view=map', fullQuery: 'verdant context overview',
+    kind: 'overview', args: {}, explorerUrl: '?view=map', fullQuery: 'relvis context overview',
     sections: [{ id: 'a', title: 'Alpha', items: items.slice(0, 2), noun: 'alphas', min: 1 }, { id: 'b', title: 'Beta', items, noun: 'betas' }],
     truncation: [{ section: 'b', drop: 'detail' }, { section: 'b', drop: 'items' }, { section: 'a', drop: 'items' }],
   };
@@ -81,15 +81,20 @@ describe('finalize (budget engine)', () => {
     expect(strippedItems).toBeGreaterThan(0);
     expect(trimmed.omitted.map((x) => x.what)).toEqual([`${2 * strippedItems} detail lines for betas`]);
 
-    const a = finalize(draft(20), tiny, { now: NOW, budget: Math.floor(full.tokens / 2) });
-    expect(a.tokens).toBeLessThanOrEqual(Math.floor(full.tokens / 2));
+    // One token under the size with every Beta detail line stripped, so stripping alone cannot meet the budget and
+    // items have to go as well, whatever the length of the command name in the footer.
+    const bare = draft(20);
+    bare.sections[1]!.items = bare.sections[1]!.items.map((i) => ({ text: `${i.text} …` }));
+    const budget = finalize(bare, tiny, { now: NOW, budget: 10_000 }).tokens - 1;
+    const a = finalize(draft(20), tiny, { now: NOW, budget });
+    expect(a.tokens).toBeLessThanOrEqual(budget);
     expect(a.sections[1]!.items.every((i) => !i.detail)).toBe(true);
     const k = a.sections[1]!.items.length;
     expect(k).toBeLessThan(20);
     // A stripped detail block leaves a mark on the item text; under it the kept items are a prefix.
     expect(a.sections[1]!.items.map((i) => i.text.replace(/ …$/, ''))).toEqual(Array.from({ length: k }, (_, i) => `item ${i}`));
     expect(a.sections[1]!.items[0]!.text).toBe('item 0 …');
-    const query = `verdant context overview --budget ${Math.ceil(full.tokens / 100) * 100}`;
+    const query = `relvis context overview --budget ${Math.ceil(full.tokens / 100) * 100}`;
     // The detail lines of the items that went are covered by the item count; only the kept items' lines are reported.
     expect(a.omitted).toEqual([{ what: `${20 - k} more betas`, query }, { what: `${2 * k} detail lines for betas`, query }]);
     expect(a.sections[1]!.dropped).toBe(20 - k);
@@ -165,7 +170,7 @@ describe('finalize (budget engine)', () => {
     expect(cut.tokens).toBeLessThan(full.tokens);
     expect(cut.omitted).toHaveLength(1);
     expect(cut.omitted[0]!.what).toMatch(/^\d+ detail lines for betas$/);
-    expect(renderText(cut)).toMatch(/\nOmitted: \d+ detail lines for betas → verdant context overview --budget \d+00\n/);
+    expect(renderText(cut)).toMatch(/\nOmitted: \d+ detail lines for betas → relvis context overview --budget \d+00\n/);
     const hinted = Number(/ --budget (\d+)$/.exec(cut.omitted[0]!.query)![1]);
     expect(finalize(draft(20), tiny, { now: NOW, budget: hinted })).toEqual(full);
   });

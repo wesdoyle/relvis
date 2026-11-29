@@ -56,9 +56,9 @@ export function edgeD(points: Array<{ x: number; y: number }>, radius = 6): stri
 }
 export const MARK_ROTATION: Record<Dir, number> = { E: 0, W: 180, S: 90, N: -90 };
 
-/** 10x10 kind glyphs for relations that are not plain tables (views, partitions, foreign tables). */
 /** Cleanup-candidate badge (a small ghost), shared by map tiles and table boxes. */
 export const GHOST_PATH = 'M0 9V4a4 4 0 0 1 8 0v5l-1.33-1.2L5.33 9 4 7.8 2.67 9 1.33 7.8Z';
+/** 10x10 kind glyphs for relations that are not plain tables (views, partitions, foreign tables). */
 export const KIND_PATHS: Record<string, string> = {
   view: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z',
   materialized_view: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z M5 3 L7 5 L5 7 L3 5 Z',

@@ -10,14 +10,9 @@ const DAY = 86_400_000;
 type Profile = 'active' | 'static' | 'write-only' | 'idle' | 'stale';
 
 /**
- * Usage statistics for a synthetic catalog, drawn from a seeded generator so the committed fixture regenerates
- * byte for byte. Profiles are weighted to give the cleanup rules something to report while keeping the tables
- * that many others reference (hubs) busy, as they would be in a real database. When the catalog has views, the
- * first view whose tables are all non-hubs is made dead (every table it reads is idle), and when it has plain
- * indexes at least one is guaranteed unused, so every usage rule can be shown on a small real schema.
- * With `replica` the statistics come from a standby, which lowers the confidence of the findings. A standby does
- * not count writes replayed from the primary, so its write, live-row, dead-row and maintenance counters are zeroed
- * as a real one reports them (after all draws, so the read counters match the primary profile).
+ * Seeded usage statistics for a synthetic catalog, so the committed fixture regenerates byte for byte. Hubs stay
+ * busy; the first view over non-hub tables is made dead and one plain index is made unused, so every usage rule has
+ * something to show. With `replica` the write, live-row and maintenance counters are zeroed, as a standby reports them.
  */
 export function syntheticStats(catalog: Catalog, opts: { seed: number; collectedAt: string; replica?: boolean }): Stats {
   const rand = rng(opts.seed ^ 0x5eed);

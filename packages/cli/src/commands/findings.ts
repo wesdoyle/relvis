@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { formatFindingsMarkdown, formatFindingsText, type Severity } from '@verdant/core';
+import { formatFindingsMarkdown, formatFindingsText, type Severity } from '@relvis/core';
 import { readDocument, guarded, CliError } from '../io.ts';
 
 const SEV = ['low', 'medium', 'high'] as const;

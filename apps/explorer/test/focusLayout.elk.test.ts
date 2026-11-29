@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { parseDocument, neighborhood } from '@verdant/core/browser';
+import { parseDocument, neighborhood } from '@relvis/core/browser';
 import { buildFocusGraph, applyFocusLayout } from '../app/utils/focusLayout';
 
 const pagila = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/pagila.json', import.meta.url), 'utf8')));
@@ -29,8 +29,8 @@ async function seededBackwards(focus: string, foldPartitions: boolean): Promise<
 }
 
 describe('focus layout with real ELK', () => {
-  // Real ELK in node can stall on some hosts; run it with VERDANT_ELK_TESTS=1.
-  it.runIf(process.env.VERDANT_ELK_TESTS === '1')('a seeded depth 1 -> 2 re-layout keeps every referenced table left of its referencing table (spec 8.2)', async () => {
+  // Real ELK in node can stall on some hosts; run it with RELVIS_ELK_TESTS=1.
+  it.runIf(process.env.RELVIS_ELK_TESTS === '1')('a seeded depth 1 -> 2 re-layout keeps every referenced table left of its referencing table', async () => {
     const counts: Record<string, { backwards: number; total: number }> = {};
     // Folded is what the explorer shows; unfolded keeps the seven payment partitions and is the harder case.
     for (const fold of [true, false]) for (const focus of ['public.address', 'public.inventory', 'public.customer', 'public.film']) {
@@ -38,7 +38,7 @@ describe('focus layout with real ELK', () => {
     }
     for (const c of Object.values(counts)) { expect(c.total).toBeGreaterThan(0); expect(c.backwards).toBe(0); }
   }, 120_000);
-  it.runIf(process.env.VERDANT_ELK_TESTS === '1')('a hub scene over WIDE_SCENE tables spreads over several columns, parents still left of children', async () => {
+  it.runIf(process.env.RELVIS_ELK_TESTS === '1')('a hub scene over WIDE_SCENE tables spreads over several columns, parents still left of children', async () => {
     const syn = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
     const nb = neighborhood(syn, 'core.tenants', { ...base, depth: 1 });
     const { graph, meta } = buildFocusGraph(syn, nb, { folded: new Set(nb.tables) });

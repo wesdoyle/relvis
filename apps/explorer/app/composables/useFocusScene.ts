@@ -1,5 +1,5 @@
 import { computed, shallowRef, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { neighborhood, type Neighborhood, type SchemaDocument } from '@verdant/core/browser';
+import { neighborhood, type Neighborhood, type SchemaDocument } from '@relvis/core/browser';
 import type { ViewState } from '../utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../utils/layoutTypes';
 import { buildFocusGraph, bareFocusGraph, applyFocusLayout, type FocusMeta, type FocusScene } from '../utils/focusLayout';
@@ -10,7 +10,7 @@ import { useLayoutClient } from './useLayoutClient';
 export const FOCUS_CAP = 40;
 export const FOCUS_CACHE_MAX = 50;
 
-declare global { interface Window { __verdantLastLayoutMs?: number } }
+declare global { interface Window { __relvisLastLayoutMs?: number } }
 
 type LayoutFn = { layout: (req: LayoutRequest) => Promise<LayoutResult> };
 type Personal = { hidden: Ref<Set<string>>; unfolded: Ref<Set<string>>; pinned?: Ref<Set<string>> };
@@ -29,8 +29,8 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
   let lastFocus: string | null = null; let seq = 0;
 
   // String computeds only notify dependents when their value changes, so a selection change (a new state object)
-  // neither recomputes the neighbourhood nor re-runs the layout watcher.
-  // A view or materialized view focus always shows what it reads from: views are implied for that neighbourhood
+  // neither recomputes the neighborhood nor re-runs the layout watcher.
+  // A view or materialized view focus always shows what it reads from: views are implied for that neighborhood
   // only; the shared state (and its toggle) is left as it is.
   const viewIds = computed(() => new Set((doc.value?.catalog.tables ?? []).filter((t) => t.kind === 'view' || t.kind === 'materialized_view').map((t) => t.id)));
   const params = computed(() => {
@@ -54,8 +54,8 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
     const hit = cache.get(k);
     if (hit) { scene.value = hit.scene; meta.value = hit.meta; fallback.value = hit.fallback; layoutMs.value = hit.ms; busy.value = false; lastFocus = s.t; return; }
     const folded = new Set(n.tables.filter((t) => !personal.unfolded.value.has(t)));
-    // Seed ELK with the previous positions (spec 8.2) when the same focus is re-laid out (depth, filters) and when a hub
-    // in the previous scene is expanded (it becomes the focus), so tables already on screen keep their relative order.
+    // Seed ELK with the previous positions when the same focus is re-laid out (depth, filters) and when a hub in the
+    // previous scene is expanded (it becomes the focus), so tables already on screen keep their relative order.
     const prev = scene.value;
     const hubExpanded = !!prev && !!s.t && d.analysis.hubs.some((h) => h.table === s.t) && prev.nodes.some((x) => x.id === s.t);
     const previous = prev && (lastFocus === s.t || hubExpanded) ? new Map(prev.nodes.map((x) => [x.id, { x: x.x, y: x.y }])) : undefined;
@@ -78,7 +78,7 @@ export function useFocusScene(doc: Ref<SchemaDocument | null>, state: ComputedRe
     // Map iteration order is insertion order, so the first key is the oldest entry.
     if (cache.size > FOCUS_CACHE_MAX) cache.delete(cache.keys().next().value!);
     scene.value = sc; meta.value = m; fallback.value = result.fallback; layoutMs.value = result.ms; lastFocus = s.t;
-    if (typeof window !== 'undefined') window.__verdantLastLayoutMs = result.ms;
+    if (typeof window !== 'undefined') window.__relvisLastLayoutMs = result.ms;
   }, { immediate: true });
 
   return { scene, meta, nb, busy, fallback, layoutMs };

@@ -13,21 +13,13 @@ const BUDGET_HINT_STEP = 100;
 const STRIPPED_MARK = ' …';
 
 /**
- * Applies the budget to a draft. Truncation follows `draft.truncation` in order: a `detail` step strips detail blocks
- * from the section's items, last item first, marking each stripped item; an `items` step removes items from the end
- * down to the section's `min`, counting them on the section's `dropped`. After every removal the text rendering is
- * measured again, so an answer is never cut inside an item. Exhausting every step leaves the minimal form with `tokens`
- * above the budget.
+ * Applies the budget to a draft, following `draft.truncation` in order: a `detail` step strips detail blocks (last
+ * item first), an `items` step drops items from the end down to the section's `min`. The text is measured after every
+ * removal, so an answer is never cut inside an item, and everything removed is reported in `omitted` with the budget
+ * that returns the whole answer. Reporting a removal costs text of its own, so a step that leaves the text no shorter
+ * is undone; no answer is ever longer than the untruncated one.
  *
- * Everything removed is reported in `omitted`, stripped detail lines included, so an answer that lost anything says
- * which budget returns it whole. The first measurement is of the whole answer, which is how that budget is known.
- *
- * Reporting a removal costs text of its own: a footer entry, and an "(N omitted)" line for an emptied section. A step
- * over a small section may not pay for that, so a step that ends with the text no shorter than it began is undone.
- * Every step therefore ends no longer than it started, and no answer is longer than the untruncated one.
- *
- * Without an injected clock the document's own extraction instant stands in for "now", so a missing clock reads as
- * "age unknown, assume fresh" rather than inventing a date.
+ * Without an injected clock the document's extraction instant stands in for "now" (age unknown, assume fresh).
  */
 export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & { budget: number }): ContextAnswer {
   const sections: Section[] = draft.sections.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, ...(i.detail ? { detail: [...i.detail] } : {}) })) }));
@@ -100,10 +92,7 @@ export function finalize(draft: Draft, doc: SchemaDocument, o: ContextOptions & 
 /** Nouns whose singular is not the plural less its final s. */
 const IRREGULAR: Record<string, string> = { indexes: 'index', matches: 'match' };
 
-/**
- * The singular of a section noun, for an omission of one: the first word ending in s is the counted one ("junction
- * tables" → "junction table", "tables 2 hops away" → "table 2 hops away").
- */
+/** The singular of a section noun: the first word ending in s is the counted one ("tables 2 hops away"). */
 export function singular(noun: string): string {
   const words = noun.split(' ');
   const i = words.findIndex((w) => w.endsWith('s'));
@@ -111,10 +100,7 @@ export function singular(noun: string): string {
   return words.join(' ');
 }
 
-/**
- * What the footer reports, in section order so it is as stable as the sections: for each section the items it lost,
- * then the detail lines stripped from the items it kept (a dropped item's detail is covered by the item count).
- */
+/** Footer entries in section order: the items a section lost, then the detail lines stripped from the items it kept. */
 function omissions(sections: Section[], stripped: Map<Item, number>, query: string): Omission[] {
   return sections.flatMap((s) => {
     const lines = s.items.reduce((n, i) => n + (stripped.get(i) ?? 0), 0);

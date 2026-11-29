@@ -1,4 +1,4 @@
-import type { SchemaDocument } from '@verdant/core/browser';
+import type { SchemaDocument } from '@relvis/core/browser';
 
 /**
  * Key words PostgreSQL reserves (SQL Key Words appendix, PostgreSQL column: "reserved" and "reserved (can be function

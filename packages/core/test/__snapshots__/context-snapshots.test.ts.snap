@@ -25,7 +25,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 - unused-index public.payment_p2022_03.payment_p2022_03_customer_id_idx · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. …
 - unused-index public.payment_p2022_04.payment_p2022_04_customer_id_idx · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. …
 
-**Omitted:** 28 detail lines for findings → verdant context findings public --budget 1200
+**Omitted:** 28 detail lines for findings → relvis context findings public --budget 1200
 
 Explorer: [open this view](?c=public&lens=cleanup)
 "
@@ -53,7 +53,7 @@ Findings for cluster public (15)
 - unused-index public.payment_p2022_03.payment_p2022_03_customer_id_idx · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. …
 - unused-index public.payment_p2022_04.payment_p2022_04_customer_id_idx · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. …
 
-Omitted: 28 detail lines for findings → verdant context findings public --budget 1200
+Omitted: 28 detail lines for findings → relvis context findings public --budget 1200
 Explorer: ?c=public&lens=cleanup
 "
 `;
@@ -122,7 +122,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 - unused-table · severity high · confidence medium — No reads on this replica in the statistics window. …
 - unused-index · severity high · confidence medium — Index idx_fk_language_id is never used. (public.film.idx_fk_language_id) …
 
-**Omitted:** 4 more direct relations; 4 detail lines for findings → verdant context focus public.film --depth 1 --budget 700
+**Omitted:** 4 more direct relations; 4 detail lines for findings → relvis context focus public.film --depth 1 --budget 700
 
 Explorer: [open this view](?view=focus&t=public.film&views=1)
 "
@@ -184,7 +184,7 @@ Findings (2)
 - unused-table · severity high · confidence medium — No reads on this replica in the statistics window. …
 - unused-index · severity high · confidence medium — Index idx_fk_language_id is never used. (public.film.idx_fk_language_id) …
 
-Omitted: 4 more direct relations; 4 detail lines for findings → verdant context focus public.film --depth 1 --budget 700
+Omitted: 4 more direct relations; 4 detail lines for findings → relvis context focus public.film --depth 1 --budget 700
 Explorer: ?view=focus&t=public.film&views=1
 "
 `;
@@ -245,7 +245,7 @@ _pagila · extracted 2026-10-16 (dump) · usage stats read_
 - unused-index · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. (public.payment_p2022_03.payment_p2022_03_customer_id_idx) …
 - unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx) …
 
-**Omitted:** 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 600
+**Omitted:** 6 detail lines for findings → relvis context focus public.payment --depth 1 --budget 600
 
 Explorer: [open this view](?view=focus&t=public.payment&views=1)
 "
@@ -299,7 +299,7 @@ Findings (3)
 - unused-index · severity medium · confidence medium — Index payment_p2022_03_customer_id_idx is never used. (public.payment_p2022_03.payment_p2022_03_customer_id_idx) …
 - unused-index · severity medium · confidence medium — Index payment_p2022_04_customer_id_idx is never used. (public.payment_p2022_04.payment_p2022_04_customer_id_idx) …
 
-Omitted: 6 detail lines for findings → verdant context focus public.payment --depth 1 --budget 600
+Omitted: 6 detail lines for findings → relvis context focus public.payment --depth 1 --budget 600
 Explorer: ?view=focus&t=public.payment&views=1
 "
 `;

@@ -1,9 +1,8 @@
 import type { Catalog } from './types.ts';
 
 /**
- * Top-most ancestor for every partition whose parent is in the catalog: relations of kind `partition`, and
- * sub-partitioned children (kind `partitioned` with `partitionOf` set). Chains are followed to the root, so partitions
- * of partitions fold to the top; a cycle stops at the last relation not yet visited. Browser-safe.
+ * Root ancestor for every partition (and sub-partitioned child) whose parent is in the catalog. Chains are followed
+ * to the top; a cycle stops at the last relation not yet visited. Browser-safe.
  */
 export function partitionRoots(catalog: Pick<Catalog, 'tables'>): Map<string, string> {
   const ids = new Set(catalog.tables.map((t) => t.id));

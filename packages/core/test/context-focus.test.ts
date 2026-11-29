@@ -63,8 +63,8 @@ describe('focus', () => {
 
     // No view within one hop of app.users, so the link leaves the explorer's default (views hidden) alone.
     expect(d.explorerUrl).toBe('?view=focus&t=app.users');
-    expect(d.fullQuery).toBe('verdant context focus app.users --depth 1');
-    // A view as the focus shows itself in the explorer without being asked; only a view among the neighbours asks.
+    expect(d.fullQuery).toBe('relvis context focus app.users --depth 1');
+    // A view as the focus shows itself in the explorer without being asked; only a view among the neighbors asks.
     expect(focusDraft(tiny, 'app.open_tasks', 1, {}, nearest).explorerUrl).toBe('?view=focus&t=app.open_tasks');
   });
 
@@ -72,7 +72,6 @@ describe('focus', () => {
     const d = focusDraft(tiny, 'app.users', 1, {}, nearest);
     const hop1 = section(d, 'hop1');
     expect(hop1.title).toBe('Direct relations (4)');
-    // app.memberships and app.tasks have the same importance.
     expect(tiny.analysis.importance['app.memberships']).toBe(tiny.analysis.importance['app.tasks']);
     expect(hop1.items.map((i) => i.text)).toEqual(['app.teams', 'app.memberships (junction app.users ↔ app.teams)', 'app.tasks', 'app.profiles']);
     expect(hop1.items.map((i) => i.data)).toEqual([
@@ -123,9 +122,9 @@ describe('focus', () => {
     expect([...lines].sort()).toEqual([...expected].sort());
     expect(new Set(lines).size).toBe(lines.length);
 
-    // The neighbourhood holds the view app.open_tasks, so the link asks the explorer to show views.
+    // The neighborhood holds the view app.open_tasks, so the link asks the explorer to show views.
     expect(d.explorerUrl).toBe('?view=focus&t=app.projects&d=2&views=1');
-    expect(d.fullQuery).toBe('verdant context focus app.projects --depth 2');
+    expect(d.fullQuery).toBe('relvis context focus app.projects --depth 2');
   });
 
   it('adds a section for the third hop only when something is that far away', () => {
@@ -168,7 +167,7 @@ describe('focus', () => {
         'public.customer', 'public.rental', 'public.rental_by_category', 'public.sales_by_film_category', 'public.sales_by_store', 'public.staff',
       ]);
       expect(d.explorerUrl).toBe('?view=focus&t=public.payment&views=1');
-      expect(d.fullQuery).toBe('verdant context focus public.payment --depth 1');
+      expect(d.fullQuery).toBe('relvis context focus public.payment --depth 1');
       expect(focusDraft(pagila, 'public.payment', 1, {}, nearest).sections.slice(1)).toEqual(d.sections.slice(1));
       expect(section(focusDraft(pagila, 'public.payment', 1, {}, nearest), 'table').items[0]!.detail).toEqual(['55 partitions']);
     });
@@ -259,8 +258,8 @@ describe('focus', () => {
 
     it('shows an expression index by its key expressions, and the method and predicate of each index', () => {
       const d = focusDraft(rich, 'shop.items', 1, {}, nearest);
-      // The indexes behind the primary key and the unique constraints are left to the keys section, which already
-      // names their columns; the exclusion constraint's index is listed, as its method and keys are not with the keys.
+      // The indexes behind the primary key and unique constraints are left to the keys section; the exclusion
+      // constraint's index is listed, since its method and keys are not shown there.
       expect(rich.catalog.indexes.filter((i) => i.table === 'shop.items').map((i) => i.name).sort()).toEqual([
         'items_b_email_key', 'items_lower_email_idx', 'items_no_overlap', 'items_note_idx', 'items_pkey', 'items_qty_idx', 'items_sku_key',
       ]);
@@ -271,7 +270,6 @@ describe('focus', () => {
         'items_note_idx: btree (coalesce(email, \'(none)\'))',
         'items_qty_idx: hash (qty)',
       ]);
-      // A plain index, backing no constraint, is listed with its method.
       expect(section(d, 'indexes').items[3]).toEqual({ text: 'items_qty_idx: hash (qty)', data: { name: 'items_qty_idx', unique: false, method: 'hash' } });
     });
 
@@ -396,7 +394,7 @@ describe('focus', () => {
       expect(kept).toEqual(section(full, 'hop1').items.slice(0, kept.length));
       expect(stripped(a, 'hop1')).toBe(0);
       expect(a.omitted.map((o) => o.what)).toEqual([`${316 - kept.length} more direct relations`]);
-      expect(renderText(a)).toMatch(/\nOmitted: \d+ more direct relations → verdant context focus core\.tenants --depth 1 --budget \d+00\n/);
+      expect(renderText(a)).toMatch(/\nOmitted: \d+ more direct relations → relvis context focus core\.tenants --depth 1 --budget \d+00\n/);
     });
 
     it('empties the farther hop before the nearer one loses a table, and keeps five direct relations whatever the budget', () => {
@@ -413,21 +411,20 @@ describe('focus', () => {
       expect(section(some, 'hop1').items).toEqual(section(full, 'hop1').items);
       expect(stripped(some, 'hop2')).toBe(0);
 
-      // The answer with the second hop gone and nothing else, written out. Its own size as a budget leaves the first hop
-      // whole; at most one hop-2 table can remain, since a bare id is no longer than the "(omitted)" line that
-      // replaces it.
+      // The answer with only the second hop gone. Its size as a budget leaves the first hop whole; at most one hop-2
+      // table can remain, since a bare id is no longer than the "(omitted)" line that replaces it.
       const emptied: ContextAnswer = {
         ...whole,
         sections: whole.sections.map((s) => (s.id === 'hop2' ? { ...s, items: [], dropped: 162 } : s)),
-        omitted: [{ what: '162 more tables 2 hops away', query: `verdant context focus core.tenants --depth 2 --budget ${Math.ceil(whole.tokens / 100) * 100}` }],
+        omitted: [{ what: '162 more tables 2 hops away', query: `relvis context focus core.tenants --depth 2 --budget ${Math.ceil(whole.tokens / 100) * 100}` }],
       };
       emptied.tokens = tokensOf(renderText(emptied));
       const almost = at(big, 'core.tenants', 2, emptied.tokens);
       expect(almost.tokens).toBeLessThanOrEqual(emptied.tokens);
       expect(tables(almost, 'hop2')).toBeLessThanOrEqual(1);
       expect(section(almost, 'hop1').items).toEqual(section(full, 'hop1').items);
-      // One token under the engine's own smallest form with the first hop whole, the second hop is gone and the first
-      // has lost exactly one table and no join line.
+      // One token under the smallest form with the first hop whole, the first hop loses exactly one table and no join
+      // line.
       const none = at(big, 'core.tenants', 2, almost.tokens - 1);
       expect(tables(none, 'hop2')).toBe(0);
       expect(section(none, 'hop1').items).toEqual(section(full, 'hop1').items.slice(0, 315));
@@ -458,7 +455,7 @@ describe('focus', () => {
         const a = at(big, 'core.tenants', 2, budget);
         expect(a.tokens, `at ${budget}`).toBeLessThanOrEqual(full.tokens);
         expect(a.tokens, `at ${budget}`).toBe(tokensOf(renderText(a)));
-        expect(a.omitted.map((o) => o.query), `at ${budget}`).toEqual(a.omitted.map(() => `verdant context focus core.tenants --depth 2 --budget ${hint}`));
+        expect(a.omitted.map((o) => o.query), `at ${budget}`).toEqual(a.omitted.map(() => `relvis context focus core.tenants --depth 2 --budget ${hint}`));
         // The first hop loses nothing until the second is gone, and no join line until only five relations are left.
         const hop1 = section(a, 'hop1');
         if (hop1.dropped) expect(section(a, 'hop2').items, `at ${budget}`).toHaveLength(0);

@@ -9,7 +9,7 @@ const docP = extractDump(readFileSync(new URL('../fixtures/tiny-schema.sql', imp
 const base = { cap: 40, hidden: new Set<string>(), includeAudit: true, collapseJunctions: false };
 
 describe('neighborhood', () => {
-  it('depth 1 around users includes direct neighbours only', async () => {
+  it('depth 1 around users includes direct neighbors only', async () => {
     const n = neighborhood(await docP, 'app.users', { ...base, depth: 1 });
     expect(n.tables.sort()).toEqual(['app.memberships', 'app.profiles', 'app.tasks', 'app.teams', 'app.users']);
   });
@@ -29,7 +29,7 @@ describe('neighborhood', () => {
     expect(n.tables).not.toContain('app.memberships');
     expect(n.junctionEdges).toEqual([{ junction: 'app.memberships', left: 'app.users', right: 'app.teams' }]);
   });
-  it('cap keeps the most important neighbours and reports the rest', async () => {
+  it('cap keeps the most important neighbors and reports the rest', async () => {
     const n = neighborhood(await docP, 'app.users', { ...base, depth: 1, cap: 2 });
     expect(n.tables).toHaveLength(2);
     expect(n.truncated['app.users']).toBe(3);
@@ -44,7 +44,7 @@ describe('neighborhood', () => {
     expect(n.relationships.map((r) => r.id)).toEqual(expect.arrayContaining(['app.memberships.memberships_team_fk', 'app.memberships.memberships_user_fk']));
     expect(n.junctionEdges).toEqual([]);
   });
-  it('a hidden focus is still returned with its neighbours', async () => {
+  it('a hidden focus is still returned with its neighbors', async () => {
     const n = neighborhood(await docP, 'app.profiles', { ...base, depth: 1, hidden: new Set(['app.profiles']) });
     expect([...n.tables].sort()).toEqual(['app.profiles', 'app.users']);
     expect(n.relationships.map((r) => r.id)).toEqual(['app.profiles.profiles_user_fk']);

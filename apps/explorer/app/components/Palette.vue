@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { SchemaDocument } from '@verdant/core/browser';
-import { buildSearchIndex, search, type SearchHit } from '@verdant/core/browser';
+import type { SchemaDocument } from '@relvis/core/browser';
+import { buildSearchIndex, search, type SearchHit } from '@relvis/core/browser';
 const props = defineProps<{ doc: SchemaDocument; open: boolean; initialQuery: string }>();
 const emit = defineEmits<{ close: []; pick: [hit: SearchHit, mods: { shift: boolean }]; query: [q: string] }>();
 const uid = useId();

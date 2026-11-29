@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Cluster, SchemaDocument } from '@verdant/core/browser';
+import type { Cluster, SchemaDocument } from '@relvis/core/browser';
 import { clusterLabel } from '~/utils/clusterName';
 const props = defineProps<{ doc: SchemaDocument; cluster: Cluster; clusterNames?: Record<string, string> }>();
 defineEmits<{ focus: [id: string]; select: [id: string] }>();

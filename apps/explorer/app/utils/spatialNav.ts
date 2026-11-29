@@ -3,22 +3,14 @@ import type { Rect } from './viewport';
 import type { StatusCounts } from './statusCounts';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
-/**
- * A keyboard-navigable item as a world rectangle. Tables (the default kind) have the table id; map cluster headers have
- * kind 'cluster' and the id `cluster:<cluster id>` (see `clusterNavId`).
- */
+/** A keyboard-navigable item as a world rectangle; map cluster headers have kind 'cluster' and id `cluster:<id>`. */
 export interface NavNode { id: string; x: number; y: number; width: number; height: number; kind?: 'table' | 'cluster' }
 export const CLUSTER_NAV_PREFIX = 'cluster:';
 export const clusterNavId = (clusterId: string) => CLUSTER_NAV_PREFIX + clusterId;
-/** What keyboard navigation moves among in a view: node rectangles in world coordinates, and the scene bounds. */
 export interface NavScene { nodes: NavNode[]; bounds: Rect }
-/**
- * The contract the page's keyboard handling relies on, as a canvas view exposes it (`defineExpose({ ... } satisfies
- * NavigableViewExpose)`). Through a template ref the refs are unwrapped, which is `NavigableView`.
- */
+/** What a canvas view exposes for the page's keyboard handling; through a template ref it unwraps to `NavigableView`. */
 export interface NavigableViewExpose {
   navScene: Readonly<Ref<NavScene | null>>;
-  /** Fits the whole scene. */
   fit: () => void;
   /** Pans so the world point is in the middle of the viewport; resolves when the pan has finished. */
   centerOn: (x: number, y: number, animate?: boolean) => Promise<void>;
@@ -32,10 +24,8 @@ export interface NavigableView { navScene: NavScene | null; fit: () => void; cen
 
 /**
  * The node to move to from `currentId` in direction `dir`. Each candidate is measured at its point nearest the current
- * node's centre (for same-sized nodes in a grid, effectively its centre; for a wide cluster header, the part of it above
- * or below the current tile). Among candidates whose point lies in the 90° cone opening that way, the one with the
- * smallest distance along the direction plus twice the perpendicular offset wins, so a node in line beats a slightly
- * nearer one off to the side. Null when none qualifies.
+ * node's center; among those in the 90° cone opening that way, the smallest distance along the direction plus twice
+ * the perpendicular offset wins, so a node in line beats a slightly nearer one off to the side.
  */
 export function nextInDirection(nodes: NavNode[], currentId: string, dir: Direction): string | null {
   const cur = nodes.find((n) => n.id === currentId); if (!cur) return null;
@@ -53,7 +43,7 @@ export function nextInDirection(nodes: NavNode[], currentId: string, dir: Direct
   return best?.id ?? null;
 }
 
-/** The node whose centre is nearest the point: where arrow navigation starts when nothing is selected. */
+/** The node whose center is nearest the point: where arrow navigation starts when nothing is selected. */
 export function nearestTo(nodes: NavNode[], x: number, y: number): string | null {
   let best: { id: string; d: number } | null = null;
   for (const n of nodes) {

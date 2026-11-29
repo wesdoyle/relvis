@@ -40,7 +40,7 @@ describe('path', () => {
       data: { tables: ['app.memberships', 'app.teams', 'app.projects'], relationships: ['app.memberships.memberships_team_fk', 'app.projects.projects_team_fk'], hops: 2 },
     }]);
     expect(d.explorerUrl).toBe('?path=app.memberships%2Capp.projects');
-    expect(d.fullQuery).toBe('verdant context path app.memberships app.projects');
+    expect(d.fullQuery).toBe('relvis context path app.memberships app.projects');
     expect(d.truncation).toEqual([{ section: 'paths', drop: 'items' }, { section: 'paths', drop: 'detail' }]);
     expect(pathDraft(tiny, 'app.memberships', 'app.projects', { siteUrl: 'https://example.test/schema' }, nearest).explorerUrl).toBe('https://example.test/schema/index.html?path=app.memberships%2Capp.projects');
   });
@@ -215,7 +215,7 @@ describe('path', () => {
       const a = at(doc, 'app.orders', 'app.customers', 1);
       expect(section(a, 'paths').items).toEqual([{ text: 'No path through declared foreign keys between app.orders and app.customers.' }]);
       expect(section(a, 'implied').items).toEqual([]);
-      expect(a.omitted).toEqual([{ what: '3 more implied relationships', query: `verdant context path app.orders app.customers --budget ${Math.ceil(full.tokens / 100) * 100}` }]);
+      expect(a.omitted).toEqual([{ what: '3 more implied relationships', query: `relvis context path app.orders app.customers --budget ${Math.ceil(full.tokens / 100) * 100}` }]);
       expect(renderText(a)).toContain('\n- (3 omitted)\n');
     });
 
@@ -261,7 +261,7 @@ describe('path', () => {
       data: { tables: ['public.payment', 'public.customer'], relationships: ['public.payment_p2022_01.payment_p2022_01_customer_id_fkey'], hops: 1 },
     }]);
     expect(d.explorerUrl).toBe('?path=public.payment%2Cpublic.customer');
-    expect(d.fullQuery).toBe('verdant context path public.payment public.customer');
+    expect(d.fullQuery).toBe('relvis context path public.payment public.customer');
     const root = pathDraft(pagila, 'public.payment', 'public.customer', {}, nearest);
     expect(section(root, 'paths').title).toBe('Join paths from public.payment to public.customer (shortest first)');
     expect(root.sections[0]!.items).toEqual(d.sections[0]!.items);
@@ -325,7 +325,7 @@ describe('path', () => {
         const a = at(tiny, 'app.users', 'app.projects', budget);
         expect(a.tokens, `at ${budget}`).toBeLessThanOrEqual(full.tokens);
         expect(a.tokens, `at ${budget}`).toBe(tokensOf(renderText(a)));
-        expect(a.omitted.map((o) => o.query), `at ${budget}`).toEqual(a.omitted.map(() => `verdant context path app.users app.projects --budget ${hint}`));
+        expect(a.omitted.map((o) => o.query), `at ${budget}`).toEqual(a.omitted.map(() => `relvis context path app.users app.projects --budget ${hint}`));
         // The paths kept are the first of the whole answer, with their join lines; those go only once the
         // alternatives are gone, and the shortest path itself never does.
         const paths = section(a, 'paths');
@@ -390,7 +390,7 @@ describe('impliedBetween', () => {
     expect(impliedBetween(doc, 'app.things', 'app.keyless')).toEqual([{ from: 'app.things', column: 'keyless_id', to: 'app.keyless', toColumn: 'id' }]);
   });
 
-  it('singularises ies, ses and a trailing s', () => {
+  it('singularizes ies, ses and a trailing s', () => {
     const doc = build({
       'app.rows': { columns: ['category_id', 'categories_id', 'status_id', 'statuses_id', 'address_id', 'team_id', 'teams_id', 'categorie_id', 'statuse_id'] },
       'app.categories': { columns: ['id'], pk: ['id'] },

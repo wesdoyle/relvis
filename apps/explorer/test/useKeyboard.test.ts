@@ -10,7 +10,7 @@ let off: (() => void) | null = null;
 afterEach(() => { off?.(); off = null; document.body.innerHTML = ''; });
 
 describe('installKeyboard', () => {
-  it('routes keys and ignores typing targets (Review Focus 4)', () => {
+  it('routes keys and ignores typing targets', () => {
     const h = handlers();
     off = installKeyboard(h);
     press('ArrowLeft'); expect(h.arrow).toHaveBeenCalledWith('left');

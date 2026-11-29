@@ -5,7 +5,7 @@ const props = defineProps<{ bounds: Rect; nodes: Rect[]; viewport: Rect }>();
 const emit = defineEmits<{ jump: [x: number, y: number] }>();
 const W = 160, H = 100, PAD = 4;
 const k = computed(() => Math.min((W - 2 * PAD) / Math.max(1, props.bounds.width), (H - 2 * PAD) / Math.max(1, props.bounds.height)));
-// The scene is centred in the box when its shape differs from the minimap's.
+// The scene is centered in the box when its shape differs from the minimap's.
 const ox = computed(() => (W - props.bounds.width * k.value) / 2), oy = computed(() => (H - props.bounds.height * k.value) / 2);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const tx = (x: number) => r2(ox.value + (x - props.bounds.x) * k.value), ty = (y: number) => r2(oy.value + (y - props.bounds.y) * k.value);

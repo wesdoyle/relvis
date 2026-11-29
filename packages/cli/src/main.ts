@@ -9,7 +9,7 @@ import context from './commands/context.ts';
 import mcp from './commands/mcp.ts';
 import { fail } from './io.ts';
 
-const main = defineCommand({ meta: { name: 'verdant', version: '0.1.0', description: 'PostgreSQL ERD explorer' }, subCommands: { extract, analyze, build, serve, check, findings, context, mcp } });
+const main = defineCommand({ meta: { name: 'relvis', version: '0.1.0', description: 'PostgreSQL ERD explorer' }, subCommands: { extract, analyze, build, serve, check, findings, context, mcp } });
 
 process.on('unhandledRejection', (e) => { fail(e); });
 runMain(main).catch(fail);

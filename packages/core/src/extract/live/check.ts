@@ -18,7 +18,7 @@ export interface CheckReport {
   writeAccess: string[];
   /** Schemas where PUBLIC (every role) holds CREATE — the default for schema public before PostgreSQL 15. */
   publicCreateSchemas: string[];
-  /** verdant's own session: always read-only transactions. */
+  /** relvis's own session: always read-only transactions. */
   sessionReadOnly: boolean;
   /** The role (or role-in-database) setting default_transaction_read_only = on. */
   roleReadOnly: boolean;
@@ -33,7 +33,7 @@ export interface CheckReport {
   warnings: Warning[];
 }
 
-/** Connects exactly as extraction does and reports what verdant would see. Never includes the password. */
+/** Connects exactly as extraction does and reports what relvis would see. Never includes the password. */
 export async function checkConnection(conn: string | ConnectionOptions, options: ExtractOptions & SessionOptions = {}): Promise<CheckReport> {
   const o = resolveOptions(options);
   return withSession(conn, options, async (tx, r) => {
@@ -67,7 +67,7 @@ export async function checkConnection(conn: string | ConnectionOptions, options:
       select ssl, version, cipher from pg_stat_ssl where pid = pg_backend_pid()`;
     const warnings: Warning[] = [];
     const rows = await readCatalogRows(tx, o, r, warnings);
-    // The same savepointed queries extraction runs, so check reports exactly what extraction would be missing. Their warnings are not repeated here.
+    // The same savepointed queries extraction runs, so the report says exactly what extraction would be missing.
     const statsDenied: string[] = [];
     await readStatsRows(tx, rows.lockedOids, r, [], statsDenied);
 

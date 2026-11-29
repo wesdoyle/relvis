@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils';
 import LensSwitcher from '../app/components/LensSwitcher.vue';
 
 describe('LensSwitcher', () => {
-  it('is a labelled radiogroup with the active lens checked', () => {
+  it('is a labeled radiogroup with the active lens checked', () => {
     const w = mount(LensSwitcher, { props: { lens: 'structure', hasFindings: true } });
     expect(w.get('[role="radiogroup"]').attributes('aria-label')).toBe('Lens');
     const radios = w.findAll('[role="radio"]');

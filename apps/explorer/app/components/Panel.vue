@@ -47,7 +47,7 @@ watch(() => props.activeTab, (id) => {
 <style scoped>
 .panel { position: relative; background: var(--surface); width: 16px; min-height: 0; transition: width 150ms; }
 .panel.open { width: 280px; } .panel.right.open { width: 360px; }
-/* The colour is part of the shorthand: `border-right: 1px solid` alone resets it to currentColor (the text colour). */
+/* The color is part of the shorthand: `border-right: 1px solid` alone resets it to currentColor (the text color). */
 .panel.left { border-right: 1px solid var(--border); } .panel.right { border-left: 1px solid var(--border); }
 .toggle { position: absolute; top: 8px; z-index: 2; width: 16px; height: 24px; border: 0; background: var(--border); color: var(--text-muted); cursor: pointer; padding: 0; line-height: 1; }
 .left .toggle { right: -1px; } .right .toggle { left: -1px; }

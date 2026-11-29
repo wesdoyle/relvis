@@ -1,11 +1,11 @@
 {
-  "name": "@verdant/core",
+  "name": "@relvis/core",
   "version": "0.1.0",
   "description": "Schema extraction, analysis, findings and agent context for PostgreSQL databases",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wesdoyle/verdant.git",
+    "url": "git+https://github.com/wesdoyle/relvis.git",
     "directory": "packages/core"
   },
   "type": "module",

@@ -39,7 +39,7 @@ export function serializeViewState(s: ViewState): Record<string, string> {
   return q;
 }
 
-/** Query parameters that carry view state (spec 9.3). */
+/** Query parameters that carry view state. */
 export const VIEW_KEYS = ['view', 't', 'd', 'sel', 'c', 'path', 'pi', 'audit', 'junction', 'views', 'q', 'lens'] as const;
 /**
  * Whether to offer "resume where you left off": only when the page was opened without any view state (a deep link

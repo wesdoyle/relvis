@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SchemaDocument } from '@verdant/core/browser';
+import type { SchemaDocument } from '@relvis/core/browser';
 const props = defineProps<{ doc: SchemaDocument; open: boolean }>();
 const emit = defineEmits<{ close: []; select: [id: string] }>();
 const LIMIT = 20;

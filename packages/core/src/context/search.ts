@@ -12,9 +12,8 @@ const SEARCH_LIMIT = 20;
 const shellQuote = (q: string): string => `'${q.replace(/'/g, `'\\''`)}'`;
 
 /**
- * The explorer palette's search over tables, columns and types, as the palette ranks it: an agent typing a name gets
- * the same first hit a person does. Each hit names its cluster so a result can be placed on the map; a column hit
- * names its type and table; a table hit carries the catalog kind, so a consumer can tell a view or partition apart.
+ * The explorer palette's search over tables, columns and types, ranked as the palette ranks it. Each hit names its
+ * cluster; a column hit names its type and table; a table hit carries the catalog kind.
  */
 export function searchDraft(doc: SchemaDocument, index: SearchIndex, raw: string, o: ContextOptions): Draft {
   const query = raw.trim();
@@ -40,7 +39,7 @@ export function searchDraft(doc: SchemaDocument, index: SearchIndex, raw: string
     args: { query },
     sections: [{ id: 'results', title: `Matches for "${oneLine(query)}" (${count})`, items, noun: 'matches' }],
     explorerUrl: explorerLink({ q: query }, o.siteUrl),
-    fullQuery: `verdant context search ${shellQuote(query)}`,
+    fullQuery: `relvis context search ${shellQuote(query)}`,
     truncation: [{ section: 'results', drop: 'items' }],
   };
 }

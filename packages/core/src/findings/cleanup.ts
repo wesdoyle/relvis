@@ -47,7 +47,7 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
   const referenced = new Set<string>(); const touched = new Set<string>();
   for (const r of analysis.relationships) {
     const from = root(r.from), to = root(r.to);
-    if (from === to) continue; // a self-reference (or a partition referencing its own root) does not connect a table to the rest
+    if (from === to) continue; // a self-reference does not connect a table to the rest
     referenced.add(to); touched.add(from); touched.add(to);
   }
   const viewReferenced = new Set(catalog.viewDependencies.map((v) => root(v.references)));
@@ -70,7 +70,7 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
     const r = roots.get(t.id);
     if (r !== undefined && t.kind === 'partition') partitionEstimates.set(r, [...(partitionEstimates.get(r) ?? []), t.rowEstimate]);
   }
-  /** empty-table from the planner estimate alone, for documents whose usage statistics cannot say whether a table holds rows. */
+  /** empty-table from the planner estimate alone, when usage statistics cannot say whether a table holds rows. */
   const estimateEmpty = (unconfirmed: string) => {
     for (const t of subjects) {
       if (t.kind === 'view' || t.kind === 'foreign') continue;
@@ -94,9 +94,8 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
   const span = win.days === null ? 'the statistics window (start unknown)' : `${win.lowerBound ? 'at least ' : ''}${win.days} days`;
   const since = win.start === null ? '' : win.lowerBound ? ` (server up since ${isoDate(win.start)})` : ` (counters since ${isoDate(win.start)})`;
   const shortWindow: Confidence = win.days === null || win.days < minWindowDays ? 'low' : 'high';
-  // A replica counts its own reads only. It does not count writes replayed from the primary, so its insert, update,
-  // delete and live-row counters are always 0: rules that rest on them are not evaluated there, and unused-table
-  // rests on reads alone.
+  // A replica counts its own reads only, not writes replayed from the primary, so its write and live-row counters are
+  // always 0: rules that rest on them are not evaluated there, and unused-table rests on reads alone.
   const replica = ctx.inRecovery;
   const readConf = minConf(shortWindow, replica ? 'medium' : 'high');
   const writeConf = shortWindow;
@@ -110,7 +109,7 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
   for (const t of subjects) {
     if (t.kind === 'view' || t.kind === 'foreign') continue;
     const s = rolled.get(t.id);
-    // all read counters null means the collector could not read this table's stats (e.g. locked), not that it was never read
+    // all read counters null means the stats could not be read (a locked table), not that it was never read
     if (!s || (s.seqScan === null && s.idxScan === null && s.lastSeqScan === null && s.lastIdxScan === null)) continue;
     const kind = subjectKind(t);
     const reads = (s.seqScan ?? 0) + (s.idxScan ?? 0);
@@ -134,7 +133,7 @@ export function cleanupFindings(catalog: Catalog, analysis: Pick<Analysis, 'rela
     } else if (!replica && reads > 0 && writes === 0 && !referenced.has(t.id)) {
       push('static-table', kind, t.id, t.id, 'low', writeConf, 'Read but never written, and no foreign key references it.', [`${plural(reads, 'read')} and no writes in ${span}${since}.`, 'No foreign keys reference it.']);
     }
-    // pg_stat_reset() zeroes n_live_tup and a table that is only read is not re-analysed, so the planner estimate
+    // pg_stat_reset() zeroes n_live_tup and a table that is only read is not re-analyzed, so the planner estimate
     // (reltuples, which survives a reset) must agree before the table is called empty.
     const parts = partitionEstimates.get(t.id);
     const estimateAgrees = parts ? parts.every((n) => (n ?? 0) <= 0) : (t.rowEstimate ?? 0) <= 0;

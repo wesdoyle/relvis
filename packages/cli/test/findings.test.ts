@@ -4,10 +4,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseDocument, buildDocumentFromCatalog } from '@verdant/core';
+import { parseDocument, buildDocumentFromCatalog } from '@relvis/core';
 import { dockerAvailable, usePostgres } from '../../core/test/helpers/docker-pg.ts';
 
-const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/relvis.mjs', import.meta.url));
 const tinySql = fileURLToPath(new URL('../../core/fixtures/tiny-schema.sql', import.meta.url));
 const tinyDoc = parseDocument(JSON.parse(readFileSync(new URL('../../core/fixtures/tiny.json', import.meta.url), 'utf8')));
 const env = { ...process.env }; delete env['DATABASE_URL'];
@@ -21,11 +21,11 @@ beforeAll(() => {
     indexes: {}, columns: {},
   };
   doc = buildDocumentFromCatalog(tinyDoc.catalog, {}, stats);
-  docPath = join(mkdtempSync(join(tmpdir(), 'verdant-findings-')), 'doc.json');
+  docPath = join(mkdtempSync(join(tmpdir(), 'relvis-findings-')), 'doc.json');
   writeFileSync(docPath, JSON.stringify(doc));
 });
 
-describe('verdant findings', () => {
+describe('relvis findings', () => {
   it('text output', () => {
     const r = run('findings', '--schema', docPath);
     expect(r.status, r.stderr).toBe(0);
@@ -48,9 +48,9 @@ describe('verdant findings', () => {
   });
 });
 
-describe('verdant extract stats flags', () => {
+describe('relvis extract stats flags', () => {
   it('dump extraction has no stats', () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'verdant-x-')), 'out.json');
+    const out = join(mkdtempSync(join(tmpdir(), 'relvis-x-')), 'out.json');
     const r = run('extract', '--dump', tinySql, '-o', out);
     expect(r.status, r.stderr).toBe(0);
     expect(JSON.parse(readFileSync(out, 'utf8')).stats).toBeUndefined();
@@ -73,11 +73,11 @@ describe('verdant extract stats flags', () => {
   });
 });
 
-describe.skipIf(!dockerAvailable())('verdant extract --no-stats against a live database', () => {
+describe.skipIf(!dockerAvailable())('relvis extract --no-stats against a live database', () => {
   const pg = usePostgres();
   it('collects stats by default and none with --no-stats', () => {
     const url = pg.database([tinySql]);
-    const dir = mkdtempSync(join(tmpdir(), 'verdant-nostats-'));
+    const dir = mkdtempSync(join(tmpdir(), 'relvis-nostats-'));
     const withStats = run('extract', '--url', url, '-o', join(dir, 'with.json'));
     expect(withStats.status, withStats.stderr).toBe(0);
     expect(JSON.parse(readFileSync(join(dir, 'with.json'), 'utf8')).stats).toBeDefined();

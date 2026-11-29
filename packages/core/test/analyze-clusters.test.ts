@@ -42,7 +42,7 @@ describe('findClusters', () => {
     const hubs = findHubs(rels, c.tables.map((t) => t.id), {});
     expect(findClusters(c, rels, hubs, {})).toEqual(findClusters(c, rels, hubs, {}));
   });
-  it('still clusters when every table is a hub (Review Focus 4)', () => {
+  it('still clusters when every table is a hub', () => {
     const c = chainSchema(['a'], 30, 0);
     const rels = deriveRelationships(c, {});
     const hubs = c.tables.map((t) => ({ table: t.id, inbound: 1 }));

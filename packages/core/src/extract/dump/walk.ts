@@ -204,7 +204,7 @@ export function walkStatement(w: Walker, stmt: Node, stmtText: string): void {
   }
 }
 
-/** CREATE OR REPLACE VIEW (pg_dump's stub-then-replace for circular dependencies) supersedes earlier columns and dependencies. */
+/** CREATE OR REPLACE VIEW (pg_dump's stub-then-replace for circular views) supersedes earlier columns and dependencies. */
 function dropViewContents(w: Walker, view: string) {
   w.columns = w.columns.filter((c) => c.table !== view);
   w.viewDeps = w.viewDeps.filter((d) => d.view !== view);
@@ -241,7 +241,7 @@ function collectViewDeps(w: Walker, view: string, query: Node) {
   for (const ref of [...found].sort(compareStrings)) if (ref !== view) w.viewDeps.push({ view, references: ref });
 }
 
-/** View columns from aliases or the target list (first branch of a set operation); types are unknown in a dump, recorded as 'unknown'. */
+/** View columns from aliases or the target list (first branch of a set operation); a dump cannot know their types. */
 function addViewColumns(w: Walker, view: string, query: Node, aliases?: Node[]) {
   let names: Array<string | undefined>;
   if (aliases?.length) names = svals(aliases as Array<{ String: { sval: string } }>);
@@ -264,8 +264,7 @@ export function finish(w: Walker, databaseName: string): Catalog {
   // Parity with the live extractor: list only schemas that own an extracted table, type or sequence.
   const used = new Set([...w.tables.values(), ...w.types.values(), ...w.sequences.values()].map((x) => x.schema));
   for (const k of w.constraints) if (k.references && !tableIds.has(k.references.table)) w.warnings.push({ code: 'fk_target_excluded', message: `${k.id} references ${k.references.table}, which is outside the extracted schemas`, object: k.id });
-  // dedupe view deps for tables that are referenced but excluded by schema filters (keep them: explorer tolerates dangling refs)
-  // Check-constraint columns: referenced names that are columns of the table, in column order (the live side orders conkey the same way).
+  // Check-constraint columns in table column order, as the live extractor orders them.
   for (const k of w.constraints) {
     const refs = w.checkRefs.get(k.id); if (!refs) continue;
     k.columns = w.columns.filter((c) => c.table === k.table && refs.includes(c.name)).sort((a, b) => a.ordinal - b.ordinal).map((c) => c.name);
