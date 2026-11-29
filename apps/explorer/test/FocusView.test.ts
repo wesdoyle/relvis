@@ -4,7 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { computed, nextTick, ref } from 'vue';
-import { parseDocument } from '@verdant/core/browser';
+import { parseDocument } from '@relvis/core/browser';
 import { gridLayout } from '../app/utils/layoutClient';
 import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';
 import type { LayoutRequest, LayoutResult } from '../app/utils/layoutTypes';

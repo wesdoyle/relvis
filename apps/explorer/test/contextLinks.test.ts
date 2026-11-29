@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createContext, parseDocument, type ContextAnswer, type SchemaDocument } from '@verdant/core/browser';
+import { createContext, parseDocument, type ContextAnswer, type SchemaDocument } from '@relvis/core/browser';
 import { parseViewState, type ViewState } from '../app/utils/viewState';
 
 /**

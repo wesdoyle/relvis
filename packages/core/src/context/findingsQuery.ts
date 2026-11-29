@@ -64,7 +64,7 @@ export function findingsDraft(doc: SchemaDocument, subject: string, o: ContextOp
     args: { subject: id },
     sections: [section],
     explorerUrl,
-    fullQuery: `verdant context findings ${id}`,
+    fullQuery: `relvis context findings ${id}`,
     truncation: [{ section: 'findings', drop: 'detail' }, { section: 'findings', drop: 'items' }],
   };
 }

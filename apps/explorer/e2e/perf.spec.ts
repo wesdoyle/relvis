@@ -2,9 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { open, lastLayoutMs, median, percentile } from './helpers';
 
 // Performance budgets on the synthetic 500-table fixture; every measurement is logged and attached to the report. The
-// budgets describe a developer machine: VERDANT_PERF_SCALE multiplies them on slower CI runners, including the 50 ms
+// budgets describe a developer machine: RELVIS_PERF_SCALE multiplies them on slower CI runners, including the 50 ms
 // long-task threshold, so a 52 ms task on a slow runner is not a failure.
-const scale = Number(process.env['VERDANT_PERF_SCALE'] ?? '1');
+const scale = Number(process.env['RELVIS_PERF_SCALE'] ?? '1');
 const LONG_TASK_MS = 50 * scale;
 const BUDGET = { firstPaintMs: 1000 * scale, depth2LayoutMs: 300 * scale, longTasks: 0 };
 const countLong = (durations: number[]) => durations.filter((d) => d >= LONG_TASK_MS).length;
@@ -63,7 +63,7 @@ test('map first paint on reload (warm: the map scene is kept in sessionStorage),
   const cold = Math.round(await firstClusterPaint(page));
   const runs: number[] = [];
   for (let i = 0; i < 5; i++) runs.push(Math.round(await firstClusterPaint(page, { reload: true })));
-  const layoutMs = await page.evaluate(() => (window as { __verdantMapLayoutMs?: number }).__verdantMapLayoutMs);
+  const layoutMs = await page.evaluate(() => (window as { __relvisMapLayoutMs?: number }).__relvisMapLayoutMs);
   await context.close();
   record('map first paint ms, first load in the tab', cold);
   record('map first paint ms, warm reloads (runs)', runs);

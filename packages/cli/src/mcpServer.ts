@@ -1,10 +1,10 @@
-// The MCP server behind `verdant mcp`: the five context queries as tools over stdio, answering from a document that is
+// The MCP server behind `relvis mcp`: the five context queries as tools over stdio, answering from a document that is
 // reloaded when the file changes. Only the transport may write to stdout; every other message goes to stderr.
 import { watch, watchFile, unwatchFile, type FSWatcher } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { ContextError, createContext, renderMarkdown, type ContextAnswer, type ContextOptions, type SchemaContext } from '@verdant/core';
+import { ContextError, createContext, renderMarkdown, type ContextAnswer, type ContextOptions, type SchemaContext } from '@relvis/core';
 import { contextErrorMessage, type Depth } from './contextArgs.ts';
 import { siteUrlFor } from './discover.ts';
 import { readDocument } from './io.ts';
@@ -124,7 +124,7 @@ function respond(run: () => ContextAnswer): ToolResult {
 
 /** The server with the five tools; each call answers from whatever document the holder has at that moment. */
 export function buildServer(holder: DocumentHolder): McpServer {
-  const server = new McpServer({ name: 'verdant', version: CLI_VERSION });
+  const server = new McpServer({ name: 'relvis', version: CLI_VERSION });
   server.registerTool('overview', {
     title: 'Schema overview',
     description: toolDescription('Answers what the schema contains: schemas, clusters by importance, hub tables, junctions and a summary of the cleanup findings.'),

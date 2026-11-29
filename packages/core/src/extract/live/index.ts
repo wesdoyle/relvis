@@ -49,7 +49,7 @@ export async function readCatalogRows(tx: TransactionSql, opts: SchemaFilter, r:
   const required = async <T>(what: string, run: () => Promise<T>): Promise<T> => {
     try { return await run(); }
     catch (e) {
-      throw new LiveExtractError(`could not read ${what}: ${sanitizeConnectionError(e, r)}. verdant needs read access to the pg_catalog tables.`, connectionHint(e, r), (e as { code?: string }).code, connectionLabel(r));
+      throw new LiveExtractError(`could not read ${what}: ${sanitizeConnectionError(e, r)}. relvis needs read access to the pg_catalog tables.`, connectionHint(e, r), (e as { code?: string }).code, connectionLabel(r));
     }
   };
   const denied: string[] = [];

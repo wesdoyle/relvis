@@ -1,4 +1,4 @@
-import { partitionRoots, type Neighborhood, type NeighborhoodOptions, type Relationship, type SchemaDocument } from '@verdant/core/browser';
+import { partitionRoots, type Neighborhood, type NeighborhoodOptions, type Relationship, type SchemaDocument } from '@relvis/core/browser';
 
 /**
  * Adds pinned tables to a focus neighborhood: a pinned table joins when it has a relationship to a table already in

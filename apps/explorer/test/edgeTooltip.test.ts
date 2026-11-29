@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@verdant/core/browser';
+import { parseDocument } from '@relvis/core/browser';
 import { edgeTooltip, cardinalityText } from '../app/utils/edgeTooltip';
 import type { EdgeMeta } from '../app/utils/focusLayout';
 

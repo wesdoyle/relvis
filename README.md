@@ -1,6 +1,6 @@
-# verdant
+# relvis
 
-Entity–relationship diagrams for PostgreSQL databases. verdant extracts a schema from a live database (read-only) or a `pg_dump --schema-only` file, analyzes it, and renders it in an interactive explorer.
+Entity–relationship diagrams for PostgreSQL databases. relvis extracts a schema from a live database (read-only) or a `pg_dump --schema-only` file, analyzes it, and renders it in an interactive explorer.
 
 ![Join path from customer to film: the chosen route is highlighted on the canvas and listed with its join columns](docs/images/path-customer-film.png)
 
@@ -10,11 +10,11 @@ Requires Node 24 and pnpm 10.
 
 ```
 pnpm install
-node packages/cli/bin/verdant.mjs extract --dump packages/core/fixtures/pagila-schema.sql -o schema.json
-node packages/cli/bin/verdant.mjs build --schema schema.json -o dist
+node packages/cli/bin/relvis.mjs extract --dump packages/core/fixtures/pagila-schema.sql -o schema.json
+node packages/cli/bin/relvis.mjs build --schema schema.json -o dist
 ```
 
-`verdant --help` lists the available commands, including: `extract`, `analyze`, `findings`, `check`, `build`, `serve`, `context`, `mcp`.
+`relvis --help` lists the available commands, including: `extract`, `analyze`, `findings`, `check`, `build`, `serve`, `context`, `mcp`.
 
 ## Explorer
 

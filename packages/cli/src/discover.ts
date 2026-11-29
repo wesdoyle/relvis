@@ -6,20 +6,20 @@ import { pathToFileURL } from 'node:url';
 import { CliError } from './io.ts';
 import { MARKER } from './staticSite.ts';
 
-export const DISCOVERY_PATHS = ['verdant/schema.json', 'schema.json'] as const;
+export const DISCOVERY_PATHS = ['relvis/schema.json', 'schema.json'] as const;
 
-const EXTRACT_HINT = `  create one with: verdant extract --host <host> --dbname <db> --user <user> -o ${DISCOVERY_PATHS[0]}`;
+const EXTRACT_HINT = `  create one with: relvis extract --host <host> --dbname <db> --user <user> -o ${DISCOVERY_PATHS[0]}`;
 
 const isFile = (p: string): boolean => {
   try { return statSync(p).isFile(); } catch { return false; }
 };
 
 /**
- * --schema, then VERDANT_SCHEMA, then ./verdant/schema.json, then ./schema.json. Exit code 1: a missing document is not
- * a usage error. An empty --schema is a path that cannot be read; an empty VERDANT_SCHEMA is the same as an unset one.
+ * --schema, then RELVIS_SCHEMA, then ./relvis/schema.json, then ./schema.json. Exit code 1: a missing document is not
+ * a usage error. An empty --schema is a path that cannot be read; an empty RELVIS_SCHEMA is the same as an unset one.
  */
 export function discoverDocument(explicit: string | undefined, env: NodeJS.ProcessEnv, cwd: string): string {
-  const named: [string | undefined, string][] = [[explicit, '--schema'], [env['VERDANT_SCHEMA'] || undefined, 'VERDANT_SCHEMA']];
+  const named: [string | undefined, string][] = [[explicit, '--schema'], [env['RELVIS_SCHEMA'] || undefined, 'RELVIS_SCHEMA']];
   for (const [value, origin] of named) {
     if (value === undefined) continue;
     const path = resolve(cwd, value);
@@ -31,10 +31,10 @@ export function discoverDocument(explicit: string | undefined, env: NodeJS.Proce
     if (isFile(path)) return path;
   }
   const tried = DISCOVERY_PATHS.map((p) => `./${p}`).join(', ');
-  throw new CliError(`no schema document found: pass --schema, set VERDANT_SCHEMA, or create one of ${tried}\n${EXTRACT_HINT}`, 1);
+  throw new CliError(`no schema document found: pass --schema, set RELVIS_SCHEMA, or create one of ${tried}\n${EXTRACT_HINT}`, 1);
 }
 
-/** Where a live first read would write: the discovered path, else ./verdant/schema.json. */
+/** Where a live first read would write: the discovered path, else ./relvis/schema.json. */
 export function defaultDocumentPath(cwd: string): string {
   for (const rel of DISCOVERY_PATHS) {
     const path = resolve(cwd, rel);
@@ -43,7 +43,7 @@ export function defaultDocumentPath(cwd: string): string {
   return resolve(cwd, DISCOVERY_PATHS[0]);
 }
 
-/** The static site the document belongs to when it sits next to a .verdant-build marker, as a file:// URL ending in /; else null. */
+/** The static site the document belongs to when it sits next to a .relvis-build marker, as a file:// URL ending in /; else null. */
 export function siteUrlFor(documentPath: string): string | null {
   const dir = dirname(resolve(documentPath));
   if (!existsSync(join(dir, MARKER))) return null;

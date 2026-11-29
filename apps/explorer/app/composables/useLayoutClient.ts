@@ -1,5 +1,5 @@
 import { createLayoutClient, gridLayout } from '../utils/layoutClient';
-// Resolved by nuxt.config: the URL module worker, or the embedded Blob worker in `verdant build` output.
+// Resolved by nuxt.config: the URL module worker, or the embedded Blob worker in `relvis build` output.
 import { makeLayoutWorker } from '#layout-worker';
 
 let client: ReturnType<typeof createLayoutClient> | null = null;

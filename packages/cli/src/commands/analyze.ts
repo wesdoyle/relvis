@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { coverageLine } from '@verdant/core';
+import { coverageLine } from '@relvis/core';
 import { readDocument, guarded } from '../io.ts';
 
 export default defineCommand({

@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { ContextError, createContext, render, type ContextAnswer, type ContextOptions, type OutputFormat, type SchemaContext } from '@verdant/core';
+import { ContextError, createContext, render, type ContextAnswer, type ContextOptions, type OutputFormat, type SchemaContext } from '@relvis/core';
 import { rejectPasswordFlag } from '../connection.ts';
 import { contextErrorMessage, depthOf, flagText, positiveInteger } from '../contextArgs.ts';
 import { documentArgs, loadContextDocument } from '../contextSource.ts';

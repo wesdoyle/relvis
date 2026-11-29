@@ -2,14 +2,14 @@
 // database written to that same place. The CLI and the MCP server both load through here and so see the same document.
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { DEFAULT_STALE_DAYS, buildDocumentFromCatalog, extractLiveWithStats, type Stats } from '@verdant/core';
+import { DEFAULT_STALE_DAYS, buildDocumentFromCatalog, extractLiveWithStats, type Stats } from '@relvis/core';
 import { connectionArgs, connectionFailure, connectionFromArgs, connectionRequested, hasConnectionFlags, printNotice } from './connection.ts';
 import { defaultDocumentPath, discoverDocument } from './discover.ts';
 import { CliError, writeDocument } from './io.ts';
 
 /** citty definitions of the flags that choose the document; the context command and the MCP server both take them. */
 export const documentArgs = {
-  schema: { type: 'string', description: 'Path to schema.json (default: $VERDANT_SCHEMA, ./verdant/schema.json, ./schema.json); with a live read, where it is written' },
+  schema: { type: 'string', description: 'Path to schema.json (default: $RELVIS_SCHEMA, ./relvis/schema.json, ./schema.json); with a live read, where it is written' },
   'stale-days': { type: 'string', description: `Age in days after which the answer warns that the document is stale (default ${DEFAULT_STALE_DAYS})` },
   live: { type: 'boolean', description: 'Extract from the database first and write the document (DATABASE_URL or PG* variables; connection flags imply this)' },
   ...connectionArgs('port'),
@@ -31,7 +31,7 @@ export async function loadContextDocument(args: Record<string, unknown>, env: No
   if (!args['live'] && !hasConnectionFlags(args)) return discoverDocument(schema, env, cwd);
   // The target and the connection are validated (and any password read) before anything connects.
   if (schema === '') throw new CliError('--schema must name a file');
-  const named = schema ?? (env['VERDANT_SCHEMA'] || undefined);
+  const named = schema ?? (env['RELVIS_SCHEMA'] || undefined);
   const target = named === undefined ? defaultDocumentPath(cwd) : resolve(cwd, named);
   if (!connectionRequested(args, env)) throw new CliError('provide --url (or DATABASE_URL), connection flags such as --host (or PG* variables)');
   const conn = await connectionFromArgs(args, env, 'port');

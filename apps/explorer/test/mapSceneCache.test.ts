@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@verdant/core/browser';
+import { parseDocument } from '@relvis/core/browser';
 import { buildMapGraph, applyMapLayout } from '../app/utils/mapLayout';
 import { gridLayout } from '../app/utils/layoutClient';
 import { readMapScene, writeMapScene, mapSceneKey, LAYOUT_VERSION } from '../app/utils/mapSceneCache';
@@ -57,10 +57,10 @@ describe('mapSceneCache', () => {
     } finally { Object.defineProperty(window, 'sessionStorage', orig); }
   });
   it('keeps only the current document\'s scene', () => {
-    sessionStorage.setItem('verdant:map-scene:v2:other:abc', '{}');
-    sessionStorage.setItem('verdant:unrelated', 'x');
+    sessionStorage.setItem('relvis:map-scene:v2:other:abc', '{}');
+    sessionStorage.setItem('relvis:unrelated', 'x');
     writeMapScene(doc, scene());
-    expect(sessionStorage.getItem('verdant:map-scene:v2:other:abc')).toBeNull();
-    expect(sessionStorage.getItem('verdant:unrelated')).toBe('x');
+    expect(sessionStorage.getItem('relvis:map-scene:v2:other:abc')).toBeNull();
+    expect(sessionStorage.getItem('relvis:unrelated')).toBe('x');
   });
 });

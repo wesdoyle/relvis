@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/relvis.mjs', import.meta.url));
 const fixture = (name: string) => fileURLToPath(new URL(`../../core/fixtures/${name}.json`, import.meta.url));
 
 /** The environment without anything that names a database or a document; NODE_ENV and TEST would change citty's logging. */
@@ -15,7 +15,7 @@ function cleanEnv(): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (v === undefined) continue;
-    if (k.startsWith('PG') || ['DATABASE_URL', 'VERDANT_SCHEMA', 'NODE_ENV', 'TEST'].includes(k)) continue;
+    if (k.startsWith('PG') || ['DATABASE_URL', 'RELVIS_SCHEMA', 'NODE_ENV', 'TEST'].includes(k)) continue;
     env[k] = v;
   }
   return env;
@@ -25,9 +25,9 @@ interface ToolResult { content: { type: string; text?: string }[]; structuredCon
 
 const TOOLS = ['overview', 'focus', 'path', 'search', 'findings'];
 
-describe('verdant mcp', () => {
+describe('relvis mcp', () => {
   // Resolved, because a spawned process reports paths with symlinks (macOS /var) resolved.
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'verdant-mcp-')));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'relvis-mcp-')));
   const schema = join(dir, 'schema.json');
   // A copy of everything the server writes to stdout: the SDK drops a line that is not JSON and reports it through
   // onerror, so the copy is what shows a stray byte, and the error list what the client made of it.
@@ -45,7 +45,7 @@ describe('verdant mcp', () => {
     // closes the server's stdin, and the shell exits once the server and tee have.
     transport = new StdioClientTransport({ command: 'sh', args: ['-c', 'node "$0" mcp --schema "$1" | tee "$2"', bin, schema, stdoutCopy], env: cleanEnv(), stderr: 'pipe' });
     transport.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
-    client = new Client({ name: 'verdant-test', version: '0.0.0' });
+    client = new Client({ name: 'relvis-test', version: '0.0.0' });
     client.onerror = (e) => { errors.push(e); };
     await client.connect(transport);
   });
@@ -173,7 +173,7 @@ describe('verdant mcp', () => {
   });
 });
 
-describe('verdant mcp process lifetime', () => {
+describe('relvis mcp process lifetime', () => {
   const env = cleanEnv();
   const jsonrpc = (o: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n';
 
@@ -201,7 +201,7 @@ describe('verdant mcp process lifetime', () => {
   });
 
   it('exits 1 for a document that does not parse, as context does', () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'verdant-mcp-bad-')));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'relvis-mcp-bad-')));
     const bad = join(dir, 'bad.json');
     writeFileSync(bad, '{ not json');
     const r = spawnSync('node', [bin, 'mcp', '--schema', bad], { encoding: 'utf8', env, input: '' });

@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultDocumentPath } from '../src/discover.ts';
 
-const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/relvis.mjs', import.meta.url));
 const fixture = (name: string) => fileURLToPath(new URL(`../../core/fixtures/${name}.json`, import.meta.url));
 const tiny = fixture('tiny');
 const synthetic = fixture('synthetic-500');
@@ -17,18 +17,18 @@ const synthetic = fixture('synthetic-500');
  */
 function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  for (const k of Object.keys(env)) if (k.startsWith('PG') || ['DATABASE_URL', 'VERDANT_SCHEMA', 'NODE_ENV', 'TEST'].includes(k)) delete env[k];
+  for (const k of Object.keys(env)) if (k.startsWith('PG') || ['DATABASE_URL', 'RELVIS_SCHEMA', 'NODE_ENV', 'TEST'].includes(k)) delete env[k];
   return { ...env, ...extra };
 }
 const runIn = (cwd: string, env: NodeJS.ProcessEnv, ...args: string[]) => spawnSync('node', [bin, ...args], { encoding: 'utf8', env, cwd });
 const run = (...args: string[]) => runIn(process.cwd(), cleanEnv(), ...args);
 // Resolved, because a spawned process reports its working directory with symlinks (macOS /var) resolved.
-const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), 'verdant-context-')));
+const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), 'relvis-context-')));
 // Under CI consola prints help through its basic reporter, which keeps citty's markdown backticks around command names
 // and may color the text; matching the plain words keeps the assertions the same everywhere.
 const helpText = (s: string) => s.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '').replace(/`/g, '');
 
-describe('verdant context answers', () => {
+describe('relvis context answers', () => {
   it('overview text starts with the provenance line and links the map', () => {
     const r = run('context', 'overview', '--schema', tiny);
     expect(r.status, r.stderr).toBe(0);
@@ -83,7 +83,7 @@ describe('verdant context answers', () => {
   });
 });
 
-describe('verdant context usage errors', () => {
+describe('relvis context usage errors', () => {
   it('names the nearest tables for an unknown one', () => {
     const r = run('context', 'focus', 'app.user', '--schema', tiny);
     expect(r.status).toBe(2);
@@ -124,12 +124,12 @@ describe('verdant context usage errors', () => {
   });
 });
 
-describe('verdant context document discovery', () => {
+describe('relvis context document discovery', () => {
   it('explains what it tried when nothing is found', () => {
     const r = runIn(tempDir(), cleanEnv(), 'context', 'overview');
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain('no schema document found: pass --schema, set VERDANT_SCHEMA, or create one of ./verdant/schema.json, ./schema.json');
-    expect(r.stderr).toContain('create one with: verdant extract --host <host> --dbname <db> --user <user> -o verdant/schema.json');
+    expect(r.stderr).toContain('no schema document found: pass --schema, set RELVIS_SCHEMA, or create one of ./relvis/schema.json, ./schema.json');
+    expect(r.stderr).toContain('create one with: relvis extract --host <host> --dbname <db> --user <user> -o relvis/schema.json');
   });
   it('finds ./schema.json', () => {
     const dir = tempDir();
@@ -138,26 +138,26 @@ describe('verdant context document discovery', () => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.startsWith('tiny · ')).toBe(true);
   });
-  it('prefers ./verdant/schema.json over ./schema.json', () => {
+  it('prefers ./relvis/schema.json over ./schema.json', () => {
     const dir = tempDir();
     copyFileSync(tiny, join(dir, 'schema.json'));
-    mkdirSync(join(dir, 'verdant'));
-    copyFileSync(synthetic, join(dir, 'verdant', 'schema.json'));
+    mkdirSync(join(dir, 'relvis'));
+    copyFileSync(synthetic, join(dir, 'relvis', 'schema.json'));
     const r = runIn(dir, cleanEnv(), 'context', 'overview');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.startsWith('synthetic · ')).toBe(true);
   });
-  it('prefers VERDANT_SCHEMA over both local files', () => {
+  it('prefers RELVIS_SCHEMA over both local files', () => {
     const dir = tempDir();
     copyFileSync(tiny, join(dir, 'schema.json'));
-    mkdirSync(join(dir, 'verdant'));
-    copyFileSync(tiny, join(dir, 'verdant', 'schema.json'));
-    const r = runIn(dir, cleanEnv({ VERDANT_SCHEMA: synthetic }), 'context', 'overview');
+    mkdirSync(join(dir, 'relvis'));
+    copyFileSync(tiny, join(dir, 'relvis', 'schema.json'));
+    const r = runIn(dir, cleanEnv({ RELVIS_SCHEMA: synthetic }), 'context', 'overview');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.startsWith('synthetic · ')).toBe(true);
   });
-  it('prefers --schema over VERDANT_SCHEMA', () => {
-    const r = runIn(tempDir(), cleanEnv({ VERDANT_SCHEMA: synthetic }), 'context', 'overview', '--schema', tiny);
+  it('prefers --schema over RELVIS_SCHEMA', () => {
+    const r = runIn(tempDir(), cleanEnv({ RELVIS_SCHEMA: synthetic }), 'context', 'overview', '--schema', tiny);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.startsWith('tiny · ')).toBe(true);
   });
@@ -180,18 +180,18 @@ describe('verdant context document discovery', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(`cannot read ${dir} (--schema)`);
   });
-  it('treats an empty VERDANT_SCHEMA as unset', () => {
+  it('treats an empty RELVIS_SCHEMA as unset', () => {
     const dir = tempDir();
     copyFileSync(tiny, join(dir, 'schema.json'));
-    const r = runIn(dir, cleanEnv({ VERDANT_SCHEMA: '' }), 'context', 'overview');
+    const r = runIn(dir, cleanEnv({ RELVIS_SCHEMA: '' }), 'context', 'overview');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.startsWith('tiny · ')).toBe(true);
   });
-  it('names the variable when VERDANT_SCHEMA points at a missing file', () => {
+  it('names the variable when RELVIS_SCHEMA points at a missing file', () => {
     const dir = tempDir();
-    const r = runIn(dir, cleanEnv({ VERDANT_SCHEMA: 'missing.json' }), 'context', 'overview');
+    const r = runIn(dir, cleanEnv({ RELVIS_SCHEMA: 'missing.json' }), 'context', 'overview');
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain(`cannot read ${join(dir, 'missing.json')} (VERDANT_SCHEMA)`);
+    expect(r.stderr).toContain(`cannot read ${join(dir, 'missing.json')} (RELVIS_SCHEMA)`);
   });
   it('names the flag when --schema points at a missing file', () => {
     const dir = tempDir();
@@ -209,7 +209,7 @@ describe('verdant context document discovery', () => {
   it('links to the static site when the document sits next to a build marker', () => {
     const dir = tempDir();
     copyFileSync(tiny, join(dir, 'schema.json'));
-    writeFileSync(join(dir, '.verdant-build'), '{"tool":"verdant"}\n');
+    writeFileSync(join(dir, '.relvis-build'), '{"tool":"relvis"}\n');
     const r = runIn(dir, cleanEnv(), 'context', 'overview');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain(`Explorer: ${pathToFileURL(dir + sep).href}index.html?view=map`);
@@ -217,25 +217,25 @@ describe('verdant context document discovery', () => {
 });
 
 describe('defaultDocumentPath', () => {
-  it('is an existing ./verdant/schema.json first', () => {
+  it('is an existing ./relvis/schema.json first', () => {
     const dir = tempDir();
-    mkdirSync(join(dir, 'verdant'));
-    copyFileSync(tiny, join(dir, 'verdant', 'schema.json'));
+    mkdirSync(join(dir, 'relvis'));
+    copyFileSync(tiny, join(dir, 'relvis', 'schema.json'));
     copyFileSync(tiny, join(dir, 'schema.json'));
-    expect(defaultDocumentPath(dir)).toBe(join(dir, 'verdant', 'schema.json'));
+    expect(defaultDocumentPath(dir)).toBe(join(dir, 'relvis', 'schema.json'));
   });
   it('then an existing ./schema.json', () => {
     const dir = tempDir();
     copyFileSync(tiny, join(dir, 'schema.json'));
     expect(defaultDocumentPath(dir)).toBe(join(dir, 'schema.json'));
   });
-  it('else ./verdant/schema.json, which need not exist yet', () => {
+  it('else ./relvis/schema.json, which need not exist yet', () => {
     const dir = tempDir();
-    expect(defaultDocumentPath(dir)).toBe(join(dir, 'verdant', 'schema.json'));
+    expect(defaultDocumentPath(dir)).toBe(join(dir, 'relvis', 'schema.json'));
   });
 });
 
-describe('verdant context help', () => {
+describe('relvis context help', () => {
   it('lists the five queries', () => {
     const r = run('context', '--help');
     expect(r.status, r.stderr).toBe(0);

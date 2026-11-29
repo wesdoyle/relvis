@@ -1,4 +1,4 @@
-import { partitionRoots, type SchemaDocument, type TableKind } from '@verdant/core/browser';
+import { partitionRoots, type SchemaDocument, type TableKind } from '@relvis/core/browser';
 import type { ElkNode, LayoutRequest, LayoutResult } from './layoutTypes';
 
 export const TILE_W = 150, TILE_H = 26, TILE_GAP = 6, CLUSTER_PAD = 16, CLUSTER_HEADER = 30;

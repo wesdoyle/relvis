@@ -4,7 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { nextTick } from 'vue';
-import { coverageLine, formatFindingsMarkdown, parseDocument, type Finding, type SchemaDocument } from '@verdant/core/browser';
+import { coverageLine, formatFindingsMarkdown, parseDocument, type Finding, type SchemaDocument } from '@relvis/core/browser';
 import FindingsPanel from '../app/components/FindingsPanel.vue';
 
 const base = JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')) as SchemaDocument;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Relationship, SchemaDocument } from '@verdant/core/browser';
+import type { Relationship, SchemaDocument } from '@relvis/core/browser';
 const props = defineProps<{ doc: SchemaDocument; rel: Relationship }>();
 defineEmits<{ focus: [id: string]; select: [id: string] }>();
 const known = computed(() => new Set(props.doc.catalog.tables.map((t) => t.id)));

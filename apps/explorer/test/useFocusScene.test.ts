@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ref, computed, nextTick, type Ref } from 'vue';
-import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
+import { parseDocument, type SchemaDocument } from '@relvis/core/browser';
 import { useFocusScene, focusViewKey } from '../app/composables/useFocusScene';
 import { gridLayout } from '../app/utils/layoutClient';
 import { DEFAULT_VIEW, type ViewState } from '../app/utils/viewState';

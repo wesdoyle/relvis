@@ -1,5 +1,5 @@
 import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { parseDocument, type SchemaDocument } from '@verdant/core';
+import { parseDocument, type SchemaDocument } from '@relvis/core';
 
 export class CliError extends Error {
   constructor(message: string, public exitCode = 2) { super(message); }
@@ -33,7 +33,7 @@ export function writeDocument(path: string, doc: SchemaDocument): void {
   }
 }
 
-export { maskCredentials } from '@verdant/core';
+export { maskCredentials } from '@relvis/core';
 
 export function fail(e: unknown): never {
   const err = e as Error;

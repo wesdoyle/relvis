@@ -97,7 +97,7 @@ export function pathDraft(doc: SchemaDocument, fromId: string, toId: string, o: 
     args: { from: a, to: b },
     sections,
     explorerUrl: explorerLink({ path: `${a},${b}` }, o.siteUrl),
-    fullQuery: `verdant context path ${a} ${b}`,
+    fullQuery: `relvis context path ${a} ${b}`,
     truncation,
   };
 }

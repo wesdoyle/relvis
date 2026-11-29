@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseDocument } from '@verdant/core/browser';
+import { parseDocument } from '@relvis/core/browser';
 import { resolveSelection } from '../app/utils/selection';
 const doc = parseDocument(JSON.parse(readFileSync(resolve(process.cwd(), '../../packages/core/fixtures/tiny.json'), 'utf8')));
 describe('resolveSelection', () => {

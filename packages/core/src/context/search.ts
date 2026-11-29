@@ -39,7 +39,7 @@ export function searchDraft(doc: SchemaDocument, index: SearchIndex, raw: string
     args: { query },
     sections: [{ id: 'results', title: `Matches for "${oneLine(query)}" (${count})`, items, noun: 'matches' }],
     explorerUrl: explorerLink({ q: query }, o.siteUrl),
-    fullQuery: `verdant context search ${shellQuote(query)}`,
+    fullQuery: `relvis context search ${shellQuote(query)}`,
     truncation: [{ section: 'results', drop: 'items' }],
   };
 }

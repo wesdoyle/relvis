@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { parseDocument, type SchemaDocument } from '@verdant/core/browser';
-import { buildDocumentFromCatalog } from '@verdant/core';
+import { parseDocument, type SchemaDocument } from '@relvis/core/browser';
+import { buildDocumentFromCatalog } from '@relvis/core';
 import { buildMapGraph, applyMapLayout, layoutMap, separate, fitLabel, hubClusters, TILE_W, TILE_H, CLUSTER_GAP, CLUSTER_HEADER } from '../app/utils/mapLayout';
 import { gridLayout } from '../app/utils/layoutClient';
 import type { LayoutRequest } from '../app/utils/layoutTypes';
@@ -50,8 +50,8 @@ describe('mapLayout', () => {
       && px >= c.x - 1e-6 && px <= c.x + c.width + 1e-6 && py >= c.y - 1e-6 && py <= c.y + c.height + 1e-6;
     for (const r of scene.ribbons) { expect(onEdge(r.x1, r.y1, byId.get(r.from)!)).toBe(true); expect(onEdge(r.x2, r.y2, byId.get(r.to)!)).toBe(true); }
   });
-  // Real ELK in node can stall for tens of seconds on some hosts; run it with VERDANT_ELK_TESTS=1.
-  it.runIf(process.env.VERDANT_ELK_TESTS === '1')('with the bundled ELK stress layout and overlap pass, clusters do not overlap', async () => {
+  // Real ELK in node can stall for tens of seconds on some hosts; run it with RELVIS_ELK_TESTS=1.
+  it.runIf(process.env.RELVIS_ELK_TESTS === '1')('with the bundled ELK stress layout and overlap pass, clusters do not overlap', async () => {
     const { graph, tiles } = buildMapGraph(doc);
     const elk = new ELK();
     const client = { layout: async (r: LayoutRequest) => ({ id: r.id, graph: await elk.layout(r.graph), ms: 0, fallback: false }) };

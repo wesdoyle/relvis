@@ -106,7 +106,7 @@ export function overviewDraft(doc: SchemaDocument, o: ContextOptions): Draft {
     args: {},
     sections,
     explorerUrl: explorerLink({ view: 'map' }, o.siteUrl),
-    fullQuery: 'verdant context overview',
+    fullQuery: 'relvis context overview',
     truncation: [
       { section: 'clusters', drop: 'detail' },
       { section: 'junctions', drop: 'items' },

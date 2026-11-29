@@ -209,7 +209,7 @@ export function focusDraft(doc: SchemaDocument, table: string, depth: 1 | 2 | 3,
     args: { table: id, depth },
     sections,
     explorerUrl: explorerLink({ view: 'focus', t: id, ...(depth !== 1 ? { d: String(depth) } : {}), ...(showsViews ? { views: '1' } : {}) }, o.siteUrl),
-    fullQuery: `verdant context focus ${id} --depth ${depth}`,
+    fullQuery: `relvis context focus ${id} --depth ${depth}`,
     truncation,
   };
 }

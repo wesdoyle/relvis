@@ -1,4 +1,4 @@
-import type { SchemaDocument } from '@verdant/core';
+import type { SchemaDocument } from '@relvis/core';
 let cached: { doc: SchemaDocument; at: number } | null = null;
 let inflight: Promise<SchemaDocument> | null = null;
 let generation = 0;

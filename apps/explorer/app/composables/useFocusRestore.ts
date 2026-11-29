@@ -1,5 +1,5 @@
 import { nextTick, watch, type Ref } from 'vue';
-import type { SchemaDocument } from '@verdant/core/browser';
+import type { SchemaDocument } from '@relvis/core/browser';
 import { resolveSelection } from '~/utils/selection';
 import type { ViewState } from '~/utils/viewState';
 import type { NavigableView } from '~/utils/spatialNav';

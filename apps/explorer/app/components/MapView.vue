@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { SchemaDocument as Doc } from '@verdant/core/browser';
+import type { SchemaDocument as Doc } from '@relvis/core/browser';
 import type { MapScene as Scene } from '~/utils/mapLayout';
 import type { Transform } from '~/utils/viewport';
 import { mapSceneKey } from '~/utils/mapSceneCache';
@@ -18,10 +18,10 @@ function storeMap(d: Doc, entry: MapCacheEntry): void {
 }
 /** Test hook: forget every cached map layout. */
 export function resetMapCache(): void { byKey = null; byDocument = new WeakMap(); }
-declare global { interface Window { __verdantMapLayoutMs?: number } }
+declare global { interface Window { __relvisMapLayoutMs?: number } }
 </script>
 <script setup lang="ts">
-import type { SchemaDocument } from '@verdant/core/browser';
+import type { SchemaDocument } from '@relvis/core/browser';
 import { buildMapGraph, applyMapLayout, layoutMap, fitLabel, hubClusters, type MapScene, type MapCluster, CLUSTER_HEADER, TILE_W, TILE_H } from '~/utils/mapLayout';
 import { clusterHue } from '~/utils/palette';
 import { clusterLabel } from '~/utils/clusterName';
@@ -77,7 +77,7 @@ watch(() => props.doc, async (d) => {
   // A reload in the same tab reuses the scene computed before it (sessionStorage), skipping both ELK passes.
   if (!hit) {
     const stored = readMapScene(d);
-    if (stored) { hit = { scene: stored, fallback: false }; storeMap(d, hit); window.__verdantMapLayoutMs = 0; }
+    if (stored) { hit = { scene: stored, fallback: false }; storeMap(d, hit); window.__relvisMapLayoutMs = 0; }
   }
   if (!hit) {
     const fingerprint = d.catalog.database.fingerprint ?? '';
@@ -90,7 +90,7 @@ watch(() => props.doc, async (d) => {
     hit = { scene: applyMapLayout(r.graph, tiles, d), fallback: r.fallback };
     storeMap(d, hit);
     if (!r.fallback) writeMapScene(d, hit.scene); // a grid fallback is not worth keeping past this load
-    window.__verdantMapLayoutMs = r.ms;
+    window.__relvisMapLayoutMs = r.ms;
   }
   entry = hit; scene.value = hit.scene; fallback.value = hit.fallback;
   await nextTick();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { coverageLine } from '@verdant/core/browser';
-import type { SearchHit } from '@verdant/core/browser';
+import { coverageLine } from '@relvis/core/browser';
+import type { SearchHit } from '@relvis/core/browser';
 import { resolveSelection } from '~/utils/selection';
 import { nextInDirection, nearestTo, clusterNavId, CLUSTER_NAV_PREFIX, type Direction, type NavNode, type NavigableView } from '~/utils/spatialNav';
 import type { Rect } from '~/utils/viewport';

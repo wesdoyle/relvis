@@ -1,5 +1,5 @@
 // Argument parsing and error text shared by the context command and the MCP server, so both print the same messages.
-import type { ContextError } from '@verdant/core';
+import type { ContextError } from '@relvis/core';
 import { CliError } from './io.ts';
 
 export type Depth = 1 | 2 | 3;

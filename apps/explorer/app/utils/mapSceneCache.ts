@@ -1,4 +1,4 @@
-import { partitionRoots, type SchemaDocument } from '@verdant/core/browser';
+import { partitionRoots, type SchemaDocument } from '@relvis/core/browser';
 import { buildMapGraph, type MapScene } from './mapLayout';
 
 /**
@@ -7,15 +7,15 @@ import { buildMapGraph, type MapScene } from './mapLayout';
  * importance, edge counts) and new layout code. A stored scene is used only when it has exactly the document's clusters
  * and tiles; unavailable storage only costs the cache.
  */
-const PREFIX = 'verdant:map-scene:v2:';
+const PREFIX = 'relvis:map-scene:v2:';
 /** Bump when the map layout code changes what it computes from the same input. */
 const MAP_LAYOUT_REVISION = 1;
-declare const __VERDANT_VERSION__: string | undefined;
+declare const __RELVIS_VERSION__: string | undefined;
 /** The explorer version (injected at build time) and the layout revision. */
-export const LAYOUT_VERSION = `${typeof __VERDANT_VERSION__ === 'string' ? __VERDANT_VERSION__ : 'dev'}.${MAP_LAYOUT_REVISION}`;
+export const LAYOUT_VERSION = `${typeof __RELVIS_VERSION__ === 'string' ? __RELVIS_VERSION__ : 'dev'}.${MAP_LAYOUT_REVISION}`;
 
 function session(): Storage | null {
-  try { const s = window.sessionStorage; s.getItem('verdant:probe'); return s; } catch { return null; }
+  try { const s = window.sessionStorage; s.getItem('relvis:probe'); return s; } catch { return null; }
 }
 /** Two independent 32-bit FNV-1a hashes of a string, as one base-36 token. */
 function hash(text: string): string {

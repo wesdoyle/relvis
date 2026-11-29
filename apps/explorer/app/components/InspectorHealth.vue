@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { coverageLine, partitionRoots, rolledUpTableStats, type SchemaDocument } from '@verdant/core/browser';
+import { coverageLine, partitionRoots, rolledUpTableStats, type SchemaDocument } from '@relvis/core/browser';
 const props = withDefaults(defineProps<{ doc: SchemaDocument; table: string; dismissed: Set<string>; heading?: boolean }>(), { heading: true });
 defineEmits<{ dismiss: [id: string]; restore: [id: string] }>();
 const roots = computed(() => partitionRoots(props.doc.catalog));

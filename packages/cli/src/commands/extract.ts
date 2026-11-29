@@ -1,6 +1,6 @@
 import { defineCommand } from 'citty';
 import { readFileSync } from 'node:fs';
-import { buildDocumentFromCatalog, extractDump, extractLiveWithStats, DumpParseError, type AnalyzeOptions, type ExtractOptions, type Stats } from '@verdant/core';
+import { buildDocumentFromCatalog, extractDump, extractLiveWithStats, DumpParseError, type AnalyzeOptions, type ExtractOptions, type Stats } from '@relvis/core';
 import { writeDocument, CliError, guarded } from '../io.ts';
 import { connectionArgs, connectionFailure, connectionFromArgs, connectionRequested, hasConnectionFlags, printNotice } from '../connection.ts';
 

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
-const bin = fileURLToPath(new URL('../bin/verdant.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/relvis.mjs', import.meta.url));
 const tinyDoc = fileURLToPath(new URL('../../core/fixtures/tiny.json', import.meta.url));
 const committedSchema = fileURLToPath(new URL('../../../apps/explorer/public/schema.json', import.meta.url));
 const run = (...args: string[]) => {
@@ -14,10 +14,10 @@ const run = (...args: string[]) => {
   return spawnSync('node', [bin, ...args], { encoding: 'utf8', env });
 };
 
-describe('verdant build', { timeout: 300_000 }, () => {
+describe('relvis build', { timeout: 300_000 }, () => {
   it('generates a relocatable static site and replaces stale output', () => {
     const before = readFileSync(committedSchema);
-    const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
+    const out = join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'dist');
     const r = run('build', '--schema', tinyDoc, '-o', out);
     expect(r.status, r.stderr).toBe(0);
     expect(existsSync(join(out, 'index.html'))).toBe(true); expect(existsSync(join(out, 'schema.json'))).toBe(true);
@@ -26,11 +26,11 @@ describe('verdant build', { timeout: 300_000 }, () => {
     expect(html).not.toMatch(/["'(=]\/assets\//); expect(html).not.toMatch(/type="module"/);
     // The theme is applied by an inline script in <head>, before the app loads, so a dark page never flashes light.
     const head = html.slice(0, html.indexOf('</head>'));
-    expect(head).toMatch(/<script[^>]*>try\{var t=localStorage\.getItem\('verdant:theme'\)/);
-    expect(head.indexOf('verdant:theme')).toBeLessThan(html.indexOf('schema.js'));
+    expect(head).toMatch(/<script[^>]*>try\{var t=localStorage\.getItem\('relvis:theme'\)/);
+    expect(head.indexOf('relvis:theme')).toBeLessThan(html.indexOf('schema.js'));
     const window: Record<string, unknown> = {};
     runInNewContext(readFileSync(join(out, 'schema.js'), 'utf8'), { window });
-    expect((window['__VERDANT_SCHEMA__'] as { catalog: { tables: unknown[] } }).catalog.tables).toHaveLength(7);
+    expect((window['__RELVIS_SCHEMA__'] as { catalog: { tables: unknown[] } }).catalog.tables).toHaveLength(7);
     expect(readFileSync(committedSchema).equals(before)).toBe(true);
     writeFileSync(join(out, 'stale.txt'), 'x');
     const r2 = run('build', '--schema', tinyDoc, '-o', out);
@@ -40,7 +40,7 @@ describe('verdant build', { timeout: 300_000 }, () => {
   });
   it('rejects an invalid document without touching the explorer', () => {
     const before = readFileSync(committedSchema);
-    const bad = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'bad.json'); writeFileSync(bad, '{"version":9}');
+    const bad = join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'bad.json'); writeFileSync(bad, '{"version":9}');
     const out = join(dirname(bad), 'out');
     const r = run('build', '--schema', bad, '-o', out);
     expect(r.status).toBe(2); expect(r.stderr).toMatch(/not a valid schema document/);
@@ -54,9 +54,9 @@ const generatedHtml = '<!DOCTYPE html><html><head><link rel="stylesheet" href="/
   + '<script type="module" src="/assets/a.js" crossorigin></script></head><body><div id="__nuxt"></div>'
   + '<script>window.__NUXT__={};window.__NUXT__.config={public:{mode:"static"},app:{baseURL:"/",buildId:"x",buildAssetsDir:"/assets/",cdnURL:""}}</script></body></html>';
 function fakeExplorer(behavior: 'generate' | 'hang'): string {
-  const explorer = mkdtempSync(join(tmpdir(), 'verdant-explorer-'));
+  const explorer = mkdtempSync(join(tmpdir(), 'relvis-explorer-'));
   mkdirSync(join(explorer, 'public')); writeFileSync(join(explorer, 'public', 'schema.json'), 'committed sample');
-  writeFileSync(join(explorer, 'package.json'), '{"name":"@verdant/explorer","type":"module"}');
+  writeFileSync(join(explorer, 'package.json'), '{"name":"@relvis/explorer","type":"module"}');
   mkdirSync(join(explorer, 'node_modules', 'nuxt', 'bin'), { recursive: true });
   writeFileSync(join(explorer, 'node_modules', 'nuxt', 'package.json'), '{"name":"nuxt","bin":{"nuxt":"bin/nuxt.mjs"}}');
   writeFileSync(join(explorer, 'node_modules', 'nuxt', 'bin', 'nuxt.mjs'), behavior === 'hang'
@@ -66,24 +66,24 @@ function fakeExplorer(behavior: 'generate' | 'hang'): string {
       + `writeFileSync(".output/public/index.html", ${JSON.stringify(generatedHtml)});\n`);
   return explorer;
 }
-const fakeEnv = (explorer: string): NodeJS.ProcessEnv => { const env: NodeJS.ProcessEnv = { ...process.env, VERDANT_EXPLORER_DIR: explorer }; delete env['DATABASE_URL']; return env; };
+const fakeEnv = (explorer: string): NodeJS.ProcessEnv => { const env: NodeJS.ProcessEnv = { ...process.env, RELVIS_EXPLORER_DIR: explorer }; delete env['DATABASE_URL']; return env; };
 
-describe('verdant build output handling', { timeout: 60_000 }, () => {
+describe('relvis build output handling', { timeout: 60_000 }, () => {
   it('writes the document only into the output directory, with a marker', () => {
     const explorer = fakeExplorer('generate');
-    const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
+    const out = join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'dist');
     const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { encoding: 'utf8', env: fakeEnv(explorer) });
     expect(r.status, r.stderr).toBe(0);
     expect(readFileSync(join(explorer, 'public', 'schema.json'), 'utf8')).toBe('committed sample');
     expect(JSON.parse(readFileSync(join(out, 'schema.json'), 'utf8'))).toEqual(JSON.parse(readFileSync(tinyDoc, 'utf8')));
     const window: Record<string, unknown> = {};
     runInNewContext(readFileSync(join(out, 'schema.js'), 'utf8'), { window });
-    expect(window['__VERDANT_SCHEMA__']).toEqual(JSON.parse(readFileSync(tinyDoc, 'utf8')));
-    expect(JSON.parse(readFileSync(join(out, '.verdant-build'), 'utf8'))).toMatchObject({ tool: 'verdant' });
+    expect(window['__RELVIS_SCHEMA__']).toEqual(JSON.parse(readFileSync(tinyDoc, 'utf8')));
+    expect(JSON.parse(readFileSync(join(out, '.relvis-build'), 'utf8'))).toMatchObject({ tool: 'relvis' });
   });
   it('leaves the explorer and the output untouched when interrupted mid-build (exit 130)', async () => {
     const explorer = fakeExplorer('hang');
-    const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
+    const out = join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'dist');
     const child = spawn('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { env: fakeEnv(explorer), stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = ''; child.stderr.on('data', (d) => { stderr += String(d); });
     for (let i = 0; i < 200 && !existsSync(join(explorer, 'started')); i++) await new Promise((res) => setTimeout(res, 50));
@@ -100,10 +100,10 @@ describe('verdant build output handling', { timeout: 60_000 }, () => {
       mkdirSync(join(explorer, ...where.slice(0, -1)), { recursive: true });
       // This test process stands in for the live holder.
       writeFileSync(join(explorer, ...where), JSON.stringify({ pid: process.pid, startedAt: Date.now(), command: 'build', cwd: explorer }));
-      const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
+      const out = join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'dist');
       const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { encoding: 'utf8', env: fakeEnv(explorer) });
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain(`another verdant/nuxt build is running in ${explorer}; wait for it and retry`);
+      expect(r.stderr).toContain(`another relvis/nuxt build is running in ${explorer}; wait for it and retry`);
       expect(existsSync(join(explorer, '.output'))).toBe(false); expect(existsSync(out)).toBe(false);
     }
   });
@@ -111,7 +111,7 @@ describe('verdant build output handling', { timeout: 60_000 }, () => {
     const explorer = fakeExplorer('generate');
     mkdirSync(join(explorer, '.nuxt'));
     writeFileSync(join(explorer, '.nuxt', 'nuxt.lock'), JSON.stringify({ pid: process.pid, startedAt: Date.now(), command: 'dev', cwd: explorer }));
-    const out = () => join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
+    const out = () => join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'dist');
     const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out()], { encoding: 'utf8', env: fakeEnv(explorer) });
     expect(r.status, r.stderr).toBe(0);
     const cache = join(explorer, 'node_modules', '.cache', 'nuxt'); mkdirSync(cache, { recursive: true });
@@ -126,33 +126,33 @@ describe('verdant build output handling', { timeout: 60_000 }, () => {
     mkdirSync(join(explorer, '.nuxt'));
     const gone = spawnSync('node', ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }).stdout;
     writeFileSync(join(explorer, '.nuxt', 'nuxt.lock'), JSON.stringify({ pid: Number(gone), startedAt: Date.now(), command: 'build', cwd: explorer }));
-    const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
+    const out = join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'dist');
     const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { encoding: 'utf8', env: fakeEnv(explorer) });
     expect(r.status, r.stderr).toBe(0);
   });
   it('refuses a non-empty directory without a marker, even one shaped like a site, and leaves it untouched', () => {
     const explorer = fakeExplorer('generate');
-    const dir = mkdtempSync(join(tmpdir(), 'verdant-build-'));
+    const dir = mkdtempSync(join(tmpdir(), 'relvis-build-'));
     for (const f of ['index.html', 'schema.json', 'other.txt']) writeFileSync(join(dir, f), `keep ${f}`);
     const r = spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', dir], { encoding: 'utf8', env: fakeEnv(explorer) });
-    expect(r.status).toBe(2); expect(r.stderr).toMatch(/refusing.*\.verdant-build marker/);
+    expect(r.status).toBe(2); expect(r.stderr).toMatch(/refusing.*\.relvis-build marker/);
     expect(readdirSync(dir).sort()).toEqual(['index.html', 'other.txt', 'schema.json']);
     expect(readFileSync(join(dir, 'other.txt'), 'utf8')).toBe('keep other.txt');
   });
-  it('replaces a previous verdant build cleanly', () => {
+  it('replaces a previous relvis build cleanly', () => {
     const explorer = fakeExplorer('generate');
-    const out = join(mkdtempSync(join(tmpdir(), 'verdant-build-')), 'dist');
+    const out = join(mkdtempSync(join(tmpdir(), 'relvis-build-')), 'dist');
     const build = () => spawnSync('node', [bin, 'build', '--schema', tinyDoc, '-o', out], { encoding: 'utf8', env: fakeEnv(explorer) });
     expect(build().status).toBe(0);
     writeFileSync(join(out, 'stale.txt'), 'x'); mkdirSync(join(out, 'assets', 'old'));
     const r = build();
     expect(r.status, r.stderr).toBe(0);
     expect(existsSync(join(out, 'stale.txt'))).toBe(false); expect(existsSync(join(out, 'assets', 'old'))).toBe(false);
-    expect(readdirSync(out).sort()).toEqual(['.verdant-build', 'assets', 'index.html', 'schema.js', 'schema.json']);
+    expect(readdirSync(out).sort()).toEqual(['.relvis-build', 'assets', 'index.html', 'schema.js', 'schema.json']);
   });
 });
 
-describe('verdant serve signals', { timeout: 60_000 }, () => {
+describe('relvis serve signals', { timeout: 60_000 }, () => {
   it('Ctrl-C during the --prod build exits 130 with "interrupted", not "nuxt build failed"', async () => {
     const explorer = fakeExplorer('hang');
     const child = spawn('node', [bin, 'serve', '--prod', '--url', 'postgres://u:p@127.0.0.1:1/db', '--port', '39999'], { env: fakeEnv(explorer), stdio: ['ignore', 'ignore', 'pipe'] });

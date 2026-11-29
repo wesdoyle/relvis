@@ -10,12 +10,12 @@ import { dockerAvailable, useTlsPostgres } from './helpers/docker-pg.ts';
 const tiny = fileURLToPath(new URL('../fixtures/tiny-schema.sql', import.meta.url));
 const extra = fileURLToPath(new URL('../fixtures/tiny-extra-schema.sql', import.meta.url));
 const RO_PW = 'Ro-s3cret-PW-7731';
-const env = { PGPASSFILE: '/nonexistent/verdant-test-pgpass' };
+const env = { PGPASSFILE: '/nonexistent/relvis-test-pgpass' };
 
 describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', () => {
   const pg = useTlsPostgres();
   const db = 'hosted';
-  const ro = (o: Record<string, unknown> = {}) => ({ host: 'localhost', port: pg.port, database: db, user: 'verdant_ro', password: RO_PW, sslmode: 'verify-full' as const, sslrootcert: pg.caFile, ...o });
+  const ro = (o: Record<string, unknown> = {}) => ({ host: 'localhost', port: pg.port, database: db, user: 'relvis_ro', password: RO_PW, sslmode: 'verify-full' as const, sslrootcert: pg.caFile, ...o });
   const su = (o: Record<string, unknown> = {}) => ({ ...ro(), user: 'postgres', password: 'pw', ...o });
   const failure = async (p: Promise<unknown>) => {
     const e = await p.then(() => { throw new Error('expected a failure'); }, (x: unknown) => x);
@@ -25,13 +25,13 @@ describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', (
   beforeAll(() => {
     pg.database([tiny, extra], db);
     pg.sql(db, `
-      CREATE ROLE verdant_ro LOGIN PASSWORD '${RO_PW}';
-      ALTER ROLE verdant_ro SET default_transaction_read_only = on;
+      CREATE ROLE relvis_ro LOGIN PASSWORD '${RO_PW}';
+      ALTER ROLE relvis_ro SET default_transaction_read_only = on;
       REVOKE CONNECT ON DATABASE ${db} FROM PUBLIC;
-      GRANT CONNECT ON DATABASE ${db} TO verdant_ro;
-      GRANT USAGE ON SCHEMA app TO verdant_ro;
-      GRANT SELECT ON app.users, app.teams TO verdant_ro;
-      CREATE ROLE verdant_noconnect LOGIN PASSWORD '${RO_PW}';
+      GRANT CONNECT ON DATABASE ${db} TO relvis_ro;
+      GRANT USAGE ON SCHEMA app TO relvis_ro;
+      GRANT SELECT ON app.users, app.teams TO relvis_ro;
+      CREATE ROLE relvis_noconnect LOGIN PASSWORD '${RO_PW}';
       -- A hardened instance: view dependencies and relation sizes are not readable by ordinary roles.
       REVOKE SELECT ON pg_catalog.pg_rewrite FROM PUBLIC;
       REVOKE EXECUTE ON FUNCTION pg_catalog.pg_total_relation_size(regclass) FROM PUBLIC;
@@ -59,7 +59,7 @@ describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', (
     expect(Object.keys(doc.catalog.database).sort()).toEqual(['extractedAt', 'fingerprint', 'name', 'serverVersion', 'source']);
     expect(doc.catalog.database.name).toBe(db);
     const json = JSON.stringify(doc);
-    for (const s of ['localhost', '127.0.0.1', 'postgres://', 'pw@', 'verdant_ro']) expect(json).not.toContain(s);
+    for (const s of ['localhost', '127.0.0.1', 'postgres://', 'pw@', 'relvis_ro']) expect(json).not.toContain(s);
   });
 
   it('verify-full on an address the certificate does not name fails with the host-name hint', async () => {
@@ -96,7 +96,7 @@ describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', (
   });
 
   it('a role without CONNECT gets the CONNECT hint', async () => {
-    const e = await failure(extractLive(ro({ user: 'verdant_noconnect' }), { env }));
+    const e = await failure(extractLive(ro({ user: 'relvis_noconnect' }), { env }));
     expect(e.hint).toMatch(/GRANT CONNECT ON DATABASE hosted/);
   });
 
@@ -105,27 +105,27 @@ describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', (
   });
 
   it('connection strings work: JDBC URL and libpq keywords', async () => {
-    const jdbc = await extractLive(`jdbc:postgresql://localhost:${pg.port}/${db}?user=verdant_ro&password=${RO_PW}&sslmode=verify-full&sslrootcert=${pg.caFile}`, { env });
+    const jdbc = await extractLive(`jdbc:postgresql://localhost:${pg.port}/${db}?user=relvis_ro&password=${RO_PW}&sslmode=verify-full&sslrootcert=${pg.caFile}`, { env });
     expect(jdbc.tables.length).toBe(18);
-    const kw = await extractLive(`host=localhost port=${pg.port} dbname=${db} user=verdant_ro password='${RO_PW}' sslmode=verify-full sslrootcert='${pg.caFile}'`, { env });
+    const kw = await extractLive(`host=localhost port=${pg.port} dbname=${db} user=relvis_ro password='${RO_PW}' sslmode=verify-full sslrootcert='${pg.caFile}'`, { env });
     expect(kw.tables.length).toBe(18);
   });
 
   it('PG* environment variables', async () => {
-    const c = await extractLive({}, { env: { ...env, PGHOST: 'localhost', PGPORT: String(pg.port), PGDATABASE: db, PGUSER: 'verdant_ro', PGPASSWORD: RO_PW, PGSSLMODE: 'verify-full', PGSSLROOTCERT: pg.caFile } });
+    const c = await extractLive({}, { env: { ...env, PGHOST: 'localhost', PGPORT: String(pg.port), PGDATABASE: db, PGUSER: 'relvis_ro', PGPASSWORD: RO_PW, PGSSLMODE: 'verify-full', PGSSLROOTCERT: pg.caFile } });
     expect(c.tables.length).toBe(18);
   });
 
   it('check reports the read-only role: verified TLS, read-only, no write access, denied catalog reads, session limits', async () => {
     const r = await checkConnection(ro(), { env });
-    expect(r).toMatchObject({ database: db, currentUser: 'verdant_ro', superuser: false, canWrite: false, roleReadOnly: true, sessionReadOnly: true });
+    expect(r).toMatchObject({ database: db, currentUser: 'relvis_ro', superuser: false, canWrite: false, roleReadOnly: true, sessionReadOnly: true });
     expect(r.serverVersion).toMatch(/^16\./);
     expect(r.tls).toMatchObject({ inUse: true, verified: 'certificate and host name' });
     expect(r.tls.protocol).toMatch(/^TLSv1\.[23]$/);
     expect(r.denied).toEqual(['view dependencies', 'table sizes']);
     expect(r.statsDenied).toEqual([]);
     expect(r.publicCreateSchemas).toEqual([]);
-    expect(r.session).toEqual({ applicationName: 'verdant', statementTimeout: '1min', lockTimeout: '5s', idleInTransactionSessionTimeout: '1min' });
+    expect(r.session).toEqual({ applicationName: 'relvis', statementTimeout: '1min', lockTimeout: '5s', idleInTransactionSessionTimeout: '1min' });
   });
 
   it('check names schemas where PUBLIC holds CREATE (the pre-15 default for public)', async () => {
@@ -137,8 +137,8 @@ describe.skipIf(!dockerAvailable())('hosted connections (TLS-only container)', (
   });
 
   it('check reports the superuser as able to write', async () => {
-    const r = await checkConnection(su({ statementTimeoutSeconds: 30, applicationName: 'verdant-check' }), { env });
+    const r = await checkConnection(su({ statementTimeoutSeconds: 30, applicationName: 'relvis-check' }), { env });
     expect(r).toMatchObject({ currentUser: 'postgres', superuser: true, canWrite: true, roleReadOnly: false, denied: [] });
-    expect(r.session).toMatchObject({ applicationName: 'verdant-check', statementTimeout: '30s' });
+    expect(r.session).toMatchObject({ applicationName: 'relvis-check', statementTimeout: '30s' });
   });
 });

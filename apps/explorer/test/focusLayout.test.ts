@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseDocument, neighborhood } from '@verdant/core/browser';
+import { parseDocument, neighborhood } from '@relvis/core/browser';
 import { buildFocusGraph, applyFocusLayout, anchorY, type FocusMeta } from '../app/utils/focusLayout';
 import { HEADER_H, STUB, tableSize } from '../app/utils/geometry';
 import { gridLayout } from '../app/utils/layoutClient';
@@ -204,7 +204,7 @@ describe('applyFocusLayout', () => {
 describe('wide scenes', () => {
   it('bound the layer size with Coffman-Graham layering above WIDE_SCENE tables only', async () => {
     const { readFileSync } = await import('node:fs');
-    const { parseDocument, neighborhood } = await import('@verdant/core/browser');
+    const { parseDocument, neighborhood } = await import('@relvis/core/browser');
     const { buildFocusGraph, WIDE_SCENE, LAYER_BOUND } = await import('../app/utils/focusLayout');
     const syn = parseDocument(JSON.parse(readFileSync(new URL('../../../packages/core/fixtures/synthetic-500.json', import.meta.url), 'utf8')));
     const o = { depth: 1 as const, cap: 40, hidden: new Set<string>(), includeAudit: true, collapseJunctions: false, includeViews: false };
